@@ -77,7 +77,7 @@ namespace TumbleCircuit
         static MatchDirector match;
         static Color floor, trim;
         static bool authoredGarden;
-        public static CourseRuntime Build(MatchDirector director, int index)
+        public static CourseRuntime Build(MatchDirector director, int index,int participantCount=32)
         {
             match = director;
             var info = GameCatalog.Courses[index];
@@ -85,8 +85,11 @@ namespace TumbleCircuit
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
             authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
             if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
-            if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            bool pond=(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(parent,director.Camera);
+            if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course,participantCount);
+            Transform pondRoot=parent;
+            if(course.Petal){pondRoot=new GameObject("Petal garden surround").transform;pondRoot.SetParent(parent,false);}
+            bool pond=(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(pondRoot,director.Camera);
+            if(course.Petal)pondRoot.localScale=new Vector3(1.7f,1,1.7f);
             if(pond)PondGarden.ApplyArena(course.Arena);
             if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
@@ -166,11 +169,11 @@ namespace TumbleCircuit
             for (int z = 10; z < 140; z += 20)
                 WorldArt.Sign("▲", new Vector3(0, .08f, z), .26f, parent, GameCatalog.Cream);
         }
-        static void BuildArena(CourseRuntime course)
+        static void BuildArena(CourseRuntime course,int participantCount)
         {
             if(course.Index==10){
                 course.Arena=new GameObject("Petal plunge tiers").transform;course.Arena.SetParent(parent,false);course.ArenaRadius=10;
-                course.Petal=course.Arena.gameObject.AddComponent<PetalPlunge>();course.Petal.Initialize(match);return;
+                course.Petal=course.Arena.gameObject.AddComponent<PetalPlunge>();course.Petal.Initialize(match,participantCount);return;
             }
             if(course.Index==9){
                 course.Arena=new GameObject("Prism garden arena").transform;course.Arena.SetParent(parent,false);course.ArenaRadius=9;

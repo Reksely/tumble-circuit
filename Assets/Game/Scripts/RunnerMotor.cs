@@ -33,6 +33,7 @@ namespace TumbleCircuit
         public Vector3 Velocity { get; private set; }
         public float DashCooldown { get; private set; }
         public float Stun { get; private set; }
+        internal float EliminationTime=float.NegativeInfinity;
         public bool Grounded => replica ? replicaGrounded : controller && controller.isGrounded;
         public bool IsLocalHuman => !IsBot && match && Id==match.LocalPlayerId;
         public bool IsBreaking => Stun<=0&&(diveTime>0||dashBurst>0);
@@ -67,7 +68,7 @@ namespace TumbleCircuit
             if(TeamMarker)TeamMarker.gameObject.SetActive(!Eliminated&&arenaVisible);
             if(!Active){command=default;Velocity=Vector3.zero;}
         }
-        public void SetArenaVisible(bool visible){arenaVisible=visible;RefreshParticipation();}
+        public void SetArenaVisible(bool visible){if(arenaVisible==visible)return;arenaVisible=visible;RefreshParticipation();}
         static string BotName(int id)
         {
             string[] names = { "Noodle", "Zippy", "Rivet", "Pixel", "Boop", "Mochi", "Sprocket", "Pebble", "Comet", "Waffle", "Orbit", "Pogo", "Toast", "Biscuit", "Copper", "Bleep" };
@@ -122,10 +123,14 @@ namespace TumbleCircuit
             knockback = Vector3.MoveTowards(knockback, Vector3.zero, dt * (diveTime > 0 ? 12 : 23));
             vertical -= 27 * dt;
             Velocity = move + knockback + Vector3.up * vertical;
+            float previousY=transform.position.y;
             CollisionFlags flags = controller.Move(Velocity * dt);
             if ((flags & CollisionFlags.Above) != 0 && vertical > 0) vertical = 0;
             diveTime -= dt; Furthest = Mathf.Max(Furthest, Progress);
-            if (transform.position.y < -8) match.Fall(this);
+            if (transform.position.y < -8) {
+                float crossing=Mathf.Clamp01((previousY+8)/Mathf.Max(.00001f,previousY-transform.position.y));
+                match.Fall(this,match.Elapsed-dt+crossing*dt);
+            }
         }
         public RunnerCommand RouteAssistCommand()
         {

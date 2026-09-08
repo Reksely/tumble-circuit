@@ -7,6 +7,7 @@ namespace TumbleCircuit
         readonly Transform[] visuals=new Transform[TileCount];
         readonly MeshCollider[] colliders=new MeshCollider[TileCount];
         readonly Renderer[][] renderers=new Renderer[TileCount][];
+        readonly bool[] warned=new bool[TileCount];
         MaterialPropertyBlock properties;
         static Material[] palette;static Material flower;
         void BuildTiles()
@@ -15,8 +16,8 @@ namespace TumbleCircuit
             var prefab=Resources.Load<GameObject>("PetalTile");if(!prefab)throw new System.InvalidOperationException("PetalTile is missing");
             if(palette==null||!palette[0]) {
                 palette=new Material[Layers];Color[] colors={GameCatalog.Hex("B7B0EF"),GameCatalog.Hex("EAA8C4"),GameCatalog.Hex("A6D5A5")};
-                for(int i=0;i<Layers;i++)palette[i]=new Material(Resources.Load<Shader>("CloudCharacter")){name="Petal tier "+i,color=colors[i]};
-                flower=new Material(Resources.Load<Shader>("CloudCharacter")){name="Petal flower inlay",color=GameCatalog.Hex("FFF0C4")};
+                for(int i=0;i<Layers;i++)palette[i]=new Material(Resources.Load<Shader>("CloudCharacter")){name="Petal tier "+i,color=colors[i],enableInstancing=true};
+                flower=new Material(Resources.Load<Shader>("CloudCharacter")){name="Petal flower inlay",color=GameCatalog.Hex("FFF0C4"),enableInstancing=true};
             }
             var mesh=CollisionHex();gameObject.AddComponent<OwnedPresentationMesh>().Value=mesh;
             for(int i=0;i<TileCount;i++) {
@@ -39,8 +40,15 @@ namespace TumbleCircuit
         }
         void PoseTile(int index,float time,bool gone)
         {
-            bool show=!gone&&index/TilesPerLayer>=ViewLayer;visuals[index].gameObject.SetActive(show);if(!show)return;
+            bool show=!gone&&index/TilesPerLayer>=ViewLayer;if(visuals[index].gameObject.activeSelf!=show)visuals[index].gameObject.SetActive(show);if(!show)return;
             float warning=deadlines[index]>0?1-Mathf.Clamp01((deadlines[index]-time)/WarningSeconds):0;
+            if(warning<=0) {
+                if(warned[index]) {
+                    visuals[index].localPosition=Vector3.zero;foreach(var renderer in renderers[index])renderer.SetPropertyBlock(null);warned[index]=false;
+                }
+                return;
+            }
+            warned[index]=true;
             // Only the model sinks; collision remains flat until collapse.
             visuals[index].localPosition=Vector3.down*(warning*.11f);
             foreach(var renderer in renderers[index]) {
@@ -51,8 +59,11 @@ namespace TumbleCircuit
         }
         public void SetViewLayer(int layer)
         {
-            ViewLayer=Mathf.Clamp(layer,0,Layers-1);
-            for(int i=0;i<TileCount;i++)visuals[i].gameObject.SetActive(i/TilesPerLayer>=ViewLayer&&!Gone(i,clock));
+            int next=Mathf.Clamp(layer,0,Layers-1);
+            if(next!=ViewLayer) {
+                ViewLayer=next;
+                for(int i=0;i<TileCount;i++)PoseTile(i,clock,Gone(i,clock));
+            }
             foreach(var runner in match.Runners)runner.SetArenaVisible(LayerAt(runner.transform.position.y)>=ViewLayer);
         }
     }

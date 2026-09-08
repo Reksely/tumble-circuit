@@ -47,7 +47,7 @@ namespace TumbleCircuit.Online
         public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;public uint CollectedBlooms;public ushort BloomStage;public BattleSideState[] Battle;public byte[] PetalCells;
     }
     public static partial class RaceProtocol {
-        public const ushort Version=10;
+        public const ushort Version=11;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -62,11 +62,15 @@ namespace TumbleCircuit.Online
             w.WriteValueSafe(s.Course);w.WriteValueSafe((byte)s.Mode);w.WriteValueSafe(s.Capacity);w.WriteValueSafe((byte)(s.Winner<0?255:s.Winner));
             w.WriteValueSafe(s.Elapsed);w.WriteValueSafe(s.Countdown);w.WriteValueSafe((byte)s.Runners.Length);w.WriteValueSafe((byte)s.FinishOrder.Length);
             foreach(var p in s.Runners) {
-                w.WriteValueSafe(p.Slot);w.WriteValueSafe(p.Flags);w.WriteValueSafe(p.Checkpoint);w.WriteValueSafe(p.Position);
+                w.WriteValueSafe(p.Slot);w.WriteValueSafe(p.Flags);w.WriteValueSafe(p.Checkpoint);
+                if(s.Course==10)WritePetalPosition(ref w,p.Position);else w.WriteValueSafe(p.Position);
                 w.WriteValueSafe((ushort)(Mathf.Repeat(p.Yaw,360)*65535/360));
-                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.x*100,short.MinValue,short.MaxValue));
-                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.y*100,short.MinValue,short.MaxValue));
-                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.z*100,short.MinValue,short.MaxValue));
+                if(s.Course==10)WritePetalVelocity(ref w,p.Velocity);
+                else {
+                    w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.x*100,short.MinValue,short.MaxValue));
+                    w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.y*100,short.MinValue,short.MaxValue));
+                    w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.z*100,short.MinValue,short.MaxValue));
+                }
                 w.WriteValueSafe((ushort)Mathf.Clamp(p.Dash*1000,0,65535));w.WriteValueSafe((ushort)Mathf.Clamp(p.Stun*1000,0,65535));
                 if(s.Mode==PlayMode.Endless)w.WriteValueSafe(p.Score);else w.WriteValueSafe((ushort)p.Score);w.WriteValueSafe(p.Ack);if(s.Course==7)w.WriteValueSafe(p.Blooms);
             }
@@ -103,8 +107,11 @@ namespace TumbleCircuit.Online
             if(s.Mode==PlayMode.Endless&&(s.Course!=4||s.Rounds!=1||finishCount!=0))throw new FormatException("Invalid endless snapshot");
             s.Runners=new RaceRunnerState[count];s.FinishOrder=new byte[finishCount];uint slots=0,finishSlots=0;
             for(int n=0;n<count;n++) {
-                var p=new RaceRunnerState();r.ReadValueSafe(out p.Slot);r.ReadValueSafe(out p.Flags);r.ReadValueSafe(out p.Checkpoint);r.ReadValueSafe(out p.Position);
-                r.ReadValueSafe(out ushort yaw);p.Yaw=yaw*360f/65535;r.ReadValueSafe(out short x);r.ReadValueSafe(out short y);r.ReadValueSafe(out short z);p.Velocity=new Vector3(x,y,z)/100;
+                var p=new RaceRunnerState();r.ReadValueSafe(out p.Slot);r.ReadValueSafe(out p.Flags);r.ReadValueSafe(out p.Checkpoint);
+                if(s.Course==10)p.Position=ReadPetalPosition(ref r);else r.ReadValueSafe(out p.Position);
+                r.ReadValueSafe(out ushort yaw);p.Yaw=yaw*360f/65535;
+                if(s.Course==10)p.Velocity=ReadPetalVelocity(ref r);
+                else {r.ReadValueSafe(out short x);r.ReadValueSafe(out short y);r.ReadValueSafe(out short z);p.Velocity=new Vector3(x,y,z)/100;}
                 r.ReadValueSafe(out ushort dash);r.ReadValueSafe(out ushort stun);p.Dash=dash/1000f;p.Stun=stun/1000f;if(s.Mode==PlayMode.Endless){r.ReadValueSafe(out p.Score);if(p.Score<0)throw new FormatException("Invalid survival time");}else{r.ReadValueSafe(out ushort score);p.Score=score;}r.ReadValueSafe(out p.Ack);if(s.Course==7)r.ReadValueSafe(out p.Blooms);
                 if(p.Slot>=32||(slots&(1u<<p.Slot))!=0||!RaceInputGate.Finite(p.Position.x)||!RaceInputGate.Finite(p.Position.y)||!RaceInputGate.Finite(p.Position.z))throw new FormatException("Invalid runner snapshot");
                 slots|=1u<<p.Slot;s.Runners[n]=p;

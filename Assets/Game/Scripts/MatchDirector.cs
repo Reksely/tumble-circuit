@@ -137,7 +137,7 @@ namespace TumbleCircuit
         {
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
             RoundNumber++; Elapsed = 0; Countdown = 3.5f; Phase = MatchPhase.Countdown;
-            Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)]);
+            Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : Mathf.Max(1, entrants.Count / 2);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
             if(IsTeamMatch)cap=entrants.Count;
@@ -228,8 +228,11 @@ namespace TumbleCircuit
             if(Course.Petal) {
                 int tier=PetalPlunge.LayerAt(CameraTarget.transform.position.y);Course.Petal.SetViewLayer(tier);
                 var center=Vector3.up*((PetalPlunge.Layers-1-tier)*PetalPlunge.LayerGap);
-                Camera.transform.position=Vector3.Lerp(Camera.transform.position,center+new Vector3(0,17,-23),cameraSnap>0||Profile.reducedMotion?1:1-Mathf.Exp(-Time.deltaTime*7));
-                Camera.transform.LookAt(center);cameraSnap=0;return;
+                center.x=CameraTarget.transform.position.x;center.z=CameraTarget.transform.position.z;
+                // Keep nearby landing choices legible at every crowd size. Follow the
+                // floor plane rather than each hop, then glide down with a tier change.
+                Camera.transform.position=Vector3.Lerp(Camera.transform.position,center+new Vector3(0,14,-18),cameraSnap>0||Profile.reducedMotion?1:1-Mathf.Exp(-Time.deltaTime*7));
+                Camera.transform.LookAt(center+Vector3.forward*1.5f);cameraSnap=0;return;
             }
             if(IsBattle) {
                 int side=TeamOf(CameraTarget.Id);var origin=BloomBattle.Origin(side);
@@ -266,7 +269,7 @@ namespace TumbleCircuit
             }
             if (Standings.FinishOrder.Count >= Standings.Capacity) {if(IsTeamRace)FinishTeamRace();else EndRound();}
         }
-        public void Fall(RunnerMotor runner)
+        public void Fall(RunnerMotor runner,float eliminationTime=float.NaN)
         {
             if (!HasSimulationAuthority || !runner.Active) return;
             if ((Course.Kind == CourseKind.Race&&!IsTeamRace)||IsCollection)
@@ -278,6 +281,7 @@ namespace TumbleCircuit
             else
             {
                 if (!Standings.Eliminate(runner.Id)) return;
+                runner.EliminationTime=Online.RaceInputGate.Finite(eliminationTime)?Mathf.Clamp(eliminationTime,Elapsed-Time.fixedDeltaTime,Elapsed):Elapsed;
                 runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);Course.Battle?.RecordElimination(runner.Id);
                 if (runner.IsLocalHuman) {
                     Sound.Play(SoundCue.Hit);Hud.Toast(IsEndless?"SURVIVED "+SurvivalTime(SurvivalTicks(runner.Id))+" · Spectating":"OUT THIS ROUND · Spectating",5);
@@ -297,6 +301,15 @@ namespace TumbleCircuit
         }
         void FinishSurvival()
         {
+            if(!Runners.Any(r=>r.Active)&&Runners.Count>1) {
+                // Last falls can share a physics tick. Resolve their measured crossing
+                // times, rather than producing no winner or favoring simulation order.
+                var last=Runners.Where(r=>r.Eliminated&&Online.RaceInputGate.Finite(r.EliminationTime)&&!forfeited.Contains(r.Id))
+                    .OrderByDescending(r=>r.EliminationTime).ThenBy(r=>r.Id).FirstOrDefault();
+                if(last&&Standings.Revive(last.Id)&&Standings.Qualify(last.Id)) {
+                    last.Qualified=true;last.Eliminated=false;nextEntrants.Add(last.Id);Scores[last.Id]+=100;eliminatedOrder.Remove(last.Id);
+                }
+            }
             foreach (var runner in Runners.Where(r => r.Active).OrderBy(r=>Course.Petal?PetalPlunge.LayerAt(r.transform.position.y):0).ThenBy(r => Course.Petal?new Vector2(r.transform.position.x,r.transform.position.z).sqrMagnitude:r.transform.position.sqrMagnitude).ThenBy(r => r.Id))
             {
                 if (Standings.Qualify(runner.Id)) { runner.Qualified = true; nextEntrants.Add(runner.Id); Scores[runner.Id] += 100; }

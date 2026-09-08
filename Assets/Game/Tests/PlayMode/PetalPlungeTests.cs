@@ -48,7 +48,7 @@ namespace TumbleCircuit.Tests
                 game.StartMatch(PlayMode.Practice,10,0);Set(game,"Phase",MatchPhase.Playing);Physics.SyncTransforms();
                 for(int i=1;i<=600&&game.Player.Active;i++){float t=i*.02f;Set(game,"Elapsed",t);game.Course.Petal.Advance(t);game.Player.Simulate(.02f);}
                 Assert.IsFalse(game.Player.Active);Assert.Less(game.Player.transform.position.y,-8);
-                foreach(int index in new[]{0,37,74})Assert.IsTrue(game.Course.Petal.Gone(index,game.Elapsed),"A contacted layer did not permanently collapse.");
+                foreach(int index in new[]{0,PetalPlunge.TilesPerLayer,2*PetalPlunge.TilesPerLayer})Assert.IsTrue(game.Course.Petal.Gone(index,game.Elapsed),"A contacted layer did not permanently collapse.");
                 game.Course.Petal.Advance(80);Assert.IsTrue(game.Course.Petal.Gone(0,80));
             }finally{game.enabled=enabled;game.GoHome();}
             yield return null;
@@ -85,11 +85,11 @@ namespace TumbleCircuit.Tests
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal replica test").AddComponent<MatchDirector>();yield return null;
             game.ConfigureOnline(Allocation(),0,false);var state=new byte[PetalPlunge.PackedBytes];state[0]=0x8f;
             game.ApplyRace(new RaceSnapshot{Tick=100,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=10,Mode=PlayMode.Knockout,Capacity=1,Winner=-1,Elapsed=20,PetalCells=state,
-                FinishOrder=Array.Empty<byte>(),Runners=new[]{new RaceRunnerState{Slot=0,Flags=8,Position=PetalPlunge.Center(74)},new RaceRunnerState{Slot=1,Flags=8,Position=PetalPlunge.Center(2)}}});
-            var arena=game.Course.Petal;Assert.IsTrue(arena.Gone(0,20));Assert.AreEqual(.4f,arena.Remaining(1,20),.001f);
-            arena.Touch(2,game.Player,Vector3.up);Assert.IsTrue(arena.Untouched(2));arena.Advance(20.5f);Assert.IsTrue(arena.Gone(1,20.5f));
+                FinishOrder=Array.Empty<byte>(),Runners=new[]{new RaceRunnerState{Slot=0,Flags=8,Position=PetalPlunge.Center(2*PetalPlunge.TilesPerLayer)},new RaceRunnerState{Slot=1,Flags=8,Position=PetalPlunge.Center(2)}}});
+            var arena=game.Course.Petal;Assert.IsTrue(arena.Gone(0,20));Assert.AreEqual(8*PetalPlunge.StateQuantum,arena.Remaining(1,20),.001f);
+            arena.Touch(2,game.Player,Vector3.up);Assert.IsTrue(arena.Untouched(2));float expired=20+8*PetalPlunge.StateQuantum+.1f;arena.Advance(expired);Assert.IsTrue(arena.Gone(1,expired));
             Assert.IsTrue(game.Course.Arena.GetComponentsInChildren<MeshCollider>().All(c=>!c.enabled));
-            arena.SetViewLayer(2);Assert.IsFalse(game.Course.Arena.Find("Petal tile 2/Flower tile visual").gameObject.activeSelf);Assert.IsTrue(game.Course.Arena.Find("Petal tile 74/Flower tile visual").gameObject.activeSelf);
+            arena.SetViewLayer(2);Assert.IsFalse(game.Course.Arena.Find("Petal tile 2/Flower tile visual").gameObject.activeSelf);Assert.IsTrue(game.Course.Arena.Find("Petal tile "+(2*PetalPlunge.TilesPerLayer)+"/Flower tile visual").gameObject.activeSelf);
             Assert.IsFalse(game.Runners[1].Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Active);
             game.GoHome();yield return null;
         }
@@ -109,15 +109,57 @@ namespace TumbleCircuit.Tests
             }finally{game.enabled=enabled;game.GoHome();}
             yield return null;
         }
+        [UnityTest] public IEnumerator LastFallsWithinOneTickUseCrossingTimeInsteadOfRunnerIterationOrder()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal finish tie test").AddComponent<MatchDirector>();yield return null;
+            bool enabled=game.enabled;game.enabled=false;
+            try {
+                foreach(bool reverse in new[]{false,true}) {
+                    game.StartMatch(PlayMode.Practice,10,1);Set(game,"Phase",MatchPhase.Playing);Set(game,"Elapsed",20f);
+                    foreach(var runner in game.Runners){runner.IsBot=false;runner.Teleport(new Vector3(runner.Id*2,runner.Id==0?-7.99f:-7.999f,0));}
+                    if(reverse)game.Runners.Reverse();Physics.SyncTransforms();game.SendMessage("FixedUpdate");
+                    Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreEqual(0,game.Winner);
+                    CollectionAssert.AreEqual(new[]{0},game.Standings.FinishOrder);
+                    Assert.IsFalse(game.Player.GetComponent<CharacterController>().enabled,"Terminal placement must not restore live collision.");
+                }
+            }finally{game.enabled=enabled;game.GoHome();}
+        }
+        [UnityTest] public IEnumerator FollowCameraKeepsTheCourierAndNearbyLandingChoicesReadableAcrossTiers()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal camera test").AddComponent<MatchDirector>();yield return null;
+            bool enabled=game.enabled;game.enabled=false;bool motion=game.Profile.reducedMotion;game.Profile.reducedMotion=true;
+            try {
+                game.StartMatch(PlayMode.Practice,10,31);
+                foreach(int tier in new[]{0,1,2}) {
+                    var center=PetalPlunge.Center(tier*PetalPlunge.TilesPerLayer+90);game.Player.Teleport(center+Vector3.up*.1f);game.SendMessage("LateUpdate");
+                    var camera=game.Camera;var feet=camera.WorldToViewportPoint(center);var head=camera.WorldToViewportPoint(center+Vector3.up*1.8f);
+                    Assert.Greater((head-feet).magnitude,.05f,"The courier must not become a tiny map marker in a full crowd.");
+                    foreach(var offset in new[]{Vector3.left*4,Vector3.right*4,Vector3.forward*4,Vector3.back*4}) {
+                        var landing=camera.WorldToViewportPoint(center+offset);Assert.Greater(landing.z,0);Assert.That(landing.x,Is.InRange(.08f,.92f));Assert.That(landing.y,Is.InRange(.1f,.9f));
+                    }
+                    var steady=camera.transform.position;game.Player.Teleport(center+Vector3.up*1.8f);game.SendMessage("LateUpdate");
+                    Assert.Less(Vector3.Distance(steady,camera.transform.position),.01f,"Jumping should not bounce the camera.");
+                    Assert.AreEqual(tier,game.Course.Petal.ViewLayer);
+                }
+            }finally{game.Profile.reducedMotion=motion;game.enabled=enabled;game.GoHome();}
+        }
         [Test] public void AllTileStatesAndThirtyTwoRunnersFitOnePacketAndRejectMalformedTails()
         {
             var state=new byte[PetalPlunge.PackedBytes];for(int i=0;i<PetalPlunge.TileCount;i++)state[i/2]|=(byte)((i%16)<<((i%2)*4));
             var snapshot=new RaceSnapshot{Tick=42,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=10,Mode=PlayMode.GrandPrix,Capacity=32,Winner=-1,Elapsed=23,PetalCells=state,
-                FinishOrder=Enumerable.Range(0,32).Select(i=>(byte)i).ToArray(),Runners=Enumerable.Range(0,32).Select(i=>new RaceRunnerState{Slot=(byte)i,Position=PetalPlunge.Center(i),Score=100}).ToArray()};
+                FinishOrder=Enumerable.Range(0,32).Select(i=>(byte)i).ToArray(),Runners=Enumerable.Range(0,32).Select(i=>new RaceRunnerState{Slot=(byte)i,Position=PetalPlunge.Center(i),Velocity=new Vector3(8.61f,-27.31f,1.02f),Score=100,Ack=uint.MaxValue-1}).ToArray()};
             var writer=new FastBufferWriter(RaceProtocol.MaxSnapshotBytes,Allocator.Temp);
             try {
                 RaceProtocol.WriteSnapshot(ref writer,snapshot);Assert.LessOrEqual(writer.Length,1200);
-                var reader=new FastBufferReader(writer,Allocator.Temp);try{var restored=RaceProtocol.ReadSnapshot(ref reader);CollectionAssert.AreEqual(state,restored.PetalCells);Assert.AreEqual(32,restored.Runners.Length);}finally{reader.Dispose();}
+                var reader=new FastBufferReader(writer,Allocator.Temp);try{
+                    var restored=RaceProtocol.ReadSnapshot(ref reader);CollectionAssert.AreEqual(state,restored.PetalCells);Assert.AreEqual(32,restored.Runners.Length);
+                    for(int i=0;i<32;i++) {
+                        Assert.Less(Vector3.Distance(snapshot.Runners[i].Position,restored.Runners[i].Position),.009f);
+                        Assert.Less(Vector3.Distance(snapshot.Runners[i].Velocity,restored.Runners[i].Velocity),.22f);
+                        Assert.AreEqual(snapshot.Runners[i].Ack,restored.Runners[i].Ack);
+                    }
+                    Debug.Log("PETAL_MAX_PACKET_BYTES "+writer.Length);
+                }finally{reader.Dispose();}
             }finally{writer.Dispose();}
             state[state.Length-1]|=0xf0;Assert.IsFalse(PetalPlunge.ValidState(state));
             writer=new FastBufferWriter(RaceProtocol.MaxSnapshotBytes,Allocator.Temp);try{Assert.Throws<FormatException>(()=>RaceProtocol.WriteSnapshot(ref writer,snapshot));}finally{writer.Dispose();}
@@ -132,7 +174,7 @@ namespace TumbleCircuit.Tests
             UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="Local course 10").onClick.Invoke();
             Assert.IsFalse(UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="TEAM PRACTICE →").interactable);
             UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="PRACTICE →").onClick.Invoke();yield return null;Assert.AreEqual(10,game.Course.Index);
-            game.ConfigureOnline(Allocation(),0,true);game.Player.Teleport(PetalPlunge.Center(74));game.Runners[1].Teleport(PetalPlunge.Center(15));Set(game,"Phase",MatchPhase.Playing);Set(game,"Elapsed",89.99f);game.SendMessage("FixedUpdate");
+            game.ConfigureOnline(Allocation(),0,true);game.Player.Teleport(PetalPlunge.Center(2*PetalPlunge.TilesPerLayer));game.Runners[1].Teleport(PetalPlunge.Center(15));Set(game,"Phase",MatchPhase.Playing);Set(game,"Elapsed",89.99f);game.SendMessage("FixedUpdate");
             Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreEqual(1,game.Winner);game.GoHome();yield return null;
         }
     }

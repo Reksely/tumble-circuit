@@ -71,7 +71,7 @@ namespace TumbleCircuit
             if(!IsOnline||HasSimulationAuthority||s.Round>onlineAllocation.playlist.Length||s.Course!=onlineAllocation.playlist[s.Round-1]||s.Runners.Any(r=>!Scores.ContainsKey(r.Slot)))return;
             bool newRound=RoundNumber!=s.Round||Course==null;MatchPhase previous=Phase;
             if(newRound) {
-                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course);StartTeamRound();
+                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course,s.Runners.Length);StartTeamRound();
                 foreach(var state in s.Runners) {
                     var motor=new GameObject("Network Courier "+state.Slot).AddComponent<RunnerMotor>();
                     motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);AddTeamMarker(motor);

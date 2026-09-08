@@ -11,8 +11,10 @@ namespace TumbleCircuit
     }
     public sealed partial class PetalPlunge:MonoBehaviour
     {
-        public const int Layers=3,TilesPerLayer=37,TileCount=Layers*TilesPerLayer,PackedBytes=(TileCount+1)/2;
-        public const float Radius=1.4f,LayerGap=4.5f,WarningSeconds=.7f,RoundSeconds=90;
+        public const int Layers=3,HexRings=8,TilesPerLayer=1+3*HexRings*(HexRings+1),TileCount=Layers*TilesPerLayer,PackedBytes=(TileCount+1)/2;
+        public const float Radius=1.4f,LayerGap=4.5f,WarningSeconds=1.6f,RoundSeconds=90,StateQuantum=.125f;
+        public int PlayableRings{get;private set;}
+        public int PlayableTiles=>1+3*PlayableRings*(PlayableRings+1);
         const float Spacing=1.46f;
         static readonly Vector2Int[] cells=MakeCells();
         readonly float[] deadlines=new float[TileCount];
@@ -23,7 +25,7 @@ namespace TumbleCircuit
         static Vector2Int[] MakeCells()
         {
             var list=new List<Vector2Int>();
-            for(int q=-3;q<=3;q++)for(int r=-3;r<=3;r++)if(Mathf.Abs(q+r)<=3)list.Add(new Vector2Int(q,r));
+            for(int q=-HexRings;q<=HexRings;q++)for(int r=-HexRings;r<=HexRings;r++)if(Mathf.Abs(q+r)<=HexRings)list.Add(new Vector2Int(q,r));
             // Spawn in a spread across the arena, including its center.
             list.Sort((a,b)=>{int da=Mathf.Max(Mathf.Abs(a.x),Mathf.Abs(a.y),Mathf.Abs(a.x+a.y)),db=Mathf.Max(Mathf.Abs(b.x),Mathf.Abs(b.y),Mathf.Abs(b.x+b.y));return da!=db?da.CompareTo(db):a.x!=b.x?a.x.CompareTo(b.x):a.y.CompareTo(b.y);});
             return list.ToArray();
@@ -38,11 +40,16 @@ namespace TumbleCircuit
             var d=point-Center(index);float x=Mathf.Abs(d.x),z=Mathf.Abs(d.z),r=Radius-inset;
             return x<=Mathf.Sqrt(3)*r*.5f&&z<=r&&Mathf.Sqrt(3)*z+x<=Mathf.Sqrt(3)*r;
         }
-        public Vector3 Spawn(int order)=>Center((order*17)%TilesPerLayer)+Vector3.up*.12f;
+        public Vector3 Spawn(int order)=>Center((order*17)%PlayableTiles)+Vector3.up*.12f;
         public bool Gone(int index,float time)=>deadlines[index]<0||(deadlines[index]>0&&time>=deadlines[index]);
         public bool Untouched(int index)=>deadlines[index]==0;
         public float Remaining(int index,float time)=>deadlines[index]==0?float.PositiveInfinity:Mathf.Max(0,deadlines[index]-time);
-        public void Initialize(MatchDirector director){match=director;BuildTiles();}
+        public void Initialize(MatchDirector director,int population=32)
+        {
+            match=director;PlayableRings=population<=8?5:population<=16?6:8;
+            for(int i=0;i<TileCount;i++)if(i%TilesPerLayer>=PlayableTiles)deadlines[i]=-1;
+            BuildTiles();Advance(0);
+        }
         public void Touch(int index,RunnerMotor runner,Vector3 normal)
         {
             if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing||!runner.Active||normal.y<.5f||deadlines[index]!=0)return;
@@ -55,7 +62,7 @@ namespace TumbleCircuit
             if(!Online.RaceInputGate.Finite(time)||time<0)return;clock=time;
             for(int i=0;i<TileCount;i++) {
                 bool gone=Gone(i,time);if(gone)deadlines[i]=-1;
-                colliders[i].enabled=match.HasSimulationAuthority&&!gone;
+                bool collide=match.HasSimulationAuthority&&!gone;if(colliders[i].enabled!=collide)colliders[i].enabled=collide;
                 PoseTile(i,time,gone);
             }
         }
@@ -63,7 +70,7 @@ namespace TumbleCircuit
         {
             var packed=new byte[PackedBytes];
             for(int i=0;i<TileCount;i++) {
-                int value=Gone(i,time)?15:deadlines[i]==0?0:Mathf.Clamp(Mathf.CeilToInt((deadlines[i]-time)/.05f),1,14);
+                int value=Gone(i,time)?15:deadlines[i]==0?0:Mathf.Clamp(Mathf.CeilToInt((deadlines[i]-time)/StateQuantum),1,14);
                 packed[i/2]|=(byte)(value<<((i%2)*4));
             }
             return packed;
@@ -72,7 +79,7 @@ namespace TumbleCircuit
         public void Apply(float time,byte[] packed)
         {
             if(!ValidState(packed)||!Online.RaceInputGate.Finite(time)||time<0)throw new ArgumentException("Invalid petal state");
-            for(int i=0;i<TileCount;i++){int value=(packed[i/2]>>((i%2)*4))&15;deadlines[i]=value==15?-1:value==0?0:time+value*.05f;}
+            for(int i=0;i<TileCount;i++){int value=(packed[i/2]>>((i%2)*4))&15;deadlines[i]=value==15?-1:value==0?0:time+value*StateQuantum;}
             Advance(time);
         }
         void Update(){if(match&&!match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing)Advance(match.Elapsed);}

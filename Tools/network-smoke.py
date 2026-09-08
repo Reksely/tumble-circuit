@@ -12,6 +12,8 @@ def private_json(path,value):
  descriptor=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
  with os.fdopen(descriptor,'w') as f:json.dump(value,f)
 public=os.environ.get('TC_SMOKE_PUBLIC')=='1'
+capacity=int(os.environ.get('TC_SMOKE_CAPACITY','2'));bot_fill=os.environ.get('TC_SMOKE_BOT_FILL')=='1'
+if not 2<=capacity<=32:raise ValueError('Smoke capacity must be 2–32')
 playlist=json.loads(os.environ.get('TC_SMOKE_PLAYLIST','[5]'));mode=os.environ.get('TC_SMOKE_MODE','knockout')
 players=[request('POST','/v1/auth/guest',body={'name':name}) for name in ('Network Host','Network Guest')]
 if public:
@@ -22,7 +24,7 @@ if public:
   for p in players:request('POST','/v1/parties/'+room['id']+'/heartbeat',p['accessToken'])
   time.sleep(2);room=request('GET','/v1/party',players[0]['accessToken'])['party']
 else:
- room=request('POST','/v1/parties',players[0]['accessToken'],{'mode':mode,'maxPlayers':2,'playlist':playlist,'botFill':False,'abilities':False})
+ room=request('POST','/v1/parties',players[0]['accessToken'],{'mode':mode,'maxPlayers':capacity,'playlist':playlist,'botFill':bot_fill,'abilities':False})
  request('POST','/v1/parties/join',players[1]['accessToken'],{'code':room['code']})
  for p in players:request('POST','/v1/parties/'+room['id']+'/ready',p['accessToken'],{'ready':True})
  request('POST','/v1/parties/'+room['id']+'/start',players[0]['accessToken'])
@@ -66,7 +68,8 @@ try:
    evidence['winnerSlot']=int(podiums[0][-1])
    evidence['clientRounds']=[re.findall(r'TC_SMOKE_ROUND[^\n]+',path.read_text()) for path in client_paths]
    private_json(out/'result.json',evidence);print(json.dumps(evidence),flush=True)
-   if not public and not any(c['finished'] for c in connections):raise AssertionError('No courier physically completed the course')
+   if not public and not bot_fill and not any(c['finished'] for c in connections):raise AssertionError('No courier physically completed the course')
+   if not public and bot_fill and evidence['winnerSlot']<0:raise AssertionError('The crowded match did not resolve a winner')
    if not public and any(request('GET','/v1/me',p['accessToken'])['bolts']!=0 for p in players):raise AssertionError('Private race awarded currency')
    break
   time.sleep(1)

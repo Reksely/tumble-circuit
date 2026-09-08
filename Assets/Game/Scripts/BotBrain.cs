@@ -27,6 +27,7 @@ namespace TumbleCircuit
         public RunnerCommand Command()
         {
             // Course-specific objective planners are migrated independently.
+            if(game.Course.Petal)return game.Course.Petal.Opponent(runner);
             if(!game.Course.Prism&&game.Course.Index!=3)return runner.RouteAssistCommand();
             command.Jump=false;command.Dash=false;
             float time=game.Elapsed;if(time<nextThink)return command;

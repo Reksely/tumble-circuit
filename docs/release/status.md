@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Petal balance checkpoint: arena size now follows entrant count, bots conserve tiles, and a 30-round sample gives median durations of 75/56/49 seconds for 8/16/32 runners. Protocol 11 fits the expanded floor within 1,149 bytes, and a 32-slot two-client reconnect/settlement passed. Evidence, exact precision limits and the pending final close-camera native check: `docs/release/petal-balance-verification-2026-09-08.md`.
+
 Survival opponent checkpoint: Prism and Orbital use individual spatial/hazard decisions; a native-discovered Orbital capsule-floor defect is corrected. Seeded simulations, physical floor checks and signed native full-round evidence are in `docs/release/survival-bots-verification-2026-09-08.md`. Remaining course planners and Petal balance are still active.
 
 Courier departure checkpoint: eliminated visuals and colliders now leave play, revival and replica authority remain correct, and Petal tier changes cannot restore departed bodies. Focused tests and signed native Prism spectator captures are recorded in `docs/release/runner-participation-verification-2026-09-08.md`. Bot policy and floor balance are next.
