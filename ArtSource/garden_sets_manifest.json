@@ -1,0 +1,17 @@
+{
+  "GardenRaceSet": {
+    "source_meshes": 720,
+    "triangles": 328324,
+    "runtime_meshes": 9
+  },
+  "CloudHopSet": {
+    "source_meshes": 550,
+    "triangles": 244588,
+    "runtime_meshes": 9
+  },
+  "MeadowLobby": {
+    "source_meshes": 133,
+    "triangles": 74560,
+    "runtime_meshes": 10
+  }
+}

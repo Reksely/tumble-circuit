@@ -69,20 +69,29 @@ namespace TumbleCircuit
         static Transform parent;
         static MatchDirector match;
         static Color floor, trim;
+        static bool authoredGarden;
         public static CourseRuntime Build(MatchDirector director, int index)
         {
             match = director;
             var info = GameCatalog.Courses[index];
             var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
+            authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==5?"CloudHopSet":"GardenRaceSet",parent);
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            if(!authoredGarden)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
         }
         static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)
         {
-            WorldArt.Shape(name, PrimitiveType.Cube, pos + Vector3.down * .55f, new Vector3(size.x + .35f, .65f, size.z + .35f), trim, parent);
-            WorldArt.Shape(name + " surface", PrimitiveType.Cube, pos + Vector3.down * .12f, new Vector3(size.x, .3f, size.z), color ?? floor, parent);
+            PresentationCollision(name, PrimitiveType.Cube, pos + Vector3.down * .55f, new Vector3(size.x + .35f, .65f, size.z + .35f), trim, parent);
+            PresentationCollision(name + " surface", PrimitiveType.Cube, pos + Vector3.down * .12f, new Vector3(size.x, .3f, size.z), color ?? floor, parent);
+        }
+        // The authored meshes are decoration. Keep the established analytic collision
+        // shapes so scene dressing cannot change the authoritative race simulation.
+        static void PresentationCollision(string name,PrimitiveType type,Vector3 position,Vector3 scale,Color color,Transform owner)
+        {
+            var shape=WorldArt.Shape(name,type,position,scale,color,owner);
+            if(authoredGarden)shape.GetComponent<Renderer>().enabled=false;
         }
         static void BuildRace(CourseRuntime course)
         {
@@ -111,7 +120,7 @@ namespace TumbleCircuit
             Zone(new Vector3(0, 2, course.FinishZ), new Vector3(14, 5, 2), -1, true, false);
             for (int i = 0; i < 14; i++)
                 WorldArt.Shape("Finish stripe", PrimitiveType.Cube, new Vector3(-6.5f + i, .055f, 139.5f), new Vector3(.95f, .04f, 2), i % 2 == 0 ? GameCatalog.Cream : GameCatalog.Ink, parent, false);
-            for (int z = 12; z < 138; z += 12)
+            if(!authoredGarden)for (int z = 12; z < 138; z += 12)
             {
                 foreach (int side in new[] { -1, 1 })
                 {
@@ -222,8 +231,8 @@ namespace TumbleCircuit
         static void Arch(float z, string words, Color color)
         {
             foreach (int side in new[] { -1, 1 })
-                WorldArt.Shape("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Mint, parent);
-            WorldArt.Shape("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
+                PresentationCollision("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Mint, parent);
+            PresentationCollision("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
             WorldArt.Sign(words, new Vector3(0, 5.5f, z - .33f), .135f, parent, GameCatalog.Ink);
         }
         static void Scenery(CourseRuntime course)

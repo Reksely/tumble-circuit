@@ -27,7 +27,7 @@ namespace TumbleCircuit.Editor
                 iosKeychain.SetCompatibleWithPlatform(BuildTarget.iOS,true);
                 iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
             }
-            var names = new[] { "CourierRobot", "CourierBuddy", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack" };
+            var names = new[] { "CourierRobot", "CourierBuddy", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby" };
             foreach (string name in names)
             {
                 string path = "Assets/Game/Art/Models/" + name + ".fbx";
@@ -54,6 +54,7 @@ namespace TumbleCircuit.Editor
                             material.color = materials[i].HasProperty("_Color") ? materials[i].color : Color.white;
                             material.SetFloat("_Smoothness", .25f); AssetDatabase.CreateAsset(material, matPath);
                         }
+                        if(matName.StartsWith("Garden_")&&materials[i].HasProperty("_Color"))material.color=materials[i].color;
                         material.SetFloat("_Smoothness",matName.Contains("Buddy_")?.18f:matName.Contains("Visor")?.65f:matName.Contains("Gold")?.4f:.28f);
                         material.SetFloat("_Metallic",matName.Contains("Gold")?.55f:matName.Contains("Visor")?.15f:0);
                         if(matName.Contains("Signal_Mint")){material.EnableKeyword("_EMISSION");material.SetColor("_EmissionColor",new Color(.08f,.7f,.45f));}
@@ -61,6 +62,11 @@ namespace TumbleCircuit.Editor
                         materials[i] = material;
                     }
                     r.sharedMaterials = materials;
+                }
+                if (GardenArtImport.IsGardenSet(name))
+                {
+                    var batched = GardenArtImport.BuildPrefabSource(instance, name);
+                    UnityEngine.Object.DestroyImmediate(instance); instance = batched;
                 }
                 PrefabUtility.SaveAsPrefabAsset(instance, "Assets/Game/Resources/" + name + ".prefab"); UnityEngine.Object.DestroyImmediate(instance);
             }

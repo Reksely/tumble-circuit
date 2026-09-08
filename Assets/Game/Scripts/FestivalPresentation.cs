@@ -30,6 +30,19 @@ namespace TumbleCircuit
         }
         public static void Showcase(Transform root)
         {
+            if (!TryGardenSet("MeadowLobby",root)) PrimitiveShowcase(root);
+            var key=new GameObject("Garden soft fill").AddComponent<Light>();key.transform.SetParent(root);key.type=LightType.Point;
+            key.transform.localPosition=new Vector3(3,4,-3);key.color=new Color(.80f,.90f,1);key.intensity=18;key.range=9;
+        }
+        public static bool TryGardenSet(string name,Transform parent)
+        {
+            var prefab=Resources.Load<GameObject>(name);
+            if(!prefab)return false;
+            var instance=Object.Instantiate(prefab,parent,false);instance.name=name;
+            return true;
+        }
+        static void PrimitiveShowcase(Transform root)
+        {
             GardenIsland(root,new Vector3(2.3f,-.35f,0),4.8f,GameCatalog.Mint);
             Arc(root,new Vector3(2.3f,-.1f,4),4.5f,new Color(1,.68f,.73f));
             Arc(root,new Vector3(2.3f,-.1f,4),4.85f,new Color(1,.84f,.55f));
@@ -42,8 +55,7 @@ namespace TumbleCircuit
             Flower(root,new Vector3(-.8f,.0f,.4f),.75f,new Color(1,.70f,.80f));
             Flower(root,new Vector3(5.1f,.0f,.8f),.9f,new Color(1,.85f,.47f));
             Flower(root,new Vector3(4.7f,.0f,-1.6f),.6f,new Color(.80f,.70f,1));
-            var key=new GameObject("Garden soft fill").AddComponent<Light>();key.transform.SetParent(root);key.type=LightType.Point;
-            key.transform.localPosition=new Vector3(3,4,-3);key.color=new Color(.80f,.90f,1);key.intensity=18;key.range=9;
+
         }
         public static void GardenIsland(Transform parent,Vector3 position,float radius,Color grass)
         {

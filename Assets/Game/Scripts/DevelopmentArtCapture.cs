@@ -19,7 +19,18 @@ namespace TumbleCircuit
         IEnumerator Start()
         {
             for(int i=0;i<30;i++)yield return null;
-            var game=MatchDirector.Instance;game.GoHome();yield return null;
+            var game=MatchDirector.Instance;
+            if(int.TryParse(Environment.GetEnvironmentVariable("TC_ART_COURSE"),out int course)&&course>=0&&course<GameCatalog.Courses.Length)
+            {
+                game.StartMatch(PlayMode.Practice,course,15);
+                for(int i=0;i<2;i++)yield return null;
+                game.Camera.transform.position=new Vector3(17,16,-20);
+                game.Camera.transform.LookAt(new Vector3(0,0,25));
+                // Freeze the follow camera while capturing the authored course overview.
+                game.enabled=false;
+            }
+            else game.GoHome();
+            yield return null;
             var target=new RenderTexture(1600,900,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=1600f/900;
             foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;}
