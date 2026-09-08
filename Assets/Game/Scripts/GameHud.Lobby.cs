@@ -7,7 +7,7 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum LobbyMode { Classic, Practice, GrandPrix, Party }
+        enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless }
         LobbyMode lobbyMode;
         Font lobbyFont;
         Sprite[] lobbyIcons;
@@ -116,7 +116,7 @@ namespace TumbleCircuit
             LobbyBottom("EVENTS",5,455,OpenEvents);
             LobbyBottom("GRAND PRIX",4,694,()=>{lobbyMode=LobbyMode.GrandPrix;CourseSelect();});
             LobbyBottom("CUSTOM",3,933,OpenClub);
-            string mode=lobbyMode==LobbyMode.Classic?"CLASSIC · ONLINE":lobbyMode==LobbyMode.Practice?"PRACTICE":lobbyMode==LobbyMode.GrandPrix?"GRAND PRIX":"PRIVATE PARTY";
+            string mode=lobbyMode==LobbyMode.Endless?"ENDLESS BLOCKS":lobbyMode==LobbyMode.Classic?"CLASSIC · ONLINE":lobbyMode==LobbyMode.Practice?"PRACTICE":lobbyMode==LobbyMode.GrandPrix?"GRAND PRIX":"PRIVATE PARTY";
             LobbyButton(page,mode+"  ›",1193,686,374,53,lobbyBlue,ModeHub,22);
             LobbyButton(page,"PLAY",1193,755,374,112,lobbyYellow,PlayLobbyMode,60);
             RefreshLobbyData();
@@ -128,7 +128,8 @@ namespace TumbleCircuit
         }
         void PlayLobbyMode()
         {
-            if(lobbyMode==LobbyMode.Classic)ServiceAction(async()=>{await service.Queue();},PartyScreen);
+            if(lobbyMode==LobbyMode.Endless)EndlessSetup();
+            else if(lobbyMode==LobbyMode.Classic)ServiceAction(async()=>{await service.Queue();},PartyScreen);
             else if(lobbyMode==LobbyMode.Party)OpenClub();
             else if(lobbyMode==LobbyMode.GrandPrix)game.StartMatch(PlayMode.GrandPrix,selectedCourse,selectedBots,selectedRounds);
             else game.StartMatch(PlayMode.Practice,selectedCourse,selectedBots);
@@ -148,6 +149,32 @@ namespace TumbleCircuit
                 var detail=Label(card.transform,details[i],211,112,448,101,23,Color.white);detail.alignment=TextAnchor.UpperLeft;
                 LobbyText(card.transform,lobbyMode==(LobbyMode)i?"SELECTED":"SELECT  ›",211,218,444,42,24,TextAnchor.MiddleLeft,tint:lobbyYellow);
             }
+            LobbyButton(page,"ENDLESS BLOCKS  ·  BEAT YOUR SURVIVAL TIME  ›",70,807,1460,64,lobbyPurple,()=>{lobbyMode=LobbyMode.Endless;EndlessSetup();},29);
+        }
+        int endlessBots;
+        void EndlessSetup() {
+            Clear();game.FrameShowcase(false);
+            LobbyButton(page,"‹ BACK",35,30,175,65,lobbyBlue,ModeHub,25);
+            LobbyText(page,"PARCEL PANIC ENDLESS",45,155,860,90,48);
+            LobbyText(page,"HOW LONG CAN YOU LAST?",60,261,830,50,30,tint:lobbyYellow);
+            var info=LobbyPlate(page,65,345,800,270,lobbyBlue,"Endless rules");
+            Label(info,"Dodge, jump, and dive through endless block waves.\n\nThe last survivor keeps playing. Your timer stops when you fall.",32,30,736,205,28,Color.white);
+            LobbyText(page,"PERSONAL BEST ON THIS DEVICE  /  "+MatchDirector.SurvivalTime(game.Profile.endlessBestTicks),65,648,800,48,23);
+            LobbyButton(page,"BOTS / "+endlessBots,65,740,285,80,lobbyBlue,()=>{endlessBots=endlessBots==0?7:endlessBots==7?15:endlessBots==15?31:0;EndlessSetup();},27);
+            LobbyButton(page,"START RUN",380,740,485,80,lobbyYellow,()=>{lobbyMode=LobbyMode.Endless;game.StartMatch(PlayMode.Endless,4,endlessBots);},35);
+            LobbyText(page,"Play together: Private Party → Route → Endless",65,845,850,35,20);
+        }
+        void EndlessPodium() {
+            Clear();var panel=LobbyPlate(page,230,120,1140,660,lobbyBlue,"Endless results");
+            LobbyText(panel,"ENDLESS RUN COMPLETE",35,32,1070,75,49);
+            LobbyText(panel,MatchDirector.SurvivalTime(game.SurvivalTicks(game.LocalPlayerId)),35,130,1070,105,75,tint:lobbyYellow);
+            LobbyText(panel,"YOUR SURVIVAL TIME",35,238,1070,40,24);
+            string board=string.Join("\n",game.EndlessOrder().Take(3).Select((id,i)=>(i+1)+". "+game.NameOf(id)+"  /  "+MatchDirector.SurvivalTime(game.SurvivalTicks(id))));
+            Label(panel,board,90,300,960,130,27,Color.white,TextAnchor.MiddleCenter);
+            LobbyText(panel,game.IsOnline?"PRIVATE PARTY · NO ONLINE REWARDS":"DEVICE BEST  /  "+MatchDirector.SurvivalTime(game.Profile.endlessBestTicks),35,450,1070,50,24);
+            LobbyButton(panel,"HOME",70,542,340,75,lobbyBlue,game.GoHome,29);
+            if(!game.IsOnline)LobbyButton(panel,"TRY AGAIN",455,542,615,75,lobbyYellow,()=>game.StartMatch(PlayMode.Endless,4,endlessBots),32);
+            else LobbyText(panel,"Return to your party to play again.",455,542,615,75,24);
         }
         void OpenLobbyProfile()=>ServiceAction(()=>System.Threading.Tasks.Task.CompletedTask,LobbyProfileScreen);
         void LobbyProfileScreen()

@@ -45,3 +45,7 @@ The official [Stumble Workshop notice](https://stumbleguys.helpshift.com/hc/en/4
 ### Team-race rules — browser verification, 8 September 2026
 
 The official [0.80 update notes](https://live.web.stumbleguys.com/news/update80), dated 19 November 2024 and inspected in the in-app browser, describe Block Dash Rush Teams with finish-position points, whole-team qualification for the top half, no revival orbs and automatic round ending once opponents cannot catch the qualifying teams. This is evidence for the rule family, not exact unpublished numeric scoring values. `docs/design/team-races-2026-09-08.md` defines our explicit scoring and tie rules.
+
+## Endless survival reference — 8 September 2026
+
+The official [console update](https://www.stumbleguys.com/news/the-speed-of-stumbling), inspected through the browser, explains Endless Laser Tracer and Rush Hour: play continues until every player falls, including the final survivor. The [Laser Tracer announcement](https://www.stumbleguys.com/ko/news/laser-tracer-endless) adds survival timing and personal-best goals. The official [known-issues page](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/29-known-issues/?han=1&hpn=1&p=web%2F1000) confirms Block Dash Endless switched from wave numbers to a timer in version 0.73. These sources support an endurance ruleset distinct from ordinary last-player-standing qualification; they do not specify every Block Dash formation or speed. Our implementation decisions and remaining limits are in `docs/design/endless-blocks-2026-09-08.md`.

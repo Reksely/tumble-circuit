@@ -6,7 +6,7 @@ using UnityEngine;
 namespace TumbleCircuit
 {
     public enum DashBlockKind : byte { Empty, Solid, Fragile, Danger }
-    public struct BlockWaveState { public ushort Id; public uint Broken; }
+    public struct BlockWaveState { public int Id; public uint Broken; }
 
     // A fixed floor and deterministic wave schedule. Only the authority changes broken masks.
     public sealed class BlockDashArena : MonoBehaviour
@@ -33,7 +33,16 @@ namespace TumbleCircuit
         DashBlockKind Cell(int id,int column,int row)=>IsRush?RushKind(id,column,row):Kind(id,column,row);
         public static float Interval(int id)=>Mathf.Max(2.8f,5.2f-id*.13f);
         public static float Speed(int id)=>Mathf.Min(8,3.7f+id*.19f);
-        public static float StartTime(int id) {float time=2;for(int i=0;i<id;i++)time+=Interval(i);return time;}
+        // Closed-form ramp plus constant spacing: late joins never scan the entire run.
+        public static float StartTime(int id) {int ramp=Mathf.Min(19,Mathf.Max(0,id));return 2+ramp*5.2f-.13f*ramp*(ramp-1)/2+Mathf.Max(0,id-19)*2.8f;}
+        public static int WaveAtTime(float elapsed) {
+            if(elapsed<2)return -1;
+            if(elapsed<StartTime(19)){int id=0;while(id<18&&StartTime(id+1)<=elapsed)id++;return id;}
+            int latest=19+Mathf.FloorToInt((elapsed-StartTime(19))/2.8f);
+            if(StartTime(latest)>elapsed)latest--;else if(StartTime(latest+1)<=elapsed)latest++;
+            return latest;
+        }
+        float WaveSpeed(int id)=>!IsRush&&match.IsEndless?Mathf.Min(12,Speed(id)+Mathf.Max(0,id-24)*.025f):IsRush?RushSpeed(id):Speed(id);
         public static int Pattern(int id)=>id%6;
         public static float LaneX(int column)=>(column-3.5f)*CellWidth;
         public static DashBlockKind Kind(int id,int column,int row)
@@ -86,11 +95,11 @@ namespace TumbleCircuit
         public void Advance(float elapsed,bool collide)
         {
             if(!RaceInputFinite(elapsed)||elapsed<0)return;
-            var active=new HashSet<int>();float start=2;
-            for(int id=0;id<128;id++) {
-                if(IsRush)start=RushStart(id);
+            var active=new HashSet<int>();int latest=IsRush?127:WaveAtTime(elapsed);
+            for(int id=IsRush?0:Mathf.Max(0,latest-MaxActiveWaves);id<=latest;id++) {
+                float start=IsRush?RushStart(id):StartTime(id);
                 if(start>elapsed){if(IsRush)continue;break;}
-                float z=(IsRush?RushFront(id):Front)-(elapsed-start)*(IsRush?RushSpeed(id):Speed(id));
+                float z=(IsRush?RushFront(id):Front)-(elapsed-start)*WaveSpeed(id);
                 if(z>=(IsRush?RushBack(id):Back)) {
                     active.Add(id);var w=waves.FirstOrDefault(x=>x.Id==id)??Create(id,start);
                     float oldZ=w.Z;w.Z=z;w.Root.localPosition=new Vector3(0,0,z);
@@ -100,7 +109,6 @@ namespace TumbleCircuit
                         if(!IsRush&&match.Phase==MatchPhase.Playing)match.Hud.Toast("WAVE "+WaveNumber+" · "+Instruction(id),3);
                     }
                 }
-                start+=Interval(id);
             }
             for(int i=waves.Count-1;i>=0;i--)if(!active.Contains(waves[i].Id)){waves[i].Root.gameObject.SetActive(false);Destroy(waves[i].Root.gameObject);waves.RemoveAt(i);}
         }
@@ -138,7 +146,7 @@ namespace TumbleCircuit
             }
             return false;
         }
-        public BlockWaveState[] Capture()=>waves.OrderBy(w=>w.Id).Select(w=>new BlockWaveState{Id=(ushort)w.Id,Broken=w.Broken}).ToArray();
+        public BlockWaveState[] Capture()=>waves.OrderBy(w=>w.Id).Select(w=>new BlockWaveState{Id=w.Id,Broken=w.Broken}).ToArray();
         public void Apply(float elapsed,BlockWaveState[] states)
         {
             if(match.HasSimulationAuthority)return;

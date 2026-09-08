@@ -7,12 +7,13 @@ namespace TumbleCircuit
 {
     public enum MatchPhase { Home, Countdown, Playing, RoundResults, Podium }
     public enum CourseKind { Race, Survival }
-    public enum PlayMode { Knockout, Practice, GrandPrix, Teams }
+    public enum PlayMode { Knockout, Practice, GrandPrix, Teams, Endless }
 
     [Serializable]
     public sealed class ProfileData
     {
         public int version = 1;
+        public int endlessBestTicks;
         public string playerName = "Rookie";
         public int experience;
         public int bolts;

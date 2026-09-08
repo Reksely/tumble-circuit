@@ -352,3 +352,20 @@ test('team playlists preserve race and survival rounds through editing and alloc
   const allocation=await request('POST',`/internal/matches/${started.body.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
   assert.equal(allocation.status,200);assert.deepEqual(allocation.body.playlist,[5,4,2]);assert.equal(allocation.body.mode,'teams');
 });
+
+test('endless parties require a single block arena and can start with one human without bots', async () => {
+  const a=await guest('Endless Solo');
+  for(const playlist of [[0],[4,4]]) {
+    const invalid=await request('POST','/v1/parties',a.accessToken,{...options,mode:'endless',playlist,botFill:false});
+    assert.equal(invalid.status,400);assert.equal(invalid.body.error,'ENDLESS_SETUP_INVALID');
+  }
+  let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'endless',playlist:[4],botFill:false})).body;
+  const badEdit=await request('PATCH',`/v1/parties/${room.id}`,a.accessToken,{...options,mode:'endless',playlist:[4,4],botFill:false,revision:room.revision});
+  assert.equal(badEdit.status,400);
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const start=await request('POST',`/v1/parties/${room.id}/start`,a.accessToken);assert.equal(start.status,200);
+  const allocated=await service.matches.allocate(start.body.matchId,'alpha','udp://127.0.0.1:7777');
+  assert.equal(allocated.mode,'endless');assert.deepEqual(allocated.playlist,[4]);assert.equal(allocated.players.length,1);assert.equal(allocated.botFill,false);
+  const settled=await service.matches.settle(start.body.matchId,'alpha',[{playerId:a.playerId,place:1,finished:true}]);
+  assert.equal(settled.awarded,false);assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
+});

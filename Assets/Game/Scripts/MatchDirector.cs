@@ -30,6 +30,7 @@ namespace TumbleCircuit
         public RunnerMotor CameraTarget { get; private set; }
         public float Elapsed { get; private set; }
         public float Countdown { get; private set; }
+        public bool IsEndless => Mode==PlayMode.Endless;
         public float TimeLeft => Mathf.Max(0, RoundDuration - Elapsed);
         public int RoundNumber { get; private set; }
         public int RoundCount { get; private set; }
@@ -38,7 +39,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => Course != null && Course.Kind == CourseKind.Survival ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : Course != null && Course.Kind == CourseKind.Survival ? 75 : 90;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -114,11 +115,12 @@ namespace TumbleCircuit
         public void StartMatch(PlayMode mode, int courseIndex = 0, int bots = 15, int rounds = 3)
         {
             NetworkRace?.StopClient();ResetOnline();
-            Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice ? 1 : Mathf.Clamp(rounds, 1, 3);
+            Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice || mode == PlayMode.Endless ? 1 : Mathf.Clamp(rounds, 1, 3);
             if(IsTeamMatch)bots=Mathf.Max(3,bots);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
             if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(SupportsTeams(courseIndex)?courseIndex:4);StartRound();return;}
+            if(IsEndless){playlist.Add(4);StartRound();return;}
             playlist.Add(Mathf.Clamp(courseIndex, 0, GameCatalog.Courses.Length-1));
             playlist.Add(courseIndex == 1 ? 2 : 1);
             playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
@@ -187,6 +189,7 @@ namespace TumbleCircuit
             else if(Phase==MatchPhase.Playing)
             {
                 Elapsed+=dt;
+                if(IsEndless)foreach(var runner in Runners.Where(r=>r.Active))Scores[runner.Id]=Mathf.RoundToInt(Elapsed*100);
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
                 if(Course.Rush)Course.Rush.Advance(Elapsed,true);
@@ -197,11 +200,11 @@ namespace TumbleCircuit
                     float size = Course.BlockDash?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.BlockDash?8:9 * size;
                     if(IsTeamMatch)TickTeams();
-                    else if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
+                    else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
                 if(IsTeamRace&&Phase==MatchPhase.Playing&&TeamRaceDecided())FinishTeamRace();
-                if(Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active)){if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
+                if(Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active)){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
                 if (!CameraTarget || !CameraTarget.Active) CameraTarget = Runners.FirstOrDefault(r => r.Active) ?? Player;
             }
             else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
@@ -251,8 +254,21 @@ namespace TumbleCircuit
             {
                 if (!Standings.Eliminate(runner.Id)) return;
                 runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);
-                if (runner.IsLocalHuman) { Sound.Play(SoundCue.Hit); Hud.Toast("OUT THIS ROUND · Spectating", 5); }
+                if (runner.IsLocalHuman) {
+                    Sound.Play(SoundCue.Hit);Hud.Toast(IsEndless?"SURVIVED "+SurvivalTime(SurvivalTicks(runner.Id))+" · Spectating":"OUT THIS ROUND · Spectating",5);
+                    if(IsEndless&&!IsOnline){Profile.endlessBestTicks=Mathf.Max(Profile.endlessBestTicks,SurvivalTicks(runner.Id));ProfileStore.Save(Profile);}
+                }
             }
+        }
+        public static string SurvivalTime(int ticks) {
+            int seconds=Mathf.Max(0,ticks)/100;return (seconds/60).ToString("00")+":"+(seconds%60).ToString("00")+"."+(Mathf.Max(0,ticks)%100).ToString("00");
+        }
+        public int SurvivalTicks(int id)=>Scores.TryGetValue(id,out int ticks)?ticks:0;
+        public int[] EndlessOrder()=>Scores.Keys.OrderBy(id=>forfeited.Contains(id)).ThenByDescending(id=>Scores[id]).ThenBy(id=>id).ToArray();
+        void FinishEndless() {
+            nextEntrants.Clear();int winner=EndlessOrder().Where(id=>!forfeited.Contains(id)&&eliminatedOrder.Contains(id)).DefaultIfEmpty(-1).First();
+            if(winner>=0)nextEntrants.Add(winner);
+            EndRound();
         }
         void FinishSurvival()
         {
@@ -295,6 +311,7 @@ namespace TumbleCircuit
             {
                 // Local simulations never mint the online wallet. Trusted game servers settle online results through the backend.
                 settled = true; LastBolts = 0; LastXP = 0;
+                if(IsEndless&&!IsOnline)Profile.endlessBestTicks=Mathf.Max(Profile.endlessBestTicks,SurvivalTicks(LocalPlayerId));
                 if (!IsOnline && !ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
             }
             Sound.Play(Winner == 0 ? SoundCue.Win : SoundCue.Finish); Hud.Podium();

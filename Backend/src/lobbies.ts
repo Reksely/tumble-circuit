@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
 
 export interface LobbyOptions {
-  mode: 'knockout' | 'grand_prix' | 'teams'; maxPlayers: number;
+  mode: 'knockout' | 'grand_prix' | 'teams' | 'endless'; maxPlayers: number;
   playlist: number[]; botFill: boolean; abilities: boolean; teamCount?: number;
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,6 +27,7 @@ export class Lobbies {
     ensure(!(await db.query('SELECT 1 FROM lobby_members WHERE player_id=$1', [player])).rowCount, 409, 'ALREADY_IN_PARTY');
   }
   validateTeams(o: LobbyOptions) {
+    if(o.mode==='endless')ensure(o.playlist.length===1&&o.playlist[0]===4,400,'ENDLESS_SETUP_INVALID');
     if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>[0,1,2,4,5,6].includes(i)),400,'TEAM_SETUP_INVALID');
   }
   teamCapacity(max: number, teams: number, team: number) { return Math.floor(max/teams)+(team<max%teams?1:0); }
@@ -156,7 +157,7 @@ export class Lobbies {
         ensure(rows.length >= 2 && (rows.length === room.max_players || Date.now()-new Date(room.created_at).getTime() >= 30000), 409, 'QUEUE_NOT_READY');
       }
       ensure(rows.every(x => x.ready), 409, 'PLAYERS_NOT_READY');
-      ensure(rows.length > 1 || room.bot_fill, 409, 'MORE_PLAYERS_REQUIRED');
+      ensure(rows.length > 1 || room.bot_fill || room.mode==='endless', 409, 'MORE_PLAYERS_REQUIRED');
       if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>[0,1,2,4,5,6].includes(i)),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
       const match = randomUUID();
       await db.query("INSERT INTO matches(id,lobby_id,state) VALUES($1,$2,'allocating')", [match, id]);

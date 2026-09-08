@@ -72,6 +72,7 @@ namespace TumbleCircuit
                 case "SESSION_EXPIRED": case "SAVED_SESSION_INVALID": return "Your saved session is no longer available.";
                 case "PARTY_NOT_FOUND": return "That party code isn't available. Check the code and try again.";
                 case "TEAM_FULL": return "That team is full. The host can swap teammates.";
+                case "ENDLESS_SETUP_INVALID": return "Endless uses one Parcel Panic round.";
                 case "MORE_TEAMS_REQUIRED": return "Place couriers on at least two teams, or enable bot fill.";
                 case "TEAM_SETUP_INVALID": return "Choose a race or Parcel Panic, and check your team count and slots.";
                 case "PARTY_FULL": return "That party is full.";
@@ -166,7 +167,7 @@ namespace TumbleCircuit
                 if(host) {
                     Button(page,"EDIT ROUTE",800,711,335,66,orange,EditRouteScreen,23);
                     var launch=Button(page,"START RACE",395,711,380,66,mint,()=>ServiceAction(async()=>{await service.StartMatch();},PartyScreen),23);
-                    launch.interactable=(members.Length>=2||room.bot_fill)&&members.All(m=>m.ready);
+                    launch.interactable=(members.Length>=2||room.bot_fill||room.mode=="endless")&&members.All(m=>m.ready);
                 }
             }
             if(waiting || room.state=="finished") Button(page,"LEAVE PARTY",65,711,305,66,cream,()=>ServiceAction(async()=>{await service.LeaveParty();},ClubScreen),22);
@@ -187,17 +188,17 @@ namespace TumbleCircuit
         }
         void RouteDraftScreen()
         {
-            ServiceHeader("PLAN THE DELIVERY","Tap a round to change its course. Saving asks everyone to ready up again."); servicePage=ServicePage.Playlist;
+            ServiceHeader("PLAN THE DELIVERY",draft.mode=="endless"?"Endless Parcel Panic. Keep going until every courier falls.":"Tap a round to change its course. Saving asks everyone to ready up again."); servicePage=ServicePage.Playlist;
             for(int i=0;i<draft.playlist.Length;i++) {
                 int index=i; float x=65+i%5*293,y=290+i/5*156; var course=GameCatalog.Courses[draft.playlist[i]];
-                Button(page,(i+1).ToString("00")+"\n"+course.Name,x,y,273,133,course.Color,()=>{do{draft.playlist[index]=(draft.playlist[index]+1)%GameCatalog.Courses.Length;}while(draft.mode=="teams"&&!MatchDirector.SupportsTeams(draft.playlist[index]));RouteDraftScreen();},21);
+                Button(page,(i+1).ToString("00")+"\n"+course.Name,x,y,273,133,course.Color,()=>{if(draft.mode=="endless")return;do{draft.playlist[index]=(draft.playlist[index]+1)%GameCatalog.Courses.Length;}while(draft.mode=="teams"&&!MatchDirector.SupportsTeams(draft.playlist[index]));RouteDraftScreen();},21);
             }
             Button(page,"− ROUND",65,622,205,55,cream,()=>{if(draft.playlist.Length>1)draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},19);
-            Button(page,"+ ROUND",290,622,205,55,cream,()=>{if(draft.playlist.Length<10)draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},19);
+            Button(page,"+ ROUND",290,622,205,55,cream,()=>{if(draft.mode!="endless"&&draft.playlist.Length<10)draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},19);
             Button(page,"SLOTS / "+draft.maxPlayers,520,622,285,55,cream,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},20);
             Button(page,"BOTS / "+(draft.botFill?"FILL":"OFF"),830,622,315,55,cream,()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},20);
             Button(page,"ABILITIES / "+(draft.abilities?"ON":"OFF"),1170,622,350,55,cream,()=>{draft.abilities=!draft.abilities;RouteDraftScreen();},20);
-            Button(page,draft.mode=="teams"?"TEAMS":draft.mode=="knockout"?"KNOCKOUT":"GRAND PRIX",65,704,430,58,orange,()=>{draft.mode=draft.mode=="knockout"?"grand_prix":draft.mode=="grand_prix"?"teams":"knockout";if(draft.mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}RouteDraftScreen();},23);
+            Button(page,draft.mode=="endless"?"ENDLESS":draft.mode=="teams"?"TEAMS":draft.mode=="knockout"?"KNOCKOUT":"GRAND PRIX",65,704,430,58,orange,()=>{draft.mode=draft.mode=="knockout"?"grand_prix":draft.mode=="grand_prix"?"teams":draft.mode=="teams"?"endless":"knockout";if(draft.mode=="endless")draft.playlist=new[]{4};if(draft.mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}RouteDraftScreen();},23);
             if(draft.mode=="teams")Button(page,"TEAMS / "+draft.teamCount,520,704,285,58,mint,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},20);
             Button(page,"CANCEL",830,704,315,58,cream,PartyScreen,22);
             Button(page,"SAVE ROUTE",1170,704,350,58,mint,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),22);

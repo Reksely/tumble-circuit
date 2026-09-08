@@ -22,10 +22,11 @@ namespace TumbleCircuit
         {
             if(allocation?.players==null||allocation.players.Length<1||allocation.players.Length>32||allocation.playlist==null||allocation.playlist.Length<1||allocation.playlist.Length>10||allocation.playlist.Any(i=>i<0||i>=GameCatalog.Courses.Length)||allocation.maxPlayers<allocation.players.Length||allocation.maxPlayers>32||allocation.players.Select(p=>p.id).Distinct().Count()!=allocation.players.Length)
                 throw new ArgumentException("Invalid race allocation");
-            if(allocation.mode!="knockout"&&allocation.mode!="grand_prix"&&allocation.mode!="teams")throw new ArgumentException("Unsupported race mode");
+            if(allocation.mode!="knockout"&&allocation.mode!="grand_prix"&&allocation.mode!="teams"&&allocation.mode!="endless")throw new ArgumentException("Unsupported race mode");
             if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>!SupportsTeams(i))||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
+            if(allocation.mode=="endless"&&(allocation.playlist.Length!=1||allocation.playlist[0]!=4))throw new ArgumentException("Invalid endless allocation");
             onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
-            Mode=allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
+            Mode=allocation.mode=="endless"?PlayMode.Endless:allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
             entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;
             int count=allocation.botFill?allocation.maxPlayers:allocation.players.Length;
             for(int id=0;id<count;id++){entrants.Add(id);Scores[id]=0;reachedRound[id]=0;}
@@ -59,9 +60,9 @@ namespace TumbleCircuit
                 BridgeTimers=Course.Rush?Course.Rush.Capture(Elapsed):Array.Empty<float>(),
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
-                Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)|(r.IsDiving?16:0)),
+                Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)|(r.IsDiving?16:0)|(forfeited.Contains(r.Id)?32:0)),
                     Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
-                    Dash=r.DashCooldown,Stun=r.Stun,Score=(ushort)Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id)}).ToArray() };
+                    Dash=r.DashCooldown,Stun=r.Stun,Score=IsEndless?Scores[r.Id]:Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id)}).ToArray() };
         }
         public void ApplyRace(RaceSnapshot s)
         {
@@ -81,6 +82,7 @@ namespace TumbleCircuit
             foreach(var state in s.Runners) {
                 var motor=Runners.First(r=>r.Id==state.Slot);motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
+                if((state.Flags&32)!=0)forfeited.Add(motor.Id);
             }
             if(Teams)Teams.Apply(s.Orb);
             if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
@@ -103,6 +105,9 @@ namespace TumbleCircuit
         public MatchResults OnlineResults()
         {
             if(!IsOnline||!HasSimulationAuthority||Phase!=MatchPhase.Podium)throw new InvalidOperationException();
+            if(IsEndless) {
+                var order=EndlessOrder();return new MatchResults{placements=onlineAllocation.players.Select((p,id)=>new Placement{playerId=p.id,place=Array.IndexOf(order,id)+1,finished=!forfeited.Contains(id)&&eliminatedOrder.Contains(id)}).ToArray()};
+            }
             if(IsTeamMatch) {
                 var teams=teamAssignments.Values.Distinct().OrderByDescending(t=>t==WinningTeam).ThenByDescending(t=>teamAssignments.Where(p=>p.Value==t).Max(p=>reachedRound[p.Key])).ThenBy(t=>IsTeamRace?Array.IndexOf(TeamRaceOrder(),t):0).ThenByDescending(t=>teamLastAlive[t]).ThenBy(t=>t).ToList();
                 return new MatchResults{placements=onlineAllocation.players.Select((p,id)=>new Placement{playerId=p.id,place=teams.IndexOf(TeamOf(id))+1,finished=!forfeited.Contains(id)&&TeamOf(id)==WinningTeam}).ToArray()};

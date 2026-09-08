@@ -183,7 +183,7 @@ namespace TumbleCircuit
         {
             Clear();
             var a = Box(page, 35, 28, 550, 83, ink);
-            Label(a, game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
+            Label(a, game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
             Label(a, "ROUND " + game.RoundNumber + " / " + game.RoundCount + "   ·   " + GameCatalog.Courses[game.Course.Index].Name, 20, 50, 520, 26, 15, mint);
             var b = Box(page, 1165, 28, 400, 83, ink);
             counterText = Label(b, "", 18, 12, 362, 36, 27, cream, TextAnchor.MiddleCenter);
@@ -227,6 +227,7 @@ namespace TumbleCircuit
         }
         public void Podium()
         {
+            if(game.IsEndless){EndlessPodium();return;}
             Clear(); var panel = Box(page, 270, 155, 1060, 610, ink);
             bool win = game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner == game.LocalPlayerId;
             Label(panel, game.Mode == PlayMode.Practice ? "PRACTICE COMPLETE" : win ? "SPECIAL DELIVERY!" : "THAT'S A WRAP", 30, 40, 1000, 90, 56, win ? mint : cream, TextAnchor.MiddleCenter);
@@ -264,7 +265,7 @@ namespace TumbleCircuit
             if (toast && Time.unscaledTime > toastUntil) toast.transform.parent.gameObject.SetActive(false);
             if (!clockText) return;
             counterText.text = game.Course.Kind == CourseKind.Race ? "QUALIFIED " + game.Standings.FinishOrder.Count + " / " + game.Standings.Capacity : "LEFT " + game.Standings.ActiveCount;
-            clockText.text = "TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
+            clockText.text = game.IsEndless?"SURVIVED "+MatchDirector.SurvivalTime(game.SurvivalTicks(game.LocalPlayerId)):"TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
             if(game.IsTeamRace)counterText.text="FINISHED "+game.Standings.FinishOrder.Count+" / "+game.Runners.Count;
             if(game.Teams)counterText.text="TEAMS LEFT "+game.Teams.ActiveTeams;
             if(game.Course.BlockDash&&game.Course.Kind==CourseKind.Survival&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;

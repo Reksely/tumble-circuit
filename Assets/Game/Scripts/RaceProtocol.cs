@@ -40,14 +40,14 @@ namespace TumbleCircuit.Online
         public static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
     }
     public struct RaceRunnerState {
-        public byte Slot,Flags,Checkpoint;public Vector3 Position,Velocity;public float Yaw,Dash,Stun;public ushort Score;public uint Ack;
+        public byte Slot,Flags,Checkpoint;public Vector3 Position,Velocity;public float Yaw,Dash,Stun;public int Score;public uint Ack;
     }
     public sealed class RaceSnapshot {
         public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
         public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;
     }
     public static class RaceProtocol {
-        public const ushort Version=5;
+        public const ushort Version=6;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -68,13 +68,13 @@ namespace TumbleCircuit.Online
                 w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.y*100,short.MinValue,short.MaxValue));
                 w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.z*100,short.MinValue,short.MaxValue));
                 w.WriteValueSafe((ushort)Mathf.Clamp(p.Dash*1000,0,65535));w.WriteValueSafe((ushort)Mathf.Clamp(p.Stun*1000,0,65535));
-                w.WriteValueSafe(p.Score);w.WriteValueSafe(p.Ack);
+                if(s.Mode==PlayMode.Endless)w.WriteValueSafe(p.Score);else w.WriteValueSafe((ushort)p.Score);w.WriteValueSafe(p.Ack);
             }
             foreach(byte slot in s.FinishOrder)w.WriteValueSafe(slot);
             var waves=s.BlockWaves??Array.Empty<BlockWaveState>();
             if(waves.Length>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves))throw new FormatException("Too many block waves");
             w.WriteValueSafe((byte)waves.Length);
-            foreach(var wave in waves){w.WriteValueSafe(wave.Id);w.WriteValueSafe(wave.Broken);}
+            foreach(var wave in waves){if(s.Mode==PlayMode.Endless)w.WriteValueSafe(wave.Id);else w.WriteValueSafe((ushort)wave.Id);w.WriteValueSafe(wave.Broken);}
             var bridges=s.BridgeTimers??Array.Empty<float>();
             if(bridges.Length!=0&&(s.Course!=6||bridges.Length!=BlockRushCourse.TileCount))throw new FormatException("Invalid bridge timers");
             w.WriteValueSafe((byte)bridges.Length);
@@ -90,12 +90,13 @@ namespace TumbleCircuit.Online
             r.ReadValueSafe(out s.Round);r.ReadValueSafe(out s.Rounds);r.ReadValueSafe(out s.Course);r.ReadValueSafe(out byte mode);s.Mode=(PlayMode)mode;
             r.ReadValueSafe(out s.Capacity);r.ReadValueSafe(out byte winner);s.Winner=winner==255?-1:winner;r.ReadValueSafe(out s.Elapsed);r.ReadValueSafe(out s.Countdown);
             r.ReadValueSafe(out byte count);r.ReadValueSafe(out byte finishCount);
-            if(count<1||count>32||finishCount>count||s.Capacity<1||s.Capacity>count||s.Course>=GameCatalog.Courses.Length||s.Round<1||s.Round>s.Rounds||s.Rounds>10||phase>4||mode>3||!RaceInputGate.Finite(s.Elapsed)||!RaceInputGate.Finite(s.Countdown))throw new FormatException("Invalid match snapshot");
+            if(count<1||count>32||finishCount>count||s.Capacity<1||s.Capacity>count||s.Course>=GameCatalog.Courses.Length||s.Round<1||s.Round>s.Rounds||s.Rounds>10||phase>4||mode>4||!RaceInputGate.Finite(s.Elapsed)||!RaceInputGate.Finite(s.Countdown))throw new FormatException("Invalid match snapshot");
+            if(s.Mode==PlayMode.Endless&&(s.Course!=4||s.Rounds!=1||finishCount!=0))throw new FormatException("Invalid endless snapshot");
             s.Runners=new RaceRunnerState[count];s.FinishOrder=new byte[finishCount];uint slots=0,finishSlots=0;
             for(int n=0;n<count;n++) {
                 var p=new RaceRunnerState();r.ReadValueSafe(out p.Slot);r.ReadValueSafe(out p.Flags);r.ReadValueSafe(out p.Checkpoint);r.ReadValueSafe(out p.Position);
                 r.ReadValueSafe(out ushort yaw);p.Yaw=yaw*360f/65535;r.ReadValueSafe(out short x);r.ReadValueSafe(out short y);r.ReadValueSafe(out short z);p.Velocity=new Vector3(x,y,z)/100;
-                r.ReadValueSafe(out ushort dash);r.ReadValueSafe(out ushort stun);p.Dash=dash/1000f;p.Stun=stun/1000f;r.ReadValueSafe(out p.Score);r.ReadValueSafe(out p.Ack);
+                r.ReadValueSafe(out ushort dash);r.ReadValueSafe(out ushort stun);p.Dash=dash/1000f;p.Stun=stun/1000f;if(s.Mode==PlayMode.Endless){r.ReadValueSafe(out p.Score);if(p.Score<0)throw new FormatException("Invalid survival time");}else{r.ReadValueSafe(out ushort score);p.Score=score;}r.ReadValueSafe(out p.Ack);
                 if(p.Slot>=32||(slots&(1u<<p.Slot))!=0||!RaceInputGate.Finite(p.Position.x)||!RaceInputGate.Finite(p.Position.y)||!RaceInputGate.Finite(p.Position.z))throw new FormatException("Invalid runner snapshot");
                 slots|=1u<<p.Slot;s.Runners[n]=p;
             }
@@ -107,8 +108,8 @@ namespace TumbleCircuit.Online
             if(waveCount>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves)||(waveCount>0&&s.Course!=4&&s.Course!=6))throw new FormatException("Invalid block waves");
             s.BlockWaves=new BlockWaveState[waveCount];
             for(int n=0;n<waveCount;n++) {
-                r.ReadValueSafe(out ushort id);r.ReadValueSafe(out uint broken);
-                if(id>=128||(broken&~BlockDashArena.ValidMask)!=0||(n>0&&id<=s.BlockWaves[n-1].Id))throw new FormatException("Invalid block wave state");
+                int id;if(s.Mode==PlayMode.Endless)r.ReadValueSafe(out id);else{r.ReadValueSafe(out ushort compact);id=compact;}r.ReadValueSafe(out uint broken);
+                if(id<0||(s.Mode!=PlayMode.Endless&&id>=128)||(broken&~BlockDashArena.ValidMask)!=0||(n>0&&id<=s.BlockWaves[n-1].Id))throw new FormatException("Invalid block wave state");
                 s.BlockWaves[n]=new BlockWaveState{Id=id,Broken=broken};
             }
             r.ReadValueSafe(out byte bridgeCount);

@@ -66,3 +66,7 @@ Both round characters now have blinking, breathing, idle waves, movement/airborn
 ### Visual wardrobe — 8 September, 10:01 UTC
 
 Shop and Customize now use actual model thumbnails, outfit-aware previews, rear views for backpacks and explicit ownership/equipment states. All 54 Unity tests passed and the signed native build was inspected, including free unlock/equip, thumbnail refresh, the empty collection and restoration of the front-facing lobby. Evidence: `docs/release/visual-wardrobe-verification-2026-09-08.md`. Supporting Kirby cast anatomy was rechecked in the browser and the single round mass requirement reaffirmed in `docs/design/cute-world-direction.md`. Remaining game and App Store scope is still active.
+
+### Endless blocks — 8 September, 10:24 UTC
+
+Parcel Panic Endless now supports solo/bot practice and private dedicated play, survival clocks, final-survivor continuation, uncapped wave scheduling, reconnect state and device bests. All 60 Unity and 21 backend checks passed. The signed build completed a two-client match with reconnect in 117.32 seconds and no private rewards; the native solo and one-human private-party flows were inspected. Protocol v6 requires matching builds. Evidence: `docs/release/endless-verification-2026-09-08.md`. Battle/Legendary and other modes, final art, production hosting and App Store release remain unfinished.
