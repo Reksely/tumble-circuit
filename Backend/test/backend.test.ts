@@ -594,10 +594,19 @@ test('Bloom Battle is a two-team eight-slot course and its allocation keeps the 
 
 test('Prism Pond is available in private individual playlists and rejects unsupported modes and course ids', async () => {
   const a=await guest('Prism Host');
-  const invalid=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[10]});assert.equal(invalid.status,400);
+  const invalid=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[11]});assert.equal(invalid.status,400);
   const team=await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[9],teamCount:2});assert.equal(team.status,400);
   const endless=await request('POST','/v1/parties',a.accessToken,{...options,mode:'endless',playlist:[9]});assert.equal(endless.status,400);
   const room=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[9]});assert.equal(room.status,200);assert.deepEqual(room.body.playlist,[9]);
   const edited=await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,mode:'grand_prix',playlist:[9,0,9],revision:room.body.revision});
   assert.equal(edited.status,200);assert.deepEqual(edited.body.playlist,[9,0,9]);
+});
+
+
+test('Petal Plunge supports private individual routes and rejects unsupported team/endless play', async () => {
+  const a=await guest('Petal Host');
+  for(const mode of ['teams','endless']){const denied=await request('POST','/v1/parties',a.accessToken,{...options,mode,playlist:[10]});assert.equal(denied.status,400);}
+  const room=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[10]});assert.equal(room.status,200);assert.deepEqual(room.body.playlist,[10]);
+  const edited=await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,mode:'grand_prix',playlist:[10,9,10],revision:room.body.revision});
+  assert.equal(edited.status,200);assert.deepEqual(edited.body.playlist,[10,9,10]);
 });

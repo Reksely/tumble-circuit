@@ -61,3 +61,9 @@ Our corresponding original mode is Bloom Battle: garden courts, flower charge an
 Inspected the laser section and illustration in the official [0.86 update](https://live.web.stumbleguys.com/news/update86), dated 29 April 2025, using the in-app browser. It describes large moving laser walls with a safe opening and expanding pulse rings. The illustration shows characters jumping low beams. The readable distinction between a jumpable low hazard and a tall wall requiring lateral movement is the relevant mechanic; exact timings, dimensions and collision tolerances are not published in this evidence.
 
 Our original Prism Pond uses pastel crystal emitters around a raised slate court in a pond garden. Its warning phase, ribbon/wall/ring schedule and swept contacts are specified in `docs/design/prism-pond-2026-09-08.md`. This adds the laser-survival family without asserting that every reference map or mode variant has been implemented.
+
+## Disappearing-floor reference — 8 September 2026
+
+The official [MrBeast Workshop article](https://www.stumbleguys.com/news/mrbeastworkshop), dated 1 February 2024, shows beveled hexagonal tiles and describes contact-triggered disappearance like Honey Drop. The hex-tile text and illustration were inspected in the browser. This is historical mechanics evidence; the later Workshop sunset notice above still applies. The official [0.92 notes](https://live.web.stumbleguys.com/news/update092) describe a Legendary variant with layered floors, bomb tiles, single-use trampolines and bees. Its text was read; this does not establish hands-on play or exact timing.
+
+Our Petal Plunge uses three layers of original Blender-authored flower tiles over the pond garden. Grounded contact starts a visible warning before permanent collapse. `docs/design/petal-plunge-2026-09-08.md` specifies the dimensions, timings, authority and camera behavior. Legendary special hazards remain separate content work.

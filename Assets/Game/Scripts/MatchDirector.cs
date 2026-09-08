@@ -40,7 +40,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -146,6 +146,7 @@ namespace TumbleCircuit
             {
                 Vector3 spawn;
                 if(IsBattle)spawn=Course.Battle.Spawn(entrants[i]);
+                else if(Course.Petal)spawn=Course.Petal.Spawn(i);
                 else if (Course.Kind == CourseKind.Race) spawn = new Vector3((i % 6 - 2.5f) * 1.5f, .15f, 1 - i / 6 * 1.65f);
                 else if(Course.BlockDash)spawn=new Vector3((i%8-3.5f)*1.7f,.2f,-1-i/8*1.6f);
                 else
@@ -202,14 +203,15 @@ namespace TumbleCircuit
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
                 if(IsBattle)Course.Battle.AdvanceWaves(Elapsed,true);
                 if(Course.Rush)Course.Rush.Advance(Elapsed,true);
+                if(Course.Petal)Course.Petal.Advance(Elapsed);
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
                 if(Course.Collection)Course.Collection.Tick();
                 if(Course.Prism)Course.Prism.Advance(Elapsed,true);
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = (Course.BlockDash||IsBattle||Course.Prism)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
-                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
+                    float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Petal?10:Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
                     else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
@@ -223,6 +225,12 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
+            if(Course.Petal) {
+                int tier=PetalPlunge.LayerAt(CameraTarget.transform.position.y);Course.Petal.SetViewLayer(tier);
+                var center=Vector3.up*((PetalPlunge.Layers-1-tier)*PetalPlunge.LayerGap);
+                Camera.transform.position=Vector3.Lerp(Camera.transform.position,center+new Vector3(0,17,-23),cameraSnap>0||Profile.reducedMotion?1:1-Mathf.Exp(-Time.deltaTime*7));
+                Camera.transform.LookAt(center);cameraSnap=0;return;
+            }
             if(IsBattle) {
                 int side=TeamOf(CameraTarget.Id);var origin=BloomBattle.Origin(side);
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,origin+new Vector3(0,17,-22),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
@@ -289,7 +297,7 @@ namespace TumbleCircuit
         }
         void FinishSurvival()
         {
-            foreach (var runner in Runners.Where(r => r.Active).OrderBy(r => r.transform.position.sqrMagnitude).ThenBy(r => r.Id))
+            foreach (var runner in Runners.Where(r => r.Active).OrderBy(r=>Course.Petal?PetalPlunge.LayerAt(r.transform.position.y):0).ThenBy(r => Course.Petal?new Vector2(r.transform.position.x,r.transform.position.z).sqrMagnitude:r.transform.position.sqrMagnitude).ThenBy(r => r.Id))
             {
                 if (Standings.Qualify(runner.Id)) { runner.Qualified = true; nextEntrants.Add(runner.Id); Scores[runner.Id] += 100; }
             }

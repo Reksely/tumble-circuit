@@ -133,7 +133,8 @@ namespace TumbleCircuit
             new CourseInfo("PETAL RUSH", "Moving walls, crumbling bridges, and ribbon lasers.", CourseKind.Race, Hex("B8DF8A")),
             new CourseInfo("BLOOM HUNT", "Gather blooms. Chase bonuses. Top scores qualify.", CourseKind.Collection, Hex("F590B9")),
             new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE")),
-            new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA"))
+            new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA")),
+            new CourseInfo("PETAL PLUNGE", "Tiles crumble underfoot. Keep a path to the next layer.", CourseKind.Survival, Hex("E7A9C7"))
         };
         public static Color Hex(string value) { ColorUtility.TryParseHtmlString("#" + value, out Color c); return c; }
     }

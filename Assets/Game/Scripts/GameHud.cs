@@ -166,7 +166,7 @@ namespace TumbleCircuit
         {
             Clear();
             var a = Box(page, 35, 28, 550, 83, ink);
-            Label(a, game.IsBattle?"CHARGE ATTACKS · SURVIVE":game.IsCollection?"COLLECT BLOOMS":game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
+            Label(a, game.Course.Petal?"KEEP MOVING · TILES FALL!":game.IsBattle?"CHARGE ATTACKS · SURVIVE":game.IsCollection?"COLLECT BLOOMS":game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
             Label(a, "ROUND " + game.RoundNumber + " / " + game.RoundCount + "   ·   " + GameCatalog.Courses[game.Course.Index].Name, 20, 50, 520, 26, 15, mint);
             var b = Box(page, 1165, 28, 400, 83, ink);
             counterText = Label(b, "", 18, 12, 362, 36, 27, cream, TextAnchor.MiddleCenter);

@@ -37,7 +37,7 @@ namespace TumbleCircuit.Editor
                 iosKeychain.SetCompatibleWithPlatform(BuildTarget.iOS,true);
                 iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
             }
-            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "CourierExpression", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby", "PierSet", "BloomPickup", "PrismEmitter" };
+            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "CourierExpression", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby", "PierSet", "BloomPickup", "PrismEmitter", "PetalTile" };
             foreach (string name in names)
             {
                 string path = "Assets/Game/Art/Models/" + name + ".fbx";

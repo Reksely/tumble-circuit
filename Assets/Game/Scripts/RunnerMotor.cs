@@ -107,6 +107,7 @@ namespace TumbleCircuit
         {
             var result = new RunnerCommand();
             var pos = transform.position;
+            if(match.Course.Petal)return match.Course.Petal.Assist(this);
             if(match.Course.Prism)return match.Course.Prism.Assist(this);
             if(match.IsBattle)return match.Course.Battle.Assist(this);
             if(match.Course.Collection)return match.Course.Collection.Assist(this);
@@ -158,6 +159,8 @@ namespace TumbleCircuit
         }
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            var petal=hit.collider.GetComponent<PetalTileContact>();
+            if(petal){petal.Touch(this,hit.normal);return;}
             var block=hit.collider.GetComponent<DashBlock>();
             if(block){block.Arena.Touch(block,this);return;}
             var hazard = hit.collider.GetComponentInParent<CourseHazard>();

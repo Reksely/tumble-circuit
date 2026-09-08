@@ -58,7 +58,7 @@ namespace TumbleCircuit
         {
             return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
                 Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
-                Battle=Course.Battle?Course.Battle.Capture():null,Orb=Teams?Teams.State:default,CollectedBlooms=Course.Collection?Course.Collection.Collected:0,BloomStage=(ushort)(Course.Collection?Course.Collection.Stage:0),
+                PetalCells=Course.Petal?Course.Petal.Capture(Elapsed):null,Battle=Course.Battle?Course.Battle.Capture():null,Orb=Teams?Teams.State:default,CollectedBlooms=Course.Collection?Course.Collection.Collected:0,BloomStage=(ushort)(Course.Collection?Course.Collection.Stage:0),
                 BridgeTimers=Course.Rush?Course.Rush.Capture(Elapsed):Array.Empty<float>(),
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
@@ -91,6 +91,7 @@ namespace TumbleCircuit
             if(IsBattle)Course.Battle.Apply(s.Elapsed,s.Battle);
             else if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
             else if(Course.Prism)Course.Prism.Advance(s.Elapsed,false);
+            else if(Course.Petal)Course.Petal.Apply(s.Elapsed,s.PetalCells);
             else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(Course.Rush)Course.Rush.Apply(s.Elapsed,s.BridgeTimers);
             if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:AutoSpectatorTarget()??Runners.FirstOrDefault();

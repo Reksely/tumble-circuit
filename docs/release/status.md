@@ -2,13 +2,15 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Latest checkpoint: Petal Plunge adds the disappearing-floor family. The signed native build, 107 distinct Unity checks, 35 backend tests and a final dedicated two-client match with reconnect pass. The new native full-crowd check exposed and resolved an invalid bot destination; crowded-round pacing still needs balancing. Evidence: `docs/release/petal-plunge-verification-2026-09-08.md`.
+
 | Requirement | Current evidence | State |
 |---|---|---|
 | Reference research and written game design | docs/research/stumble-guys.md, docs/design/game-design.md | Initial pass complete |
 | Unity project installed on 1 TB drive | Unity 6000.0.83f1, URP project | Verified |
 | Blender installed and original editable assets | Blender 4.5.13 LTS, signature/checksum verified; original character/wearable assets plus three complete garden scene sets | Complete |
 | Movement, obstacle courses, complete match loop | Local rule/traversal tests pass; macOS race and touch-button smoke test completed | Local implementation verified in tests |
-| Nine original courses | Five races, two individual survival arenas, Bloom Hunt collection and Bloom Battle team survival; traversal, terminal-state and authority tests pass | Implemented; balance/polish pending |
+| Eleven original courses | Five races, four individual survival arenas including Prism Pond and Petal Plunge, Bloom Hunt collection and Bloom Battle team survival; traversal, terminal-state and authority tests pass | Implemented; balance/polish pending |
 | Mobile touch, controller, keyboard | Implemented, motor tests pass; physical touch/controller QA pending | Partial verification |
 | Public online 32-player play | Local queue → dedicated server → three rounds → settlement passed with two clients and 30 bots | Local integration verified; hosting and 32 real-client load pending |
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
