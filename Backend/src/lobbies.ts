@@ -90,18 +90,26 @@ export class Lobbies {
       await this.bump(db, room.id); return this.view(db, room.id, player);
     });
   }
-  async queue(player: string) {
+  async balancePublicTeams(db: DB, id: string, teams: number) {
+    const members=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id',[id])).rows;
+    for(let i=0;i<members.length;i++)await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[members[i].player_id,i%teams]);
+  }
+  async queue(player: string, mode: 'knockout' | 'teams' = 'knockout') {
     return transaction(this.pool, async db => {
       await this.available(db, player);
       // A transaction advisory lock avoids splitting concurrent entrants into duplicate empty queues.
-      await db.query('SELECT pg_advisory_xact_lock(714010)');
+      await db.query('SELECT pg_advisory_xact_lock($1)',[mode==='teams'?714011:714010]);
       const { rows } = await db.query(`SELECT l.id FROM lobbies l WHERE visibility='public' AND state='waiting'
-        AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at LIMIT 1 FOR UPDATE`);
+        AND mode=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at LIMIT 1 FOR UPDATE`,[mode]);
       if (!rows[0]) {
-        const id = await this.createRow(db, player, { mode: 'knockout', maxPlayers: 32, playlist: [0,1,3], botFill: true, abilities: true }, 'public');
+        const options: LobbyOptions=mode==='teams'
+          ?{mode,maxPlayers:16,teamCount:4,playlist:[6,4],botFill:true,abilities:true}
+          :{mode,maxPlayers:32,playlist:[0,1,3],botFill:true,abilities:true};
+        const id = await this.createRow(db, player, options, 'public');
         return this.view(db, id, player);
       }
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,true)', [player, rows[0].id]);
+      if(mode==='teams')await this.balancePublicTeams(db,rows[0].id,4);
       await this.bump(db, rows[0].id); return this.view(db, rows[0].id, player);
     });
   }
@@ -155,6 +163,9 @@ export class Lobbies {
       if (room.visibility === 'public') {
         ensure(automatic, 403, 'PUBLIC_QUEUE_MANAGED');
         ensure(rows.length >= 2 && (rows.length === room.max_players || Date.now()-new Date(room.created_at).getTime() >= 30000), 409, 'QUEUE_NOT_READY');
+        // Departures can unbalance a waiting roster. Freeze balanced human assignments
+        // into match_players; the dedicated server fills the remaining slots with bots.
+        if(room.mode==='teams')await this.balancePublicTeams(db,id,room.team_count);
       }
       ensure(rows.every(x => x.ready), 409, 'PLAYERS_NOT_READY');
       ensure(rows.length > 1 || room.bot_fill || room.mode==='endless', 409, 'MORE_PLAYERS_REQUIRED');

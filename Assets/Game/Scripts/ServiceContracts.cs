@@ -38,6 +38,7 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class NameRequest { public string name; public NameRequest(string value) { name=value; } }
     [Serializable] public sealed class RefreshRequest { public string refreshToken; public RefreshRequest(string value) { refreshToken=value; } }
     [Serializable] public sealed class JoinRequest { public string code; public JoinRequest(string value) { code=value; } }
+    [Serializable] public sealed class QueueRequest { public string mode; public QueueRequest(string value) { mode=value; } }
     [Serializable] public sealed class TeamRequest {public string playerId;public int team,revision;public TeamRequest(string id,int t,int r){playerId=id;team=t;revision=r;}}
     [Serializable] public sealed class ReadyRequest { public bool ready; public ReadyRequest(bool value) { ready=value; } }
     [Serializable] public sealed class CosmeticRequest { public string cosmeticId; public CosmeticRequest(string value) { cosmeticId=value; } }

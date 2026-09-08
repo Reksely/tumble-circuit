@@ -153,7 +153,7 @@ namespace TumbleCircuit.Services
         });
         public Task<PartySnapshot> CreateParty(PartyOptions options) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties",options));
         public Task<PartySnapshot> JoinParty(string code) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties/join",new JoinRequest(code.Trim().ToUpperInvariant())));
-        public Task<PartySnapshot> Queue() => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/queue"));
+        public Task<PartySnapshot> Queue(string mode="knockout") => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/queue",new QueueRequest(mode)));
         public Task<PartySnapshot> PollParty() => PartyOperation(async () => Party==null ? null : Party=await Send<PartySnapshot>("GET","/v1/parties/"+RequireParty()));
         public Task<PartySnapshot> SelectTeam(string player,int team)=>PartyOperation(async()=>Party=await Send<PartySnapshot>("POST","/v1/parties/"+RequireParty()+"/team",new TeamRequest(player,team,Party.revision)));
         public Task<PartySnapshot> Ready(bool ready) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties/"+RequireParty()+"/ready",new ReadyRequest(ready)));

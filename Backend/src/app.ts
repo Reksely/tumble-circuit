@@ -76,7 +76,11 @@ export async function createApp(c: Config) {
   });
   app.post('/v1/parties', async r => lobbies.create(await actor(r), lobbyOptions.parse(r.body)));
   app.post('/v1/parties/join', async r => lobbies.join(await actor(r), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/) }).strict().parse(r.body).code));
-  app.post('/v1/queue', async r => lobbies.queue(await actor(r)));
+  app.post('/v1/queue', async r => {
+    const player=await actor(r);
+    const options=z.object({mode:z.enum(['knockout','teams']).default('knockout')}).strict().parse(r.body??{});
+    return lobbies.queue(player,options.mode);
+  });
   app.get('/v1/parties/:id', async r => lobbies.view(c.pool, roomId(r), await actor(r)));
   app.patch('/v1/parties/:id', async r => {
     const player = await actor(r), b = lobbyOptions.extend({ revision: z.number().int().min(1) }).parse(r.body);

@@ -70,7 +70,7 @@ namespace TumbleCircuit
                 PartyPortrait(tile,member.equipment,43,32,148);
                 var name=LobbyText(tile,member.name+(self?" · YOU":""),10,174,214,30,22);name.resizeTextForBestFit=true;name.resizeTextMinSize=13;name.resizeTextMaxSize=22;
                 LobbyText(tile,member.ready?"READY":"GETTING READY",8,208,218,27,17,tint:member.ready?mint:lobbyYellow);
-                if(room.mode=="teams"&&waiting&&(host||self))LobbyButton(tile,"›",192,43,33,42,lobbyBlue,()=>ServiceAction(async()=>{await service.SelectTeam(member.id,(member.team_id+1)%room.team_count);},PartyScreen),25).name="Change team "+member.id;
+                if(room.mode=="teams"&&isPrivate&&waiting&&(host||self))LobbyButton(tile,"›",192,43,33,42,lobbyBlue,()=>ServiceAction(async()=>{await service.SelectTeam(member.id,(member.team_id+1)%room.team_count);},PartyScreen),25).name="Change team "+member.id;
             }
             if(pages>1){
                 LobbyButton(page,"‹",55,711,80,45,lobbyBlue,()=>{rosterPage--;PartyScreen();},28).interactable=rosterPage>0;
@@ -87,8 +87,9 @@ namespace TumbleCircuit
             string route=string.Join("  →  ",room.playlist.Select(i=>GameCatalog.Courses[i].Name));
             var routeText=LobbyText(rules,route,25,389,405,107,20);routeText.resizeTextForBestFit=true;routeText.resizeTextMinSize=13;routeText.resizeTextMaxSize=20;
             if(host&&waiting&&isPrivate)LobbyButton(rules,"EDIT RULES & MAPS",25,548,405,62,lobbyYellow,EditRouteScreen,24);
-            else LobbyText(rules,waiting?"Waiting for the host":room.state.ToUpperInvariant(),25,548,405,62,24);
-            if(waiting||room.state=="finished")LobbyButton(page,"LEAVE PARTY",50,805,280,65,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},ClubScreen),24);
+            else LobbyText(rules,waiting?(isPrivate?"Waiting for the host":members.Length<2?"Waiting for more players":"Starting automatically"):room.state.ToUpperInvariant(),25,548,405,62,24);
+            if(waiting||room.state=="finished")LobbyButton(page,isPrivate?"LEAVE PARTY":"CANCEL SEARCH",50,805,280,65,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},isPrivate?(Action)ClubScreen:Home),24);
+            if(waiting&&!isPrivate)LobbyText(page,room.mode=="teams"?"4 squads · Teams balance before launch · Empty slots use bots":"The race starts automatically with at least 2 players.",355,805,1195,65,22);
             if(waiting&&isPrivate){
                 var me=members.FirstOrDefault(m=>m.id==service.PlayerId);
                 LobbyButton(page,me!=null&&me.ready?"NOT READY":"READY UP",1200,805,350,65,me!=null&&me.ready?lobbyBlue:lobbyYellow,()=>ServiceAction(async()=>{await service.Ready(me==null||!me.ready);},PartyScreen),29);

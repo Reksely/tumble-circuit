@@ -20,6 +20,9 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("TINY FEET.")));
             var mode=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).First(b=>b.name.StartsWith("CLASSIC · ONLINE"));
             mode.onClick.Invoke();yield return null;
+            FindButton("TEAMS").onClick.Invoke();yield return null;
+            Assert.AreEqual(MatchPhase.Home,game.Phase,"Selecting online Teams must not start a local practice match.");
+            Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name.StartsWith("TEAMS · ONLINE")).onClick.Invoke();yield return null;
             FindButton("PRACTICE").onClick.Invoke();yield return null;
             FindButton("PRACTICE →").onClick.Invoke();yield return null;
             Assert.AreEqual(MatchPhase.Countdown,game.Phase);Assert.IsNotNull(game.Player);

@@ -82,3 +82,7 @@ All seven courses now have actual in-engine preview images in local selection, p
 ### Punchline Pier environment — 8 September
 
 Punchline Pier now uses a Blender GUI-authored wooden boardwalk, lighthouse, beach huts, palms, pilings and buoys, batched into nine material groups with wood, sand and water shaders. Existing gameplay collision and obstacles are preserved. All 62 PlayMode tests pass; the signed native build verifies the updated course card, course launch and touch jump. Evidence: `docs/release/punchline-pier-verification-2026-09-08.md`. Supporting character artwork was rechecked in the browser: the single rounded mass and direct small limb attachments remain the required construction for every playable creature. Remaining worlds, modes, production services and store release work are still active.
+
+### Public Teams matchmaking — 8 September
+
+The lobby now offers online Teams: four squads of four, Petal Rush followed by Parcel Panic, automatic human balancing and bot fill. Classic and Teams queues remain separate; private controls are hidden and rejected for public matches. All 24 backend and 63 Unity tests pass. The signed native app verified selection, queue entry and cancellation. Four real clients completed the public playlist with reconnect in 111.53 seconds, correct placements and verified rewards (125 bolts for the winner, 20 for each other human). Evidence: `docs/release/public-teams-verification-2026-09-08.md`. Public premade groups, remaining modes, production services, final art and store preparation remain unfinished.

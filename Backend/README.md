@@ -6,7 +6,7 @@ Persistent game services for the Unity client. TypeScript/Fastify, PostgreSQL 16
 
 - Guest accounts, 15-minute access tokens, rotating 30-day refresh tokens stored as hashes, and revocation. Access and game-ticket signing keys are separate. Account data persists across API instances.
 - Real private parties with cryptographically random codes, 2–32 participant capacity, authenticated rosters, host transfer, per-player readiness, playlist/configuration revision checks, and heartbeat expiration. Editing configuration clears ready states.
-- Public queue grouping and automatic start with at least two human entrants after 30 seconds, or when full. Bots are configuration for the game server, never fabricated human members in a roster.
+- Separate public Classic (32 couriers) and Teams (four squads of four) queues, with automatic start after at least two human entrants wait 30 seconds, or when full. Teams plays Petal Rush then Parcel Panic; the backend balances humans before allocation. Bots fill remaining squad slots on the game server and are never fabricated human members in a roster.
 - Match allocation requests, bounded allocation timeout, authenticated server assignment, participant-scoped 60-second join tickets, and server-only result settlement. A submitted result must cover every real participant once. Duplicate results are idempotent; conflicting replays fail.
 - Server-priced cosmetic catalog, persistent inventory and equipment. Concurrent purchases cannot double-charge or spend below zero. Only owned cosmetics can be equipped. Current catalog has the six implemented paints; wearable models/catalog expansion remain outstanding.
 - Scheduled, immutable event definitions with matching featured playlists, server-derived progress and transactional claims. Match results and event claims credit a unique wallet ledger entry. Private matches grant no progression. Clients have no score, progress or wallet mutation endpoint.
@@ -38,7 +38,7 @@ Every `/v1` route except auth registration/refresh requires `Authorization: Bear
 | GET `/v1/party` | Current party or null |
 | POST `/v1/parties` | `{mode,maxPlayers,playlist,botFill,abilities}` |
 | POST `/v1/parties/join` | `{code}` |
-| POST `/v1/queue` | Join a real public waiting roster |
+| POST `/v1/queue` | `{mode:"knockout"}` or `{mode:"teams"}`; omitted body/mode defaults to Classic. Queue rules are server-owned. |
 | GET/PATCH `/v1/parties/:id` | Snapshot / same configuration plus expected `{revision}` |
 | POST `/v1/parties/:id/ready` | `{ready}` |
 | POST `/v1/parties/:id/heartbeat` | Keep membership alive |

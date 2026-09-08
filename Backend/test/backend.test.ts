@@ -369,3 +369,69 @@ test('endless parties require a single block arena and can start with one human 
   const settled=await service.matches.settle(start.body.matchId,'alpha',[{playerId:a.playerId,place:1,finished:true}]);
   assert.equal(settled.awarded,false);assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
 });
+
+test('public mode selection is validated and concurrent Classic and Teams entrants stay separate',async()=>{
+  const players=await Promise.all(Array.from({length:6},()=>guest()));
+  assert.equal((await request('POST','/v1/queue',undefined,{mode:'teams'})).status,401);
+  for(const body of [{mode:'ranked'},{mode:'teams',maxPlayers:2},{mode:'teams',playlist:[4]}])
+    assert.equal((await request('POST','/v1/queue',players[0].accessToken,body)).status,400);
+  const rooms=await Promise.all(players.map((p,i)=>request('POST','/v1/queue',p.accessToken,i%2?{mode:'teams'}:undefined)));
+  assert.ok(rooms.every(r=>r.status===200));
+  assert.equal(new Set(rooms.filter((_,i)=>i%2===0).map(r=>r.body.id)).size,1);
+  assert.equal(new Set(rooms.filter((_,i)=>i%2===1).map(r=>r.body.id)).size,1);
+  assert.notEqual(rooms[0].body.id,rooms[1].body.id);
+  assert.equal(rooms[0].body.mode,'knockout');assert.deepEqual(rooms[0].body.playlist,[0,1,3]);
+  const team=rooms[1].body;
+  assert.equal(team.mode,'teams');assert.equal(team.max_players,16);assert.equal(team.team_count,4);
+  assert.deepEqual(team.playlist,[6,4]);assert.equal(team.bot_fill,true);
+  assert.equal((await request('POST','/v1/queue',players[1].accessToken)).body.error,'ALREADY_IN_PARTY');
+});
+
+test('concurrent squad queues enforce sixteen slots and four balanced human teams',async()=>{
+  const players=await Promise.all(Array.from({length:18},()=>guest()));
+  const rooms=await Promise.all(players.map(p=>request('POST','/v1/queue',p.accessToken,{mode:'teams'})));
+  assert.ok(rooms.every(r=>r.status===200));
+  const ids=[...new Set(rooms.map(r=>r.body.id))];assert.equal(ids.length,2);
+  const counts=[];
+  for(const id of ids){
+    const groups=(await pool.query('SELECT team_id,count(*)::int AS n FROM lobby_members WHERE lobby_id=$1 GROUP BY team_id',[id])).rows;
+    const total=groups.reduce((sum,g)=>sum+g.n,0);counts.push(total);
+    assert.ok(groups.every(g=>g.n<=4));
+    if(total===16){assert.equal(groups.length,4);assert.ok(groups.every(g=>g.n===4));}
+  }
+  assert.deepEqual(counts.sort((a,b)=>a-b),[2,16]);
+});
+
+test('public squad allocation rebalances departures, freezes teams and credits shared results exactly once',async()=>{
+  const players=await Promise.all(Array.from({length:8},()=>guest()));
+  let room;
+  for(const p of players)room=(await request('POST','/v1/queue',p.accessToken,{mode:'teams'})).body;
+  const originalHost=players.find(p=>p.playerId===room.host_id)!;
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,originalHost.accessToken,{playerId:originalHost.playerId,team:1,revision:room.revision})).body.error,'PARTY_LOCKED');
+  assert.equal((await request('PATCH',`/v1/parties/${room.id}`,originalHost.accessToken,{...options,revision:room.revision})).body.error,'PARTY_LOCKED');
+  assert.equal((await request('POST',`/v1/parties/${room.id}/start`,originalHost.accessToken)).body.error,'PUBLIC_QUEUE_MANAGED');
+  for(const p of players.slice(0,3))assert.equal((await request('DELETE',`/v1/parties/${room.id}/membership`,p.accessToken)).status,200);
+  await pool.query("UPDATE lobbies SET created_at=now()-interval '31 seconds' WHERE id=$1",[room.id]);
+  await service.lobbies.maintain();
+  room=(await request('GET',`/v1/parties/${room.id}`,players[3].accessToken)).body;
+  assert.equal(room.state,'allocating');
+  const allocation=(await request('POST',`/internal/matches/${room.match.id}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'})).body;
+  assert.equal(allocation.players.length,5);assert.equal(allocation.teamCount,4);assert.equal(allocation.maxPlayers,16);
+  const counts=Array.from({length:4},(_,t)=>allocation.players.filter((p:{team:number})=>p.team===t).length);
+  assert.deepEqual(counts,[2,1,1,1]);
+  const placements=allocation.players.map((p:{id:string,team:number})=>({playerId:p.id,place:p.team+1,finished:p.team===0}));
+  const url=`/internal/matches/${room.match.id}/results`;
+  assert.equal((await request('POST',url,players[3].accessToken,{placements})).status,401);
+  const changed=placements.findIndex((p:{place:number})=>p.place===1);
+  const wrong=placements.map((p:{playerId:string,place:number,finished:boolean},i:number)=>({...p,place:i===changed?6:p.place}));
+  assert.equal((await request('POST',url,serverKey,{placements:wrong})).status,400);
+  const settled=await Promise.all([1,2].map(()=>request('POST',url,serverKey,{placements})));
+  assert.ok(settled.every(r=>r.status===200));assert.equal(settled.filter(r=>r.body.awarded).length,1);
+  for(const p of players.slice(3)){
+    const result=placements.find((r:{playerId:string})=>r.playerId===p.playerId);
+    const profile=(await request('GET','/v1/me',p.accessToken)).body;
+    assert.equal(profile.bolts,result.place===1?125:20);assert.equal(profile.matches,1);assert.equal(profile.wins,result.place===1?1:0);
+  }
+  const copied=(await pool.query('SELECT player_id,team_id FROM match_players WHERE match_id=$1',[room.match.id])).rows;
+  assert.ok(copied.every(p=>allocation.players.find((a:{id:string})=>a.id===p.player_id).team===p.team_id));
+});

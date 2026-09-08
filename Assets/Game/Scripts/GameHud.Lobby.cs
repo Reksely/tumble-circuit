@@ -7,7 +7,7 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless }
+        enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless, Teams }
         LobbyMode lobbyMode;
         Font lobbyFont;
         Sprite[] lobbyIcons;
@@ -116,7 +116,7 @@ namespace TumbleCircuit
             LobbyBottom("EVENTS",5,455,OpenEvents);
             LobbyBottom("GRAND PRIX",4,694,()=>{lobbyMode=LobbyMode.GrandPrix;CourseSelect();});
             LobbyBottom("CUSTOM",3,933,OpenClub);
-            string mode=lobbyMode==LobbyMode.Endless?"ENDLESS BLOCKS":lobbyMode==LobbyMode.Classic?"CLASSIC · ONLINE":lobbyMode==LobbyMode.Practice?"PRACTICE":lobbyMode==LobbyMode.GrandPrix?"GRAND PRIX":"PRIVATE PARTY";
+            string mode=lobbyMode==LobbyMode.Teams?"TEAMS · ONLINE":lobbyMode==LobbyMode.Endless?"ENDLESS BLOCKS":lobbyMode==LobbyMode.Classic?"CLASSIC · ONLINE":lobbyMode==LobbyMode.Practice?"PRACTICE":lobbyMode==LobbyMode.GrandPrix?"GRAND PRIX":"PRIVATE PARTY";
             LobbyButton(page,mode+"  ›",1193,686,374,53,lobbyBlue,ModeHub,22);
             LobbyButton(page,"PLAY",1193,755,374,112,lobbyYellow,PlayLobbyMode,60);
             RefreshLobbyData();
@@ -129,7 +129,7 @@ namespace TumbleCircuit
         void PlayLobbyMode()
         {
             if(lobbyMode==LobbyMode.Endless)EndlessSetup();
-            else if(lobbyMode==LobbyMode.Classic)ServiceAction(async()=>{await service.Queue();},PartyScreen);
+            else if(lobbyMode==LobbyMode.Classic||lobbyMode==LobbyMode.Teams)ServiceAction(async()=>{await service.Queue(lobbyMode==LobbyMode.Teams?"teams":"knockout");},PartyScreen);
             else if(lobbyMode==LobbyMode.Party)OpenClub();
             else if(lobbyMode==LobbyMode.GrandPrix)game.StartMatch(PlayMode.GrandPrix,selectedCourse,selectedBots,selectedRounds);
             else game.StartMatch(PlayMode.Practice,selectedCourse,selectedBots);
@@ -138,19 +138,24 @@ namespace TumbleCircuit
         {
             Clear();Box(page,0,0,1600,900,new Color(.06f,.23f,.45f));
             LobbyButton(page,"‹ BACK",35,30,175,65,lobbyBlue,Home,25);LobbyText(page,"LET’S PLAY!",455,38,690,72,52);
-            string[] titles={"CLASSIC","PRACTICE","GRAND PRIX","PRIVATE PARTY"};
-            string[] details={"Online knockout rounds.\nRace, qualify, and be the last one standing.","Pick a course and learn every shortcut.\nPlay solo or add clearly marked bots.","Score points across a playlist.\nChoose your rounds and bot opponents.","Create or join with a party code.\nChoose maps, abilities, and bot fill."};
-            int[] icons={4,1,7,3};
-            for(int i=0;i<4;i++) {
-                int choice=i;float x=70+(i%2)*765,y=163+(i/2)*323;
-                var card=LobbyButton(page,"",x,y,695,282,i==0?lobbyPurple:lobbyBlue,()=>{lobbyMode=(LobbyMode)choice;if(choice==1||choice==2)CourseSelect();else Home();});
-                card.name=titles[i];LobbyIcon(card.transform,icons[i],25,33,160);
-                LobbyText(card.transform,titles[i],205,27,460,60,37,TextAnchor.MiddleLeft);
-                var detail=Label(card.transform,details[i],211,112,448,101,23,Color.white);detail.alignment=TextAnchor.UpperLeft;
-                LobbyText(card.transform,lobbyMode==(LobbyMode)i?"SELECTED":"SELECT  ›",211,218,444,42,24,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            string[] titles={"CLASSIC","TEAMS","PRIVATE PARTY","PRACTICE","GRAND PRIX","ENDLESS BLOCKS"};
+            string[] details={"Online knockout rounds.\nRace, qualify, and be the last one standing.","Online · 4 squads of 4.\nQualify in a team race, then survive the blocks together.","Create or join with a party code.\nChoose maps, abilities, and bot fill.","Pick a course and learn every shortcut.\nPlay solo or add bots.","Score points across a playlist.\nChoose rounds and bot opponents.","Keep dodging waves until you fall.\nBeat your survival time."};
+            var modes=new[]{LobbyMode.Classic,LobbyMode.Teams,LobbyMode.Party,LobbyMode.Practice,LobbyMode.GrandPrix,LobbyMode.Endless};
+            int[] icons={4,2,3,1,7,5};
+            for(int i=0;i<modes.Length;i++) {
+                var choice=modes[i];float x=50+(i%3)*505,y=156+(i/3)*347;
+                var card=LobbyButton(page,"",x,y,485,315,i<2?lobbyPurple:lobbyBlue,()=>{
+                    lobbyMode=choice;
+                    if(choice==LobbyMode.Practice||choice==LobbyMode.GrandPrix)CourseSelect();
+                    else if(choice==LobbyMode.Endless)EndlessSetup();else Home();
+                });
+                card.name=titles[i];LobbyIcon(card.transform,icons[i],17,18,100);
+                LobbyText(card.transform,titles[i],125,32,340,61,32,TextAnchor.MiddleLeft);
+                var detail=Label(card.transform,details[i],28,136,429,108,25,Color.white);detail.alignment=TextAnchor.UpperLeft;
+                LobbyText(card.transform,lobbyMode==choice?"SELECTED":"SELECT  ›",28,261,429,39,24,TextAnchor.MiddleLeft,tint:lobbyYellow);
             }
-            LobbyButton(page,"ENDLESS BLOCKS  ·  BEAT YOUR SURVIVAL TIME  ›",70,807,1460,64,lobbyPurple,()=>{lobbyMode=LobbyMode.Endless;EndlessSetup();},29);
         }
+
         int endlessBots;
         void EndlessSetup() {
             Clear();game.FrameShowcase(false);

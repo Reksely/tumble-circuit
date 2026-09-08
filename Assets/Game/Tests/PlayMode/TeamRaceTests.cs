@@ -51,6 +51,25 @@ namespace TumbleCircuit.Tests
             Assert.IsTrue(game.Runners.Single(r=>r.Id==3).Qualified);Assert.IsFalse(game.Standings.FinishOrder.Contains(3));
             Assert.IsNull(game.Teams);Assert.IsFalse(game.CanRevive(0));yield return null;
         }
+        [UnityTest] public IEnumerator PublicSquadsFillEvenlyAndAdvanceFromSixteenToEightToOneWinningTeam() {
+            var allocation=Allocation(4,new[]{6,4});allocation.maxPlayers=16;allocation.botFill=true;
+            allocation.players=allocation.players.Take(2).ToArray();
+            game.ConfigureOnline(allocation,0,true);game.enabled=true;while(game.Phase==MatchPhase.Countdown)yield return null;game.enabled=false;
+            Assert.AreEqual(16,game.Runners.Count);
+            foreach(int team in Enumerable.Range(0,4))Assert.AreEqual(4,game.Runners.Count(r=>game.TeamOf(r.Id)==team));
+            Assert.AreEqual(14,game.Runners.Count(r=>r.IsBot));
+            foreach(var runner in game.Runners)runner.IsBot=false;
+            Finish(0);Finish(1);game.SendMessage("TimeoutRound");
+            Assert.AreEqual(MatchPhase.RoundResults,game.Phase);
+            game.NextRound();Assert.AreEqual(8,game.Runners.Count);Assert.AreEqual(4,game.Course.Index);
+            game.enabled=true;while(game.Phase==MatchPhase.Countdown)yield return null;game.enabled=false;
+            foreach(var runner in game.Runners)runner.IsBot=false;
+            foreach(var runner in game.Runners.Where(r=>game.TeamOf(r.Id)==1).ToArray())game.Fall(runner);
+            game.SendMessage("TickTeams");Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreEqual(0,game.WinningTeam);
+            var results=game.OnlineResults().placements;Assert.AreEqual(2,results.Length);
+            Assert.AreEqual(1,results.Single(p=>p.playerId=="racer-0").place);
+            Assert.AreEqual(2,results.Single(p=>p.playerId=="racer-1").place);
+        }
         [UnityTest] public IEnumerator FallsEliminateAndUncatchableTeamEndsWithoutWaitingForTimeout() {
             Finish(0);Assert.IsFalse(game.TeamRaceDecided());
             game.Fall(game.Runners.Single(r=>r.Id==1));
