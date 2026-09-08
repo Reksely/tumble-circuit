@@ -4,7 +4,7 @@ import { ensure, transaction, type DB } from './db.js';
 
 export interface LobbyOptions {
   mode: 'knockout' | 'grand_prix' | 'teams'; maxPlayers: number;
-  playlist: number[]; botFill: boolean; abilities: boolean;
+  playlist: number[]; botFill: boolean; abilities: boolean; teamCount?: number;
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCode = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
@@ -15,9 +15,9 @@ export class Lobbies {
     ensure((await db.query('SELECT 1 FROM lobby_members WHERE lobby_id=$1 AND player_id=$2', [id, player])).rowCount, 403, 'NOT_IN_PARTY');
     const { rows } = await db.query('SELECT * FROM lobbies WHERE id=$1', [id]);
     ensure(rows[0], 404, 'PARTY_NOT_FOUND');
-    const members = await db.query(`SELECT p.id,p.name,m.ready,m.joined_at,coalesce(jsonb_object_agg(e.slot,e.cosmetic_id)
+    const members = await db.query(`SELECT p.id,p.name,m.ready,m.joined_at,m.team_id,coalesce(jsonb_object_agg(e.slot,e.cosmetic_id)
       FILTER(WHERE e.slot IS NOT NULL),'{}') AS equipment FROM lobby_members m JOIN players p ON p.id=m.player_id
-      LEFT JOIN equipment e ON e.player_id=p.id WHERE m.lobby_id=$1 GROUP BY p.id,m.ready,m.joined_at ORDER BY m.joined_at,p.id`, [id]);
+      LEFT JOIN equipment e ON e.player_id=p.id WHERE m.lobby_id=$1 GROUP BY p.id,m.ready,m.joined_at,m.team_id ORDER BY m.joined_at,p.id`, [id]);
     const matches = await db.query('SELECT id,state FROM matches WHERE lobby_id=$1 ORDER BY created_at DESC LIMIT 1', [id]);
     return { ...rows[0], members: members.rows, match: matches.rows[0] ?? null };
   }
@@ -26,12 +26,44 @@ export class Lobbies {
     await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [player]);
     ensure(!(await db.query('SELECT 1 FROM lobby_members WHERE player_id=$1', [player])).rowCount, 409, 'ALREADY_IN_PARTY');
   }
+  validateTeams(o: LobbyOptions) {
+    if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>i===4),400,'TEAM_SETUP_INVALID');
+  }
+  teamCapacity(max: number, teams: number, team: number) { return Math.floor(max/teams)+(team<max%teams?1:0); }
+  async assignTeams(db: DB,id: string,max: number,teams: number) {
+    const members=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id',[id])).rows;
+    let team=0,used=0;
+    for(const m of members) {
+      while(used>=this.teamCapacity(max,teams,team)){team++;used=0;}
+      await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[m.player_id,team]);used++;
+    }
+  }
+  async selectTeam(player: string,id: string,target: string,team: number,revision: number) {
+    return transaction(this.pool,async db=>{
+      const room=await this.lock(db,id,player);
+      ensure(room.mode==='teams'&&room.state==='waiting'&&room.visibility==='private',409,'PARTY_LOCKED');
+      ensure(room.revision===revision,409,'PARTY_CHANGED');
+      ensure(player===target||player===room.host_id,403,'HOST_REQUIRED');
+      ensure(team<room.team_count,400,'TEAM_SETUP_INVALID');
+      const member=(await db.query('SELECT team_id FROM lobby_members WHERE lobby_id=$1 AND player_id=$2',[id,target])).rows[0];ensure(member,404,'MEMBER_NOT_FOUND');
+      const count=(await db.query('SELECT count(*)::int AS n FROM lobby_members WHERE lobby_id=$1 AND team_id=$2 AND player_id<>$3',[id,team,target])).rows[0].n;
+      if(count>=this.teamCapacity(room.max_players,room.team_count,team)) {
+        ensure(player===room.host_id,409,'TEAM_FULL');
+        const swap=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 AND team_id=$2 AND player_id<>$3 ORDER BY joined_at,player_id LIMIT 1',[id,team,target])).rows[0];
+        ensure(swap,409,'TEAM_FULL');
+        await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[swap.player_id,member.team_id]);
+      }
+      await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[target,team]);
+      await db.query('UPDATE lobby_members SET ready=false WHERE lobby_id=$1',[id]);
+      await this.bump(db,id);return this.view(db,id,player);
+    });
+  }
   async createRow(db: DB, player: string, options: LobbyOptions, visibility: 'public' | 'private') {
-    const id = randomUUID();
+    this.validateTeams(options);const id = randomUUID();
     for (let tries = 0; tries < 10; tries++) {
-      const result = await db.query(`INSERT INTO lobbies(id,code,host_id,visibility,mode,max_players,playlist,bot_fill,abilities)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(code) DO NOTHING RETURNING id`,
-        [id, roomCode(), player, visibility, options.mode, options.maxPlayers, JSON.stringify(options.playlist), options.botFill, options.abilities]);
+      const result = await db.query(`INSERT INTO lobbies(id,code,host_id,visibility,mode,max_players,playlist,bot_fill,abilities,team_count)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(code) DO NOTHING RETURNING id`,
+        [id, roomCode(), player, visibility, options.mode, options.maxPlayers, JSON.stringify(options.playlist), options.botFill, options.abilities,options.teamCount??2]);
       if (!result.rowCount) continue;
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,$3)', [player, id, visibility === 'public']);
       return id;
@@ -49,6 +81,11 @@ export class Lobbies {
       const count = await db.query('SELECT count(*)::int AS count FROM lobby_members WHERE lobby_id=$1', [room.id]);
       ensure(count.rows[0].count < room.max_players, 409, 'PARTY_FULL');
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,$3)', [player, room.id, room.visibility === 'public']);
+      if(room.mode==='teams') {
+        const counts=(await db.query('SELECT team_id,count(*)::int AS n FROM lobby_members WHERE lobby_id=$1 AND player_id<>$2 GROUP BY team_id',[room.id,player])).rows;
+        const team=Array.from({length:room.team_count},(_,i)=>i).find(i=>(counts.find(x=>x.team_id===i)?.n??0)<this.teamCapacity(room.max_players,room.team_count,i));
+        ensure(team!==undefined,409,'TEAM_FULL');await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[player,team]);
+      }
       await this.bump(db, room.id); return this.view(db, room.id, player);
     });
   }
@@ -77,13 +114,14 @@ export class Lobbies {
   async bump(db: DB, id: string) { await db.query('UPDATE lobbies SET revision=revision+1,updated_at=now() WHERE id=$1', [id]); }
   async edit(player: string, id: string, revision: number, o: LobbyOptions) {
     return transaction(this.pool, async db => {
-      const room = await this.lock(db, id, player, true);
+      this.validateTeams(o);const room = await this.lock(db, id, player, true);
       ensure(room.visibility === 'private' && room.state === 'waiting', 409, 'PARTY_LOCKED');
       ensure(room.revision === revision, 409, 'PARTY_CHANGED');
       const count = (await db.query('SELECT count(*)::int AS count FROM lobby_members WHERE lobby_id=$1', [id])).rows[0].count;
       ensure(o.maxPlayers >= count, 409, 'CAPACITY_BELOW_ROSTER');
-      await db.query('UPDATE lobbies SET mode=$2,max_players=$3,playlist=$4,bot_fill=$5,abilities=$6 WHERE id=$1',
-        [id, o.mode, o.maxPlayers, JSON.stringify(o.playlist), o.botFill, o.abilities]);
+      await db.query('UPDATE lobbies SET mode=$2,max_players=$3,playlist=$4,bot_fill=$5,abilities=$6,team_count=$7 WHERE id=$1',
+        [id, o.mode, o.maxPlayers, JSON.stringify(o.playlist), o.botFill, o.abilities,o.teamCount??2]);
+      if(o.mode==='teams'&&(room.mode!==o.mode||room.team_count!==(o.teamCount??2)||room.max_players!==o.maxPlayers))await this.assignTeams(db,id,o.maxPlayers,o.teamCount??2);
       await db.query('UPDATE lobby_members SET ready=false WHERE lobby_id=$1', [id]);
       await this.bump(db, id); return this.view(db, id, player);
     });
@@ -112,16 +150,17 @@ export class Lobbies {
     return transaction(this.pool, async db => {
       const room = await this.lock(db, id, player, true);
       ensure(room.state === 'waiting', 409, 'PARTY_LOCKED');
-      const { rows } = await db.query('SELECT player_id,ready FROM lobby_members WHERE lobby_id=$1', [id]);
+      const { rows } = await db.query('SELECT player_id,ready,team_id FROM lobby_members WHERE lobby_id=$1', [id]);
       if (room.visibility === 'public') {
         ensure(automatic, 403, 'PUBLIC_QUEUE_MANAGED');
         ensure(rows.length >= 2 && (rows.length === room.max_players || Date.now()-new Date(room.created_at).getTime() >= 30000), 409, 'QUEUE_NOT_READY');
       }
       ensure(rows.every(x => x.ready), 409, 'PLAYERS_NOT_READY');
       ensure(rows.length > 1 || room.bot_fill, 409, 'MORE_PLAYERS_REQUIRED');
+      if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>i===4),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
       const match = randomUUID();
       await db.query("INSERT INTO matches(id,lobby_id,state) VALUES($1,$2,'allocating')", [match, id]);
-      await db.query('INSERT INTO match_players(match_id,player_id) SELECT $1,player_id FROM lobby_members WHERE lobby_id=$2', [match, id]);
+      await db.query('INSERT INTO match_players(match_id,player_id,team_id) SELECT $1,player_id,team_id FROM lobby_members WHERE lobby_id=$2', [match, id]);
       await db.query("UPDATE lobbies SET state='allocating' WHERE id=$1", [id]);
       await this.bump(db, id); return { matchId: match, state: 'allocating' };
     });
@@ -145,7 +184,7 @@ export class Lobbies {
         const { rows } = await db.query("SELECT * FROM lobbies WHERE id=$1 AND state='waiting' FOR UPDATE SKIP LOCKED", [candidate.id]);
         if (!rows[0]) return null; const room = rows[0];
         const removed = await db.query("DELETE FROM lobby_members WHERE lobby_id=$1 AND last_seen<now()-interval '45 seconds' RETURNING player_id", [room.id]);
-        const members = await db.query('SELECT player_id,ready FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id', [room.id]);
+        const members = await db.query('SELECT player_id,ready,team_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id', [room.id]);
         if (!members.rowCount) {
           await db.query("UPDATE lobbies SET state='closed',revision=revision+1,updated_at=now() WHERE id=$1", [room.id]); return null;
         }

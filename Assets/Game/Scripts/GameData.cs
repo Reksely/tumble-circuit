@@ -7,7 +7,7 @@ namespace TumbleCircuit
 {
     public enum MatchPhase { Home, Countdown, Playing, RoundResults, Podium }
     public enum CourseKind { Race, Survival }
-    public enum PlayMode { Knockout, Practice, GrandPrix }
+    public enum PlayMode { Knockout, Practice, GrandPrix, Teams }
 
     [Serializable]
     public sealed class ProfileData
@@ -100,6 +100,7 @@ namespace TumbleCircuit
             if (!eligible.Contains(id) || finished.Contains(id)) return false;
             return eliminated.Add(id);
         }
+        public bool Revive(int id)=>eligible.Contains(id)&&!finished.Contains(id)&&eliminated.Remove(id);
         public bool IsQualified(int id) => finished.Contains(id);
         public bool IsEliminated(int id) => eliminated.Contains(id);
         public int ActiveCount => eligible.Count - eliminated.Count - finished.Count;

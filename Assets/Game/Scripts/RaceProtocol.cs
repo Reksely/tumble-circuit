@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace TumbleCircuit.Online
 {
-    [Serializable] public sealed class RacePlayer { public string id,name; public Services.EquippedSlots equipment; }
+    [Serializable] public sealed class RacePlayer { public string id,name; public int team; public Services.EquippedSlots equipment; }
     [Serializable] public sealed class RaceAllocation {
-        public string matchId,mode; public int[] playlist; public bool botFill,abilities; public int maxPlayers; public RacePlayer[] players;
+        public string matchId,mode; public int[] playlist; public bool botFill,abilities; public int maxPlayers,teamCount=2; public RacePlayer[] players;
     }
     [Serializable] public sealed class RaceWelcome { public RaceAllocation allocation; public int slot; }
     [Serializable] public sealed class TicketRequest { public string ticket; }
@@ -44,10 +44,10 @@ namespace TumbleCircuit.Online
     }
     public sealed class RaceSnapshot {
         public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
-        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;
+        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;
     }
     public static class RaceProtocol {
-        public const ushort Version=2;
+        public const ushort Version=3;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -75,6 +75,7 @@ namespace TumbleCircuit.Online
             if(waves.Length>BlockDashArena.MaxActiveWaves)throw new FormatException("Too many block waves");
             w.WriteValueSafe((byte)waves.Length);
             foreach(var wave in waves){w.WriteValueSafe(wave.Id);w.WriteValueSafe(wave.Broken);}
+            w.WriteValueSafe(s.Orb.Active);w.WriteValueSafe(s.Orb.Position);w.WriteValueSafe(s.Orb.NextSpawn);
         }
         public static RaceSnapshot ReadSnapshot(ref FastBufferReader r) {
             r.ReadValueSafe(out ushort version);if(version!=Version)throw new FormatException("Protocol mismatch");
@@ -82,7 +83,7 @@ namespace TumbleCircuit.Online
             r.ReadValueSafe(out s.Round);r.ReadValueSafe(out s.Rounds);r.ReadValueSafe(out s.Course);r.ReadValueSafe(out byte mode);s.Mode=(PlayMode)mode;
             r.ReadValueSafe(out s.Capacity);r.ReadValueSafe(out byte winner);s.Winner=winner==255?-1:winner;r.ReadValueSafe(out s.Elapsed);r.ReadValueSafe(out s.Countdown);
             r.ReadValueSafe(out byte count);r.ReadValueSafe(out byte finishCount);
-            if(count<1||count>32||finishCount>count||s.Capacity<1||s.Capacity>count||s.Course>=GameCatalog.Courses.Length||s.Round<1||s.Round>s.Rounds||s.Rounds>10||phase>4||mode>2||!RaceInputGate.Finite(s.Elapsed)||!RaceInputGate.Finite(s.Countdown))throw new FormatException("Invalid match snapshot");
+            if(count<1||count>32||finishCount>count||s.Capacity<1||s.Capacity>count||s.Course>=GameCatalog.Courses.Length||s.Round<1||s.Round>s.Rounds||s.Rounds>10||phase>4||mode>3||!RaceInputGate.Finite(s.Elapsed)||!RaceInputGate.Finite(s.Countdown))throw new FormatException("Invalid match snapshot");
             s.Runners=new RaceRunnerState[count];s.FinishOrder=new byte[finishCount];uint slots=0,finishSlots=0;
             for(int n=0;n<count;n++) {
                 var p=new RaceRunnerState();r.ReadValueSafe(out p.Slot);r.ReadValueSafe(out p.Flags);r.ReadValueSafe(out p.Checkpoint);r.ReadValueSafe(out p.Position);
@@ -103,6 +104,8 @@ namespace TumbleCircuit.Online
                 if(id>=128||(broken&~BlockDashArena.ValidMask)!=0||(n>0&&id<=s.BlockWaves[n-1].Id))throw new FormatException("Invalid block wave state");
                 s.BlockWaves[n]=new BlockWaveState{Id=id,Broken=broken};
             }
+            r.ReadValueSafe(out s.Orb.Active);r.ReadValueSafe(out s.Orb.Position);r.ReadValueSafe(out s.Orb.NextSpawn);
+            if(!RaceInputGate.Finite(s.Orb.Position.x)||!RaceInputGate.Finite(s.Orb.Position.y)||!RaceInputGate.Finite(s.Orb.Position.z)||!RaceInputGate.Finite(s.Orb.NextSpawn))throw new FormatException("Invalid revival orb");
             if(r.Position!=r.Length)throw new FormatException("Unexpected snapshot payload");return s;
         }
     }

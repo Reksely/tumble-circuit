@@ -113,8 +113,10 @@ namespace TumbleCircuit
         {
             NetworkRace?.StopClient();ResetOnline();
             Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice ? 1 : Mathf.Clamp(rounds, 1, 3);
+            if(IsTeamMatch)bots=Mathf.Max(3,bots);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
+            if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(4);StartRound();return;}
             playlist.Add(Mathf.Clamp(courseIndex, 0, 5));
             playlist.Add(courseIndex == 1 ? 2 : 1);
             playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
@@ -127,7 +129,8 @@ namespace TumbleCircuit
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)]);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : Mathf.Max(1, entrants.Count / 2);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
-            Standings = new RoundStandings(entrants, cap);
+            if(IsTeamMatch)cap=entrants.Count;
+            Standings = new RoundStandings(entrants, cap);StartTeamRound();
             for (int i = 0; i < entrants.Count; i++)
             {
                 Vector3 spawn;
@@ -139,7 +142,7 @@ namespace TumbleCircuit
                     spawn = new Vector3(Mathf.Sin(angle) * (3 + i % 3), .2f, Mathf.Cos(angle) * (3 + i % 3));
                 }
                 int id = entrants[i]; var go = new GameObject(id == 0 ? "Player Courier" : "Bot Courier " + id);
-                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, IsBotSlot(id), SlotPaint(id), spawn); Runners.Add(motor);
+                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, IsBotSlot(id), SlotPaint(id), spawn); Runners.Add(motor);AddTeamMarker(motor);
                 if(IsOnline){reachedRound[id]=RoundNumber;if(forfeited.Contains(id)){motor.Eliminated=true;Standings.Eliminate(id);}}
             }
             CameraTarget = Player ? Player : Runners.FirstOrDefault(); cameraSnap = 1;
@@ -191,7 +194,8 @@ namespace TumbleCircuit
                 {
                     float size = Course.BlockDash?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.BlockDash?8:9 * size;
-                    if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
+                    if(IsTeamMatch)TickTeams();
+                    else if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
                 if(IsOnline&&Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active))EndRound();
@@ -243,7 +247,7 @@ namespace TumbleCircuit
             else
             {
                 if (!Standings.Eliminate(runner.Id)) return;
-                runner.Eliminated = true; eliminatedOrder.Add(runner.Id);
+                runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);
                 if (runner.IsLocalHuman) { Sound.Play(SoundCue.Hit); Hud.Toast("OUT THIS ROUND · Spectating", 5); }
             }
         }
@@ -258,6 +262,7 @@ namespace TumbleCircuit
         }
         void TimeoutRound()
         {
+            if(IsTeamMatch){FinishTeamRound(RoundNumber==RoundCount?1:Mathf.Max(1,Runners.Select(r=>TeamOf(r.Id)).Distinct().Count()/2));return;}
             if (Course.Kind == CourseKind.Survival) { FinishSurvival(); return; }
             // A timeout never qualifies somebody who skipped the ordered finish gates.
             EndRound();
@@ -268,13 +273,13 @@ namespace TumbleCircuit
             Phase = MatchPhase.RoundResults; phaseClock = 0;
             foreach (var r in Runners)
                 if (!r.Qualified) { r.Eliminated = true; Standings.Eliminate(r.Id); }
-            if (RoundNumber == RoundCount || (Mode == PlayMode.Knockout && nextEntrants.Count <= 1)) { FinishMatch(); return; }
+            if (RoundNumber == RoundCount || ((Mode == PlayMode.Knockout && nextEntrants.Count <= 1)||(IsTeamMatch&&nextEntrants.Select(TeamOf).Distinct().Count()<=1))) { FinishMatch(); return; }
             Hud.RoundResults();
         }
         public void NextRound()
         {
             if (!HasSimulationAuthority || Phase != MatchPhase.RoundResults) return;
-            if (Mode == PlayMode.Knockout) { entrants.Clear(); entrants.AddRange(nextEntrants); }
+            if (Mode == PlayMode.Knockout||IsTeamMatch) { entrants.Clear(); entrants.AddRange(nextEntrants); }
             if (entrants.Count == 0) { FinishMatch(); return; }
             StartRound();
         }
@@ -302,7 +307,7 @@ namespace TumbleCircuit
             Runners.Clear();
             if (Course?.Root) { Course.Root.SetActive(false); Destroy(Course.Root); }
             if (homeWorld) { homeWorld.SetActive(false); Destroy(homeWorld); }
-            Course = null; CameraTarget = null;
+            Course = null; Teams=null;CameraTarget = null;
         }
         void OnApplicationPause(bool pause) { if (pause && Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
         void OnApplicationQuit() { if (Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }

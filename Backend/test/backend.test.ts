@@ -271,3 +271,45 @@ test('wearable catalog uses owned slot equipment and snapshots it into the race 
   assert.equal(allocation.status,200);
   assert.equal(allocation.body.players.find((p:{id:string})=>p.id===a.playerId).equipment.head,'head_captain');
 });
+
+test('team selection is authorized, capacity-bound and snapshots shared placements at match start', async()=>{
+  const players=await Promise.all(['Host','Birch','Clover','Daisy','Outsider'].map(n=>guest(n)));
+  const [a,b,c,d,outsider]=players;
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[0]})).status,400);
+  let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[4],maxPlayers:8,teamCount:2})).body;
+  for(const member of [b,c,d])room=(await request('POST','/v1/parties/join',member.accessToken,{code:room.code})).body;
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,outsider.accessToken,{playerId:a.playerId,team:1,revision:room.revision})).status,403);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,b.accessToken,{playerId:a.playerId,team:1,revision:room.revision})).status,403);
+  for(const member of [c,d])room=(await request('POST',`/v1/parties/${room.id}/team`,a.accessToken,{playerId:member.playerId,team:1,revision:room.revision})).body;
+  assert.equal(room.members.filter((m:{team_id:number})=>m.team_id===1).length,2);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,a.accessToken,{playerId:a.playerId,team:5,revision:room.revision})).status,400);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,a.accessToken,{playerId:a.playerId,team:1,revision:1})).status,409);
+  for(const member of [a,b,c,d])room=(await request('POST',`/v1/parties/${room.id}/ready`,member.accessToken,{ready:true})).body;
+  const match=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.matchId;
+  const allocation=(await request('POST',`/internal/matches/${match}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'})).body;
+  assert.equal(allocation.teamCount,2);assert.equal(allocation.mode,'teams');
+  assert.equal(allocation.players.find((p:{id:string})=>p.id===c.playerId).team,1);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,a.accessToken,{playerId:a.playerId,team:1,revision:room.revision})).status,409);
+  const placements=[a,b,c,d].map((p,i)=>({playerId:p.playerId,place:i<2?1:2,finished:i<2}));
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.map((p,i)=>i===1?{...p,place:3}:p)})).status,400);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.map(p=>({...p,place:1}))})).status,400);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements})).status,200);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements})).status,200);
+  for(const member of [a,b])assert.equal((await request('GET',`/v1/matches/${match}`,member.accessToken)).body.place,1);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
+});
+
+test('concurrent team transfers cannot overfill a team and edits reset readiness',async()=>{
+  const [a,b,c,d]=await Promise.all(['Alpha','Beta','Gamma','Delta'].map(n=>guest(n)));
+  let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[4],maxPlayers:4,teamCount:2,botFill:false})).body;
+  for(const member of [b,c,d])room=(await request('POST','/v1/parties/join',member.accessToken,{code:room.code})).body;
+  assert.equal((await request('POST',`/v1/parties/${room.id}/team`,b.accessToken,{playerId:b.playerId,team:1,revision:room.revision})).body.error,'TEAM_FULL');
+  for(const member of [a,b,c,d])room=(await request('POST',`/v1/parties/${room.id}/ready`,member.accessToken,{ready:true})).body;
+  room=(await request('PATCH',`/v1/parties/${room.id}`,a.accessToken,{...options,mode:'teams',playlist:[4],maxPlayers:4,teamCount:3,revision:room.revision})).body;
+  assert.ok(room.members.every((m:{ready:boolean})=>!m.ready));
+  const results=await Promise.all([b,c].map(p=>request('POST',`/v1/parties/${room.id}/team`,p.accessToken,{playerId:p.playerId,team:2,revision:room.revision})));
+  assert.ok(results.every(r=>r.status===409),'The single-slot target team is already full.');
+  room=(await request('POST',`/v1/parties/${room.id}/team`,a.accessToken,{playerId:a.playerId,team:2,revision:room.revision})).body;
+  assert.equal(room.members.find((m:{id:string})=>m.id===a.playerId).team_id,2);
+  assert.equal(room.members.filter((m:{team_id:number})=>m.team_id===2).length,1,'Host swaps must preserve team capacity.');
+});

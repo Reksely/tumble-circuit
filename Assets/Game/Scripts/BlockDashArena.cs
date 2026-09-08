@@ -160,7 +160,9 @@ namespace TumbleCircuit
                     if(cost<best){best=cost;targetX=LaneX(col);jump=height==1&&wave.Z-p.z<3.1f&&wave.Z-p.z>.5f;}
                 }
             }
-            return new RunnerCommand{Move=Vector2.ClampMagnitude(new Vector2((targetX-p.x)*1.4f,(-2-runner.Id%3*.6f-p.z)*.65f),1),Jump=jump&&runner.Grounded};
+            float targetZ=-2-runner.Id%3*.6f;
+            if(match.Teams&&match.Teams.State.Active&&(wave==null||wave.Z-p.z>6)) {targetX=match.Teams.State.Position.x;targetZ=match.Teams.State.Position.z;}
+            return new RunnerCommand{Move=Vector2.ClampMagnitude(new Vector2((targetX-p.x)*1.4f,(targetZ-p.z)*.65f),1),Jump=jump&&runner.Grounded};
         }
     }
     public sealed class DashBlock : MonoBehaviour

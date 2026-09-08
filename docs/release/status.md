@@ -12,10 +12,10 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Mobile touch, controller, keyboard | Implemented, motor tests pass; physical touch/controller QA pending | Partial verification |
 | Public online 32-player play | Local queue → dedicated server → three rounds → settlement passed with two clients and 30 bots | Local integration verified; hosting and 32 real-client load pending |
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
-| Teams, Grand Prix, ranked | Local and dedicated two-client Grand Prix with reconnect verified; teams/ranked pending | Partial |
+| Teams, Grand Prix, ranked | Grand Prix and Team Block Dash verified locally and with dedicated clients/reconnect; native team bot-fill match exercised live revival | Team survival and Grand Prix implemented; other team modes, public team queues and ranked pending |
 | Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Five original wearables and 3D garage preview implemented; ownership/allocation and attachment checks pass; new garage UI interaction QA pending |
 | Events and tournament feature breadth | Backend schedules, server-derived progress and transactional event rewards; native event-board flow inspected | Two local schedules implemented; live event operations and tournaments pending. Official Workshop sunset is documented in research. |
-| Original art/audio/interface | Owner-directed single round character rebuilt through Blender GUI; soft body shader; centered illustrated lobby with service data | 21/21 PlayMode checks, signed macOS build and native lobby flows verified. Environment, secondary screens, animation, audio and final polish pending. |
+| Original art/audio/interface | Owner-directed single round character rebuilt and proportion-corrected through Blender GUI; soft body shader; centered illustrated lobby with service data | Signed macOS build, native lobby/gameplay and focused wearable fit verified. Environment, secondary screens, animation, audio and final polish pending. |
 | Privacy/support/store metadata/icon/screenshots | Not yet prepared | Pending |
 | iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
 | Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
@@ -38,3 +38,7 @@ The rejected marketing-card lobby has been replaced and verified in the signed n
 ### Block-wave survival checkpoint — 8 September, 07:13 UTC
 
 Course 4 now has a fixed rectangular arena, escalating block-grid waves, physical dive destruction, jumpable/rideable blocks, and snapshot recovery for broken cells. The rounded block mesh was authored/exported through Blender GUI. All 27 PlayMode checks passed. The signed macOS build completed a real two-client dedicated match with reconnect and backend settlement; native menu/camera/spectator flows were also inspected. See `docs/release/block-dash-verification-2026-09-08.md`. Protocol v2 requires matching client/server builds. Team/Battle/Rush/Endless/Legendary variants and the rest of the release scope remain outstanding.
+
+### Team survival checkpoint — 8 September, 07:37 UTC
+
+Team Block Dash now includes persistent party assignments, host swaps, 2–6 teams, bot fill, authoritative revival orbs, team qualification and shared backend placements. Migration 005 is applied locally. All 31 Unity tests and 17 backend tests passed; a real four-client team match with reconnect settled as `[1,1,2,2]` with no private rewards. Evidence: `docs/release/team-survival-verification-2026-09-08.md`. Other team modes, public team queues and the remaining release work are still incomplete.

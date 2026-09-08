@@ -22,18 +22,20 @@ namespace TumbleCircuit
         {
             if(allocation?.players==null||allocation.players.Length<1||allocation.players.Length>32||allocation.playlist==null||allocation.playlist.Length<1||allocation.playlist.Length>10||allocation.playlist.Any(i=>i<0||i>=GameCatalog.Courses.Length)||allocation.maxPlayers<allocation.players.Length||allocation.maxPlayers>32||allocation.players.Select(p=>p.id).Distinct().Count()!=allocation.players.Length)
                 throw new ArgumentException("Invalid race allocation");
-            if(allocation.mode!="knockout"&&allocation.mode!="grand_prix")throw new ArgumentException("Unsupported race mode");
+            if(allocation.mode!="knockout"&&allocation.mode!="grand_prix"&&allocation.mode!="teams")throw new ArgumentException("Unsupported race mode");
+            if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>i!=4)||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
             onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
-            Mode=allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
+            Mode=allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
             entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;
             int count=allocation.botFill?allocation.maxPlayers:allocation.players.Length;
             for(int id=0;id<count;id++){entrants.Add(id);Scores[id]=0;reachedRound[id]=0;}
+            if(IsTeamMatch)AssignTeams(count);
             playlist.AddRange(allocation.playlist);
             if(authority)StartRound();
         }
         public void ResetOnline()
         {
-            IsOnline=false;onlineAllocation=null;LocalPlayerId=0;HasSimulationAuthority=true;AbilitiesEnabled=true;
+            IsOnline=false;onlineAllocation=null;forfeited.Clear();LocalPlayerId=0;HasSimulationAuthority=true;AbilitiesEnabled=true;
         }
         public TumbleCircuit.Services.EquippedSlots OutfitFor(int id)
         {
@@ -53,6 +55,7 @@ namespace TumbleCircuit
         {
             return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
                 Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
+                Orb=Teams?Teams.State:default,
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
                 Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)),
@@ -64,10 +67,10 @@ namespace TumbleCircuit
             if(!IsOnline||HasSimulationAuthority||s.Round>onlineAllocation.playlist.Length||s.Course!=onlineAllocation.playlist[s.Round-1]||s.Runners.Any(r=>!Scores.ContainsKey(r.Slot)))return;
             bool newRound=RoundNumber!=s.Round||Course==null;MatchPhase previous=Phase;
             if(newRound) {
-                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course);
+                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course);StartTeamRound();
                 foreach(var state in s.Runners) {
                     var motor=new GameObject("Network Courier "+state.Slot).AddComponent<RunnerMotor>();
-                    motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);
+                    motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);AddTeamMarker(motor);
                 }
                 cameraSnap=1;Camera.fieldOfView=56;
             }
@@ -78,6 +81,7 @@ namespace TumbleCircuit
                 var motor=Runners.First(r=>r.Id==state.Slot);motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
             }
+            if(Teams)Teams.Apply(s.Orb);
             if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
             else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:Runners.FirstOrDefault(r=>r.Active)??Player??Runners.FirstOrDefault();
@@ -97,6 +101,10 @@ namespace TumbleCircuit
         public MatchResults OnlineResults()
         {
             if(!IsOnline||!HasSimulationAuthority||Phase!=MatchPhase.Podium)throw new InvalidOperationException();
+            if(IsTeamMatch) {
+                var teams=teamAssignments.Values.Distinct().OrderByDescending(t=>t==WinningTeam).ThenByDescending(t=>teamAssignments.Where(p=>p.Value==t).Max(p=>reachedRound[p.Key])).ThenByDescending(t=>teamLastAlive[t]).ThenBy(t=>t).ToList();
+                return new MatchResults{placements=onlineAllocation.players.Select((p,id)=>new Placement{playerId=p.id,place=teams.IndexOf(TeamOf(id))+1,finished=!forfeited.Contains(id)&&TeamOf(id)==WinningTeam}).ToArray()};
+            }
             var ranked=Scores.Keys.OrderByDescending(id=>id==Winner).ThenByDescending(id=>Mode==PlayMode.GrandPrix?Scores[id]:reachedRound[id])
                 .ThenByDescending(id=>Scores[id]).ThenByDescending(id=>Runners.FirstOrDefault(r=>r.Id==id)?.Furthest??0).ThenBy(id=>id).ToArray();
             return new MatchResults { placements=ranked.Select((id,index)=>new {id,index}).Where(x=>x.id<onlineAllocation.players.Length)

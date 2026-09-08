@@ -12,21 +12,21 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class CosmeticItem { public string id, name, slot, asset_key, rarity; public int price; public bool available; }
     [Serializable] public sealed class CatalogResponse { public CosmeticItem[] cosmetics; }
     [Serializable] public sealed class PartySnapshot {
-        public string id, code, host_id, visibility, mode, state; public int max_players, revision;
+        public string id, code, host_id, visibility, mode, state; public int max_players, revision,team_count=2;
         public int[] playlist; public bool bot_fill, abilities; public PartyMember[] members; public MatchSummary match;
     }
-    [Serializable] public sealed class PartyMember { public string id, name; public bool ready; public EquippedSlots equipment; }
+    [Serializable] public sealed class PartyMember { public string id, name; public bool ready;public int team_id; public EquippedSlots equipment; }
     [Serializable] public sealed class EquippedSlots { public string paint, head, back, trail, emote; }
     [Serializable] public sealed class MatchSummary { public string id, state; }
     [Serializable] public sealed class MatchConnection { public string id, state, endpoint, server_id, ticket; public int place; public bool finished; }
     [Serializable] public sealed class CurrentPartyResponse { public PartySnapshot party; }
     [Serializable] public sealed class PartyOptions {
-        public string mode = "knockout"; public int maxPlayers = 8; public int[] playlist = { 0, 1, 3 };
+        public string mode = "knockout"; public int maxPlayers = 8,teamCount=2; public int[] playlist = { 0, 1, 3 };
         public bool botFill = true, abilities = true;
     }
     [Serializable] public sealed class PartyEdit {
-        public string mode; public int maxPlayers, revision; public int[] playlist; public bool botFill, abilities;
-        public PartyEdit(PartySnapshot p, PartyOptions o) { mode=o.mode; maxPlayers=o.maxPlayers; playlist=o.playlist; botFill=o.botFill; abilities=o.abilities; revision=p.revision; }
+        public string mode; public int maxPlayers, revision,teamCount; public int[] playlist; public bool botFill, abilities;
+        public PartyEdit(PartySnapshot p, PartyOptions o) { mode=o.mode; maxPlayers=o.maxPlayers;teamCount=o.teamCount; playlist=o.playlist; botFill=o.botFill; abilities=o.abilities; revision=p.revision; }
     }
     [Serializable] public sealed class EventItem {
         public string id, title, description, starts_at, ends_at, metric, reward_cosmetic, claimed_at;
@@ -38,6 +38,7 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class NameRequest { public string name; public NameRequest(string value) { name=value; } }
     [Serializable] public sealed class RefreshRequest { public string refreshToken; public RefreshRequest(string value) { refreshToken=value; } }
     [Serializable] public sealed class JoinRequest { public string code; public JoinRequest(string value) { code=value; } }
+    [Serializable] public sealed class TeamRequest {public string playerId;public int team,revision;public TeamRequest(string id,int t,int r){playerId=id;team=t;revision=r;}}
     [Serializable] public sealed class ReadyRequest { public bool ready; public ReadyRequest(bool value) { ready=value; } }
     [Serializable] public sealed class CosmeticRequest { public string cosmeticId; public CosmeticRequest(string value) { cosmeticId=value; } }
     [Serializable] public sealed class ClaimRequest { public string eventId; public ClaimRequest(string value) { eventId=value; } }

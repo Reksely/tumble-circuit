@@ -127,6 +127,7 @@ namespace TumbleCircuit
             Button(page, "PRACTICE →", 380, 654, 350, 60, mint, () => game.StartMatch(PlayMode.Practice, selectedCourse, selectedBots));
             Button(page, "GRAND PRIX →", 770, 654, 350, 60, orange, () => game.StartMatch(PlayMode.GrandPrix, selectedCourse, selectedBots, selectedRounds));
             Button(page, "ROUNDS: " + selectedRounds, 1160, 654, 350, 60, cream, () => { selectedRounds = selectedRounds % 3 + 1; CourseSelect(); });
+            Button(page,"TEAM PRACTICE →",1110,773,410,65,mint,()=>game.StartMatch(PlayMode.Teams,4,7,1),23);
             Footer("LOCAL ROUTES  /  Practice and Grand Prix don't award online progression. Grand Prix scores placement across its playlist.");
         }
         public void Garage()
@@ -181,7 +182,7 @@ namespace TumbleCircuit
         {
             Clear();
             var a = Box(page, 35, 28, 550, 83, ink);
-            Label(a, game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
+            Label(a, game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
             Label(a, "ROUND " + game.RoundNumber + " / " + game.RoundCount + "   ·   " + GameCatalog.Courses[game.Course.Index].Name, 20, 50, 520, 26, 15, mint);
             var b = Box(page, 1165, 28, 400, 83, ink);
             counterText = Label(b, "", 18, 12, 362, 36, 27, cream, TextAnchor.MiddleCenter);
@@ -226,9 +227,9 @@ namespace TumbleCircuit
         public void Podium()
         {
             Clear(); var panel = Box(page, 270, 155, 1060, 610, ink);
-            bool win = game.Winner == game.LocalPlayerId;
+            bool win = game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner == game.LocalPlayerId;
             Label(panel, game.Mode == PlayMode.Practice ? "PRACTICE COMPLETE" : win ? "SPECIAL DELIVERY!" : "THAT'S A WRAP", 30, 40, 1000, 90, 56, win ? mint : cream, TextAnchor.MiddleCenter);
-            Label(panel, game.Winner < 0 ? "NO FINISHERS THIS TIME" : "1ST / " + game.NameOf(game.Winner).ToUpperInvariant(), 40, 159, 980, 60, 35, orange, TextAnchor.MiddleCenter);
+            Label(panel, game.Winner < 0 ? "NO FINISHERS THIS TIME" : game.IsTeamMatch?"1ST / TEAM "+MatchDirector.TeamName(game.WinningTeam):"1ST / " + game.NameOf(game.Winner).ToUpperInvariant(), 40, 159, 980, 60, 35, orange, TextAnchor.MiddleCenter);
             Label(panel,game.IsOnline?"ONLINE MATCH COMPLETE":"LOCAL RUN COMPLETE",40,260,980,70,37,cream,TextAnchor.MiddleCenter);
             Label(panel,game.IsOnline?"Return to your party to check the saved match and start the next race.":"Practice runs don't award online progression. Keep refining your route.",40,350,980,70,22,mint,TextAnchor.MiddleCenter);
             Button(panel, "HOME", 60, 475, 310, 85, cream, game.GoHome);
@@ -263,10 +264,12 @@ namespace TumbleCircuit
             if (!clockText) return;
             counterText.text = game.Course.Kind == CourseKind.Race ? "QUALIFIED " + game.Standings.FinishOrder.Count + " / " + game.Standings.Capacity : "LEFT " + game.Standings.ActiveCount;
             clockText.text = "TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
+            if(game.Teams)counterText.text="TEAMS LEFT "+game.Teams.ActiveTeams;
             if(game.Course.BlockDash&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;
             countdownText.text = game.Phase == MatchPhase.Countdown ? Mathf.CeilToInt(game.Countdown).ToString() : "";
             var p = game.Player;
             raceLabel.text = p && p.Active ? "WASD / MOVE     SPACE / JUMP + DIVE     SHIFT / DASH" : "SPECTATING " + (game.CameraTarget ? game.CameraTarget.DisplayName : "");
+            if(game.IsTeamMatch&&p)raceLabel.text="TEAM "+MatchDirector.TeamName(game.TeamOf(p.Id))+" · "+(p.Active?"COLLECT ORBS TO REVIVE YOUR TEAM":"WAITING FOR A TEAMMATE’S REVIVAL ORB");
             if (dashText && p) dashText.text = p.DashCooldown > 0 ? "DASH " + Mathf.CeilToInt(p.DashCooldown) + "s" : "DASH";
             if (tagRect && p)
             {

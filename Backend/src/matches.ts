@@ -8,18 +8,18 @@ export class Matches {
   constructor(readonly pool: pg.Pool, readonly auth: Auth) {}
   async allocate(id: string, serverId: string, endpoint: string) {
     return transaction(this.pool, async db => {
-      const { rows } = await db.query(`SELECT m.*,l.mode,l.playlist,l.bot_fill,l.abilities,l.max_players
+      const { rows } = await db.query(`SELECT m.*,l.mode,l.playlist,l.bot_fill,l.abilities,l.max_players,l.team_count
         FROM matches m JOIN lobbies l ON l.id=m.lobby_id WHERE m.id=$1 FOR UPDATE OF m,l`, [id]);
       ensure(rows[0], 404, 'MATCH_NOT_FOUND'); const match = rows[0];
       ensure(match.state === 'allocating' || (match.state === 'playing' && match.server_id === serverId && match.endpoint === endpoint), 409, 'MATCH_ALREADY_ALLOCATED');
       ensure(new Date(match.created_at).getTime() > Date.now() - 120000, 409, 'ALLOCATION_EXPIRED');
       await db.query("UPDATE matches SET state='playing',server_id=$2,endpoint=$3,started_at=coalesce(started_at,now()) WHERE id=$1", [id, serverId, endpoint]);
       await db.query("UPDATE lobbies SET state='playing',revision=revision+1,updated_at=now() WHERE id=$1", [match.lobby_id]);
-      const players = await db.query(`SELECT p.id,p.name,coalesce(jsonb_object_agg(e.slot,e.cosmetic_id)
+      const players = await db.query(`SELECT p.id,p.name,m.team_id AS team,coalesce(jsonb_object_agg(e.slot,e.cosmetic_id)
         FILTER(WHERE e.slot IS NOT NULL),'{}') AS equipment FROM match_players m JOIN players p ON p.id=m.player_id
-        LEFT JOIN equipment e ON e.player_id=p.id WHERE m.match_id=$1 GROUP BY p.id ORDER BY p.id`, [id]);
+        LEFT JOIN equipment e ON e.player_id=p.id WHERE m.match_id=$1 GROUP BY p.id,m.team_id ORDER BY p.id`, [id]);
       return { matchId: id, mode: match.mode, playlist: match.playlist, botFill: match.bot_fill, abilities: match.abilities,
-        maxPlayers: match.max_players, players: players.rows };
+        maxPlayers: match.max_players,teamCount:match.team_count, players: players.rows };
     });
   }
   async verifyTicket(id: string, server: string, ticket: string) {
@@ -39,7 +39,7 @@ export class Matches {
     const ordered = [...placements].sort((a,b) => a.playerId.localeCompare(b.playerId));
     const resultHash = digest(JSON.stringify(ordered));
     return transaction(this.pool, async db => {
-      const { rows } = await db.query(`SELECT m.*,l.visibility,l.playlist,l.created_at AS lobby_created FROM matches m
+      const { rows } = await db.query(`SELECT m.*,l.visibility,l.playlist,l.mode,l.created_at AS lobby_created FROM matches m
         JOIN lobbies l ON l.id=m.lobby_id WHERE m.id=$1 FOR UPDATE OF m,l`, [id]);
       ensure(rows[0], 404, 'MATCH_NOT_FOUND'); const match = rows[0];
       ensure(match.server_id === server, 403, 'WRONG_MATCH_SERVER');
@@ -47,8 +47,17 @@ export class Matches {
       ensure(match.state === 'playing', 409, 'MATCH_NOT_PLAYING');
       const roster = (await db.query('SELECT player_id FROM match_players WHERE match_id=$1 ORDER BY player_id', [id])).rows.map(x => x.player_id);
       ensure(roster.length === ordered.length && roster.every((x,i) => x === ordered[i].playerId), 400, 'RESULT_ROSTER_MISMATCH');
-      ensure(new Set(ordered.map(x => x.place)).size === ordered.length, 400, 'DUPLICATE_PLACEMENT');
-      // Bots may occupy other places, but no human can share a placement or submit somebody else's identity.
+      if(match.mode==='teams') {
+        const teams=(await db.query('SELECT player_id,team_id FROM match_players WHERE match_id=$1',[id])).rows;
+        const ranks=new Map<number,number>();const owners=new Map<number,number>();
+        for(const result of ordered) {
+          const team=teams.find(t=>t.player_id===result.playerId)!.team_id;
+          ensure(!ranks.has(team)||ranks.get(team)===result.place,400,'TEAM_RESULT_MISMATCH');
+          ensure(!owners.has(result.place)||owners.get(result.place)===team,400,'DUPLICATE_PLACEMENT');
+          ranks.set(team,result.place);owners.set(result.place,team);
+        }
+      } else ensure(new Set(ordered.map(x => x.place)).size === ordered.length, 400, 'DUPLICATE_PLACEMENT');
+      // Individual modes use unique places; team places must agree with the immutable match roster.
       await db.query('SELECT id FROM players WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [roster]);
       for (const p of ordered) {
         await db.query('UPDATE match_players SET place=$3,finished=$4 WHERE match_id=$1 AND player_id=$2', [id, p.playerId, p.place, p.finished]);

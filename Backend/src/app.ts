@@ -13,7 +13,7 @@ export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; 
 const uuid = z.string().uuid();
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams']), maxPlayers: z.number().int().min(2).max(32),
-  playlist: z.array(z.number().int().min(0).max(5)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean() }).strict();
+  playlist: z.array(z.number().int().min(0).max(5)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
 const name = z.string().trim().min(2).max(20).regex(/^[\p{L}\p{N} _-]+$/u);
 function secretMatches(value: string, expected: string) {
   const a = Buffer.from(value), b = Buffer.from(expected); return a.length === b.length && timingSafeEqual(a,b);
@@ -83,6 +83,7 @@ export async function createApp(c: Config) {
     return lobbies.edit(player, roomId(r), b.revision, b);
   });
   app.post('/v1/parties/:id/ready', async r => lobbies.ready(await actor(r), roomId(r), z.object({ ready: z.boolean() }).strict().parse(r.body).ready));
+  app.post('/v1/parties/:id/team',async r=>{const player=await actor(r),b=z.object({playerId:uuid,team:z.number().int().min(0).max(5),revision:z.number().int().min(1)}).strict().parse(r.body);return lobbies.selectTeam(player,roomId(r),b.playerId,b.team,b.revision);});
   app.post('/v1/parties/:id/heartbeat', async r => {
     const player = await actor(r), result = await c.pool.query('UPDATE lobby_members SET last_seen=now() WHERE player_id=$1 AND lobby_id=$2', [player, roomId(r)]);
     ensure(result.rowCount, 403, 'NOT_IN_PARTY'); return { alive: true };
