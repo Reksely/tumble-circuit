@@ -42,7 +42,7 @@ namespace TumbleCircuit
             controller = GetComponent<CharacterController>(); controller.height = 1.75f; controller.radius = .36f;
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;
-            Visual = WorldArt.Robot(transform, paint);
+            Visual = WorldArt.Robot(transform, paint, game.OutfitFor(id));
             visualRest = Visual.localRotation;
             foreach (Transform t in Visual.GetComponentsInChildren<Transform>())
             {

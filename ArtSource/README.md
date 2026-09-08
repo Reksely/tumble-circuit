@@ -31,3 +31,11 @@ Verified SHA-256: `663ce944257c61ff1d6aa09e15c8f57bbd8d59023adb2fa7edde33a9ed960
 macOS deep/strict code signature verification passed; signer is Developer ID Application: Stichting Blender Foundation (68UA947AUU). CLI reports Blender 4.5.13 LTS, build hash `daeeeca98fb0`.
 
 Installer and checksum retained on the external drive under `/Volumes/HermesData/Installers/Blender`. Generation temporary files directed to `/Volumes/HermesData/Temp/Blender`.
+
+## Modular wardrobe
+
+`create_wardrobe.py` generates five original FBXs plus the editable `courier_wardrobe.blend`: CaptainCap (1,576 triangles), SignalCrown (2,160), OrbitHeadphones (4,596), ParcelPack (1,128), and TwinJetPack (3,288). Head items use the robot's Head pivot; backpacks use Body. Both source files retain Blender-native local pivot axes. Unity removes the item's extra FBX root rotation when attaching below the already-converted robot. Hats hide the default antenna; backpacks replace the visible default battery. None has a collider or changes movement parameters.
+
+The captain's cap is a free starter unlock. Other items use server catalog prices and earned bolts; previewing does not grant ownership. Antenna/battery entries restore the original look through the same equipment slots.
+
+`render_wardrobe.py` renders the original models together into `wardrobe_preview.png`. This is an off-screen Blender art preview, not a gameplay screenshot.

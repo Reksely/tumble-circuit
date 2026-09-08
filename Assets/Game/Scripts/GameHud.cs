@@ -70,12 +70,12 @@ namespace TumbleCircuit
         }
         RectTransform Box(Transform parent, float x, float y, float w, float h, Color c)
         {
-            var r = Rect(parent, x, y, w, h, "Panel"); var image = r.gameObject.AddComponent<Image>(); image.color = c; image.raycastTarget = false; return r;
+            var r = Rect(parent, x, y, w, h, "Panel"); var image = r.gameObject.AddComponent<RoundedPanel>(); image.Radius=(w>=1500||h<=12)?0:12; image.color = c; image.raycastTarget = false; return r;
         }
         Text Label(Transform parent, string value, float x, float y, float w, float h, int size, Color c, TextAnchor align = TextAnchor.UpperLeft)
         {
             var r = Rect(parent, x, y, w, h, value.Length > 24 ? value.Substring(0, 24) : value);
-            var text = r.gameObject.AddComponent<Text>(); text.font = font; text.text = value; text.fontSize = size; text.color = c;
+            var text = r.gameObject.AddComponent<Text>(); text.font = font; text.text = value; text.fontSize = size; text.fontStyle=size>=29?FontStyle.Bold:FontStyle.Normal; text.color = c;
             text.alignment = align; text.supportRichText = false; text.raycastTarget = false; text.horizontalOverflow = HorizontalWrapMode.Wrap;
             return text;
         }
@@ -108,7 +108,7 @@ namespace TumbleCircuit
         }
         public void Home()
         {
-            Clear(); Header("COURIER CLUB / SEASON 01");
+            game.RefreshPaint();Clear(); Header("COURIER CLUB / SEASON 01");
             Box(page, 0, 95, 770, 755, ink);
             Label(page, "THE SKY IS YOUR PLAYGROUND", 62, 162, 650, 30, 18, mint);
             Label(page, "DELIVER\nSOME CHAOS.", 58, 211, 720, 190, 76, cream);

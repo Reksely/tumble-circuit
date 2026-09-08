@@ -20,7 +20,7 @@ namespace TumbleCircuit
             if (!collision) { var c = obj.GetComponent<Collider>(); c.enabled = false; Object.Destroy(c); }
             return obj;
         }
-        public static Transform Robot(Transform parent, Color paint)
+        public static Transform Robot(Transform parent, Color paint, TumbleCircuit.Services.EquippedSlots outfit=null)
         {
             var prefab = Resources.Load<GameObject>("CourierRobot");
             if (prefab)
@@ -35,6 +35,7 @@ namespace TumbleCircuit
                     r.sharedMaterials = materials;
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);
+                CourierWardrobe.Apply(instance,outfit);
                 return instance;
             }
             var root = new GameObject("Robot Visual").transform; root.SetParent(parent, false);

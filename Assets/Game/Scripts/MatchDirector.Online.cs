@@ -35,6 +35,11 @@ namespace TumbleCircuit
         {
             IsOnline=false;onlineAllocation=null;LocalPlayerId=0;HasSimulationAuthority=true;AbilitiesEnabled=true;
         }
+        public TumbleCircuit.Services.EquippedSlots OutfitFor(int id)
+        {
+            if(IsOnline&&id<onlineAllocation.players.Length)return onlineAllocation.players[id].equipment;
+            return id==LocalPlayerId?CourierWardrobe.FromProfile(Hud?.OnlineService?.Profile):null;
+        }
         bool IsBotSlot(int id)=>IsOnline?id>=onlineAllocation.players.Length:id!=0;
         Color SlotPaint(int id)
         {

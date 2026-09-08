@@ -251,3 +251,21 @@ test('match entry binds tickets to the assigned server, match and original roste
   await service.matches.settle(matchId,'alpha',[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}]);
   assert.equal((await request('POST',route,serverKey,{ticket:connection.ticket})).status,403);
 });
+
+test('wearable catalog uses owned slot equipment and snapshots it into the race allocation', async () => {
+  const [a,b]=await Promise.all([guest('Captain'),guest('Crew')]);
+  const catalog=(await request('GET','/v1/catalog',a.accessToken)).body.cosmetics;
+  assert.ok(catalog.some((c:{id:string;slot:string})=>c.id==='head_captain'&&c.slot==='head'));
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'head_captain'})).status,403);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'head_captain'})).status,200);
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'head_captain'})).status,200);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'back_jets'})).status,409);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,maxPlayers:2})).body;
+  await request('POST','/v1/parties/join',b.accessToken,{code:room.code});
+  for(const p of [a,b])await request('POST',`/v1/parties/${room.id}/ready`,p.accessToken,{ready:true});
+  const started=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body;
+  const allocation=(await request('POST',`/internal/matches/${started.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'}));
+  assert.equal(allocation.status,200);
+  assert.equal(allocation.body.players.find((p:{id:string})=>p.id===a.playerId).equipment.head,'head_captain');
+});

@@ -13,14 +13,14 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Public online 32-player play | Local queue → dedicated server → three rounds → settlement passed with two clients and 30 bots | Local integration verified; hosting and 32 real-client load pending |
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
 | Teams, Grand Prix, ranked | Local and dedicated two-client Grand Prix with reconnect verified; teams/ranked pending | Partial |
-| Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Unity garage integration implemented; wearable art and broader systems pending |
+| Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Five original wearables and 3D garage preview implemented; ownership/allocation and attachment checks pass; new garage UI interaction QA pending |
 | Events, tournaments, workshop feature breadth | Backend schedules, server-derived progress and transactional event rewards implemented/tested | Unity event board and two local schedules implemented; live event operations, tournaments and workshop pending |
-| Original art/audio/interface | Original Blender art, procedural SFX and Canvas interface | Initial implementation; polish pending |
+| Original art/audio/interface | Original Blender robots/wearables, skyport showcase, gradient sky, PBR materials, post-processing and rounded Canvas UI | Visual foundation improved; course dressing, animation, audio and final polish pending |
 | Privacy/support/store metadata/icon/screenshots | Not yet prepared | Pending |
 | iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
 | Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
 | Production multiplayer and device performance QA | No evidence yet | Pending |
 
-Network evidence and production gaps: `docs/release/network-verification-2026-09-08.md`. Client evidence and known limits: `docs/release/client-verification-2026-09-08.md`. Backend evidence and known limits: `docs/release/backend-verification-2026-09-08.md`. The user explicitly reaffirmed that proper lobby/backend, cosmetics, events and much better graphics are mandatory; the local prototype is not production-ready.
+Wardrobe evidence and limits: `docs/release/wardrobe-verification-2026-09-08.md`. Network evidence and production gaps: `docs/release/network-verification-2026-09-08.md`. Client evidence and known limits: `docs/release/client-verification-2026-09-08.md`. Backend evidence and known limits: `docs/release/backend-verification-2026-09-08.md`. The user explicitly reaffirmed that proper lobby/backend, cosmetics, events and much better graphics are mandatory; the local prototype is not production-ready.
 
 Environment: internal disk approximately 121 MiB free at initial inspection, external drive approximately 211 GiB. Chrome launch failed with no-space error. Keep build/download outputs external; do not delete unrelated owner data. No remote repository configured; all work local in branch `game/tumble-circuit`.

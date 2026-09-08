@@ -65,8 +65,9 @@ namespace TumbleCircuit
             Camera.backgroundColor = GameCatalog.Hex("88BCCB"); Camera.nearClipPlane = .15f; Camera.farClipPlane = 270; Camera.fieldOfView = 53;
             RenderSettings.fog = true; RenderSettings.fogColor = Camera.backgroundColor; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 85; RenderSettings.fogEndDistance = 220;
             RenderSettings.ambientLight = new Color(.68f, .78f, .87f); RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.5f;
+            var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 2.1f; sun.color=new Color(1,.94f,.84f);
             sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(40, -35, 0);
+            FestivalPresentation.Lighting(Camera,transform);
             Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);
             Hud = gameObject.AddComponent<GameHud>(); Hud.Initialize(this);
             InitializeNetworkRace();GoHome();NetworkRace.StartConfiguredServer();
@@ -76,23 +77,30 @@ namespace TumbleCircuit
             NetworkRace?.StopClient();ResetOnline();
             ClearWorld(); Phase = MatchPhase.Home; settled = false;
             homeWorld = new GameObject("Home showcase");
-            WorldArt.Shape("Stage", PrimitiveType.Cylinder, new Vector3(2.3f, -.32f, 0), new Vector3(4.5f, .25f, 4.5f), GameCatalog.Mint, homeWorld.transform);
-            WorldArt.Shape("Stage rim", PrimitiveType.Cylinder, new Vector3(2.3f, -.52f, 0), new Vector3(4.7f, .14f, 4.7f), GameCatalog.Ink, homeWorld.transform);
+            FestivalPresentation.Showcase(homeWorld.transform);
             var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
-            homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[AppearancePaint]);
+            homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[AppearancePaint],OutfitFor(LocalPlayerId));
             modelRoot.rotation = Quaternion.Euler(0, 165, 0);
-            for (int i = 0; i < 12; i++)
-                WorldArt.Shape("Showcase parcel", PrimitiveType.Cube, new Vector3(-6 + i * 1.4f, -1.7f + Mathf.Sin(i) * .6f, 4 + i % 3), Vector3.one * (.4f + i % 3 * .2f), i % 2 == 0 ? GameCatalog.Orange : GameCatalog.Cream, homeWorld.transform, false);
             Camera.transform.position = new Vector3(0, 3.8f, -10.5f); Camera.transform.LookAt(new Vector3(0, 1.5f, 0));
             Camera.fieldOfView = 48; Hud.Home();
         }
+        public void PreviewCosmetic(TumbleCircuit.Services.CosmeticItem item)
+        {
+            if(Phase!=MatchPhase.Home||!homeRobot)return;
+            var outfit=OutfitFor(LocalPlayerId)??new TumbleCircuit.Services.EquippedSlots();
+            Color paint=GameCatalog.Paints[AppearancePaint];
+            if(item.slot=="paint"){int index=Array.IndexOf(GameCatalog.PaintIds,item.id);if(index>=0)paint=GameCatalog.Paints[index];}
+            else if(item.slot=="head")outfit.head=item.id;else if(item.slot=="back")outfit.back=item.id;
+            var root=homeRobot.parent;Destroy(homeRobot.gameObject);homeRobot=WorldArt.Robot(root,paint,outfit);
+        }
+        public void TurnShowcase(float degrees){if(homeRobot)homeRobot.parent.Rotate(0,degrees,0);}
         public void RefreshPaint()
         {
             if (Phase != MatchPhase.Home) return;
             if (homeRobot)
             {
                 var root = homeRobot.parent; Destroy(homeRobot.gameObject);
-                homeRobot = WorldArt.Robot(root, GameCatalog.Paints[AppearancePaint]);
+                homeRobot = WorldArt.Robot(root, GameCatalog.Paints[AppearancePaint],OutfitFor(LocalPlayerId));
             }
             ProfileStore.Save(Profile);
         }
