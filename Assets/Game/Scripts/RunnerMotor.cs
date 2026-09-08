@@ -44,6 +44,7 @@ namespace TumbleCircuit
         CharacterController controller;
         MatchDirector match;
         BotBrain brain;
+        internal BotBrain OpponentBrain=>brain;
         RunnerCommand command;
         Vector3 knockback;
         float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime;

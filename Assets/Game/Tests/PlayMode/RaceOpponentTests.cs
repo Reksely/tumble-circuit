@@ -11,6 +11,27 @@ namespace TumbleCircuit.Tests
 {
     public sealed class RaceOpponentTests
     {
+        [UnityTest] public IEnumerator BotSightIgnoresCouriersAsFloorAndSeesGatesBehindThem()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Opponent sight test").AddComponent<MatchDirector>();yield return null;
+            bool enabled=game.enabled;game.enabled=false;
+            var point=new Vector3(600,40,600);
+            var person=new GameObject("Courier on a gap");var motor=person.AddComponent<RunnerMotor>();person.transform.position=point+Vector3.down*2;
+            var body=person.GetComponent<CharacterController>();body.height=1.8f;body.radius=.36f;body.center=Vector3.up*.9f;
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);floor.transform.position=point+Vector3.down*.7f;floor.transform.localScale=new Vector3(3,.2f,3);floor.SetActive(false);
+            var gate=GameObject.CreatePrimitive(PrimitiveType.Cube);gate.transform.position=point+Vector3.forward*2+Vector3.up;gate.transform.localScale=new Vector3(3,2,.4f);gate.AddComponent<CourseHazard>();
+            try {
+                var brain=new BotBrain(game,motor);var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                var ground=typeof(BotBrain).GetMethod("GroundAhead",flags);var sight=typeof(BotBrain).GetMethod("HazardAhead",flags);
+                Physics.SyncTransforms();
+                Assert.IsFalse((bool)ground.Invoke(brain,new object[]{point}),"Another courier must not hide a missing floor.");
+                floor.SetActive(true);Physics.SyncTransforms();Assert.IsTrue((bool)ground.Invoke(brain,new object[]{point}));
+                person.transform.position=point+Vector3.forward*.8f;Physics.SyncTransforms();
+                object[] args={point,Vector3.forward,3f,default(RaycastHit)};
+                Assert.IsTrue((bool)sight.Invoke(brain,args),"A courier in front must not hide the gate.");
+                Assert.AreEqual(gate.GetComponent<Collider>(),((RaycastHit)args[3]).collider);
+            }finally{UnityEngine.Object.DestroyImmediate(person);UnityEngine.Object.DestroyImmediate(floor);UnityEngine.Object.DestroyImmediate(gate);game.enabled=enabled;}
+        }
         [UnityTest] public IEnumerator IndependentOpponentsCompleteRaceRoutesAndCollectFlowers()
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Race opponent test").AddComponent<MatchDirector>();yield return null;

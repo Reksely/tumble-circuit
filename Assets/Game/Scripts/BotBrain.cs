@@ -10,7 +10,7 @@ namespace TumbleCircuit
         readonly MatchDirector game;
         readonly RunnerMotor runner;
         readonly System.Random random;
-        readonly float reaction, jumpLead;
+        readonly float reaction, jumpLead, preferredLane, personalSpace;
         Vector2 destination, lastPosition;
         float nextThink, destinationUntil, nextJump, progressAt;
         int wall=-1, jumpedWave=-1;
@@ -20,6 +20,7 @@ namespace TumbleCircuit
         {
             game=match;runner=motor;random=new System.Random(UnityEngine.Random.Range(1,int.MaxValue));
             reaction=Range(.075f,.16f);jumpLead=Range(.32f,.44f);
+            preferredLane=Range(-1,1);personalSpace=Range(.85f,1.3f);
             nextThink=Range(0,.22f);lastPosition=Position;destination=Position;
         }
         float Range(float min,float max)=>Mathf.Lerp(min,max,(float)random.NextDouble());
@@ -50,6 +51,12 @@ namespace TumbleCircuit
             foreach(var other in game.Runners)if(other!=runner&&other.Active) {
                 var delta=candidate-new Vector2(other.transform.position.x,other.transform.position.z);
                 cost+=4f/Mathf.Max(.35f,delta.sqrMagnitude);
+                var intent=other.OpponentBrain;
+                if(intent!=null&&intent.destinationUntil>game.Elapsed&&(intent.destination-new Vector2(other.transform.position.x,other.transform.position.z)).sqrMagnitude>1)
+                    cost+=3.5f/Mathf.Max(.7f,(candidate-intent.destination).sqrMagnitude);
+                // Moving people also occupy the space they will reach shortly.
+                var predicted=new Vector2(other.transform.position.x+other.Velocity.x*.28f,other.transform.position.z+other.Velocity.z*.28f);
+                if(other.Velocity.sqrMagnitude>1)cost+=1.5f/Mathf.Max(.7f,(candidate-predicted).sqrMagnitude);
             }
             return cost;
         }
@@ -75,7 +82,8 @@ namespace TumbleCircuit
             foreach(var other in game.Runners)if(other!=runner&&other.Active) {
                 var delta=p-new Vector2(other.transform.position.x,other.transform.position.z);
                 float distance=delta.magnitude;
-                if(distance>.01f&&distance<1.35f)avoid+=delta/distance*(1.35f-distance)*.65f;
+                float space=1.35f*personalSpace;
+                if(distance>.01f&&distance<space)avoid+=delta/distance*(space-distance)*.65f;
             }
             desired=Vector2.ClampMagnitude(desired+avoid,1);
             var future=p+desired*.8f;
