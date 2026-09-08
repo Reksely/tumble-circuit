@@ -1,10 +1,14 @@
 # Multiplayer implementation requirements
 
-Status: design, not implemented. Online remains part of the release boundary.
+Status: PostgreSQL/Fastify service implemented and locally verified; Unity client/server integration is not implemented. Online remains part of the release boundary.
 
 ## Infrastructure choice
 
-Unity's Multiplayer Services SDK combines session/lobby/matchmaker/relay workflows; sessions are not the gameplay simulation. Unity Netcode for GameObjects supports server authority. Use the installed Unity project with MPS/NGO after verifying package compatibility. Casual private sessions may use a host through Relay. Competitive public/ranked rewards require trusted server authority rather than accepting a participant's result claim. No paid service tier should be enabled without the owner's specific spending authorization.
+The game now has its own backend for identity sessions, lobby membership, queue grouping, cosmetic ownership, progression, event schedules and result settlement. PostgreSQL is the authority for persisted state. The service contract is in `Backend/README.md`.
+
+Unity Netcode for GameObjects 2.13.2 is installed for live gameplay. Dedicated Unity server processes must claim pending backend allocations, authenticate joining participants with match-scoped tickets, simulate the game, then settle results through their assigned server identity. A public client never possesses the backend access-token signing key or game-server credentials. A local worker and a hosted allocator are still required; an allocation record alone is not a game server.
+
+Multiplayer Services 2.3.1 is also installed and compatible, and the Unity project already has a cloud project association named `stumble_game`. MPS/Relay may provide connectivity where appropriate, but its session data must not become a second conflicting roster/economy authority. Hosted topology and region selection still need deployment verification. No paid service tier has been enabled.
 
 [MPS overview](https://docs.unity.com/relay/clients), [Sessions](https://docs.unity.com/en-us/mps-sdk/sessions), [Authority](https://docs.unity.cn/Packages/com.unity.netcode.gameobjects%402.13/manual/terms-concepts/authority.html)
 

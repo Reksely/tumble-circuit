@@ -8,6 +8,6 @@ Controls: WASD/arrows or left stick to move, Space/controller A to jump and pres
 
 Original Blender project: `ArtSource/courier_assets.blend`. Reproducible asset script and installation evidence are in `ArtSource/README.md`.
 
-Research: `docs/research/stumble-guys.md`. Design and full completion scope: `docs/design/game-design.md`. Release status: `docs/release/status.md`. This is in development and is not yet App Store ready. Current playable modes are local; online multiplayer is still required.
+Research: `docs/research/stumble-guys.md`. Design and full completion scope: `docs/design/game-design.md`. Release status: `docs/release/status.md`. This is in development and is not yet App Store ready. Current playable modes are local; online multiplayer is still required. `Backend/` contains the separately tested PostgreSQL/Fastify service for accounts, parties, cosmetics and events. Its Unity UI and authoritative game-server integration remain unfinished.
 
 Builds, test XML/logs and Unity caches are generated artifacts and excluded from git. No repository remote is configured; work is local on the 1 TB HermesData drive.

@@ -1,0 +1,231 @@
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { jwtVerify } from 'jose';
+import { Pool } from '../src/db.js';
+import { migrate } from '../src/migrate.js';
+import { createApp } from '../src/app.js';
+
+const connectionString = process.env.TEST_DATABASE_URL;
+assert.ok(connectionString, 'Set TEST_DATABASE_URL to a disposable PostgreSQL database.');
+assert.equal(new URL(connectionString).pathname, '/circuit_backend_test', 'Tests only reset the explicit circuit_backend_test database.');
+const pool = new Pool({ connectionString, max: 12 });
+const key = () => randomBytes(32).toString('base64url');
+const signingKey = key(), ticketKey = key(), serverKey = key(), secondServerKey = key(), adminKey = key();
+let service: Awaited<ReturnType<typeof createApp>>;
+const options = { mode: 'knockout', maxPlayers: 8, playlist: [0,1,3], botFill: true, abilities: true };
+const request = async (method: string, url: string, token?: string, payload?: unknown) => {
+  const response = await service.app.inject({ method: method as 'GET', url,
+    headers: token ? { authorization: 'Bearer ' + token } : {}, payload });
+  return { status: response.statusCode, body: response.json() };
+};
+const guest = (name = 'Courier') => service.auth.guest(name);
+before(async () => {
+  await migrate(pool);
+  service = await createApp({ pool, signingKey, ticketKey, servers: { alpha: serverKey, beta: secondServerKey }, adminKey });
+});
+beforeEach(async () => {
+  await pool.query('TRUNCATE players,lobbies,matches,events CASCADE');
+  await service.lobbies.maintain(); // Empty fixture also wraps the maintenance cursor.
+});
+after(async () => { if (service) await service.app.close(); await pool.end(); });
+
+test('auth requires credentials, rotates refresh tokens, and logout revokes access', async () => {
+  assert.equal((await request('GET','/v1/me')).status,401);
+  assert.equal((await request('POST','/v1/auth/guest',undefined,{ name: '<script>' })).status,400);
+  const created = await request('POST','/v1/auth/guest',undefined,{ name: 'Parcel Pilot' });
+  assert.equal(created.status,200); const a = created.body;
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.name,'Parcel Pilot');
+  const rotated = await request('POST','/v1/auth/refresh',undefined,{ refreshToken: a.refreshToken });
+  assert.equal(rotated.status,200);
+  assert.equal((await request('POST','/v1/auth/refresh',undefined,{ refreshToken: a.refreshToken })).status,401);
+  await request('POST','/v1/auth/logout',rotated.body.accessToken);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).status,401);
+  assert.equal((await request('GET','/v1/me','invalid')).status,401);
+});
+
+test('concurrent party joins enforce capacity and do not leak private rosters', async () => {
+  const [a,b,c] = await Promise.all([guest('Host'),guest('Joiner'),guest('Outsider')]);
+  const room = (await request('POST','/v1/parties',a.accessToken,{ ...options,maxPlayers:2 })).body;
+  const joins = await Promise.all([b,c].map(p => request('POST','/v1/parties/join',p.accessToken,{code:room.code})));
+  assert.deepEqual(joins.map(x=>x.status).sort(),[200,409]);
+  const snapshot = (await request('GET','/v1/parties/'+room.id,a.accessToken)).body;
+  assert.equal(snapshot.members.length,2);
+  const loser = joins[0].status===409 ? b : c;
+  assert.equal((await request('GET','/v1/parties/'+room.id,loser.accessToken)).status,403);
+  assert.equal((await request('POST','/v1/parties/join',a.accessToken,{code:room.code})).body.error,'ALREADY_IN_PARTY');
+});
+
+test('party edits require host and revision, clear readiness, and host transfers on departure', async () => {
+  const [a,b] = await Promise.all([guest('Host'),guest('Second')]);
+  let room = (await request('POST','/v1/parties',a.accessToken,options)).body;
+  room = (await request('POST','/v1/parties/join',b.accessToken,{code:room.code})).body;
+  assert.equal((await request('PATCH','/v1/parties/'+room.id,b.accessToken,{...options,revision:room.revision})).status,403);
+  assert.equal((await request('PATCH','/v1/parties/'+room.id,a.accessToken,{...options,revision:1})).status,409);
+  room = (await request('POST',`/v1/parties/${room.id}/ready`,b.accessToken,{ready:true})).body;
+  room = (await request('PATCH','/v1/parties/'+room.id,a.accessToken,{...options,playlist:[5,4],revision:room.revision})).body;
+  assert.ok(room.members.every((p: { ready: boolean })=>!p.ready));
+  assert.equal((await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.error,'PLAYERS_NOT_READY');
+  assert.equal((await request('DELETE',`/v1/parties/${room.id}/membership`,a.accessToken)).status,200);
+  assert.equal((await request('GET','/v1/parties/'+room.id,b.accessToken)).body.host_id,b.playerId);
+});
+
+test('cosmetic purchases charge once, reject client prices and require ownership to equip', async () => {
+  const a = await guest();
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'paint_lilac'})).status,403);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'paint_lilac',price:0})).status,400);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'paint_lilac'})).status,409);
+  await pool.query('UPDATE players SET bolts=150 WHERE id=$1',[a.playerId]);
+  const bought = await Promise.all([1,2].map(()=>request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'paint_lilac'})));
+  assert.ok(bought.every(x=>x.status===200)); assert.equal(bought.filter(x=>x.body.purchased).length,1);
+  const profile = (await request('GET','/v1/me',a.accessToken)).body;
+  assert.equal(profile.bolts,0); assert.ok(profile.inventory.includes('paint_lilac'));
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'paint_lilac'})).status,200);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM wallet_ledger WHERE player_id=$1',[a.playerId])).rows[0].n,1);
+});
+
+async function event(id='delivery_day') {
+  const response = await request('PUT','/internal/events',adminKey,{id,title:'Delivery Day',description:'Complete a featured route.',
+    startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),
+    metric:'finishes',target:1,rewardBolts:100,rewardCosmetic:null,playlist:[0,1,3]});
+  assert.equal(response.status,200); return id;
+}
+async function publicMatch() {
+  const [a,b] = await Promise.all([guest('First'),guest('Second')]);
+  const r = await Promise.all([a,b].map(p=>request('POST','/v1/queue',p.accessToken)));
+  assert.equal(r[0].body.id,r[1].body.id);
+  const room = (await request('GET','/v1/parties/'+r[0].body.id,a.accessToken)).body;
+  const host = room.host_id===a.playerId ? a:b;
+  assert.equal((await request('POST',`/v1/parties/${room.id}/start`,host.accessToken)).status,403);
+  await pool.query("UPDATE lobbies SET created_at=now()-interval '40 seconds' WHERE id=$1",[room.id]);
+  await service.lobbies.maintain();
+  const started=(await request('GET','/v1/parties/'+room.id,host.accessToken)).body;
+  assert.equal(started.state,'allocating'); return {a,b,room,match:started.match.id};
+}
+
+test('trusted result settlement and event claims are atomic, authenticated and idempotent', async () => {
+  const e = await event(); const {a,b,room,match} = await publicMatch();
+  const placements = [{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:true}];
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,a.accessToken,{placements})).status,401);
+  assert.equal((await request('GET',`/v1/matches/${match}`,a.accessToken)).body.ticket,null);
+  assert.equal((await request('POST',`/internal/matches/${match}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'})).status,200);
+  const ticket = (await request('GET',`/v1/matches/${match}`,a.accessToken)).body.ticket;
+  const decoded = await jwtVerify(ticket,new TextEncoder().encode(ticketKey),{issuer:'tumble-circuit',audience:'game-server:alpha'});
+  assert.equal(decoded.payload.sub,a.playerId); assert.equal(decoded.payload.matchId,match);
+  await assert.rejects(jwtVerify(ticket,new TextEncoder().encode(ticketKey),{audience:'game-server:beta'}));
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,secondServerKey,{placements})).status,403);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.slice(0,1)})).status,400);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.map(p=>({...p,place:1}))})).status,400);
+  const settled = await Promise.all([1,2].map(()=>request('POST',`/internal/matches/${match}/results`,serverKey,{placements})));
+  assert.ok(settled.every(x=>x.status===200)); assert.equal(settled.filter(x=>x.body.awarded).length,1);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,125);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.matches,1);
+  assert.equal((await request('GET','/v1/me',b.accessToken)).body.bolts,45);
+  assert.equal((await request('GET','/v1/events',a.accessToken)).body.events[0].progress,1);
+  const claims = await Promise.all([1,2].map(()=>request('POST','/v1/events/claim',a.accessToken,{eventId:e})));
+  assert.ok(claims.every(x=>x.status===200)); assert.equal(claims.filter(x=>x.body.awarded).length,1);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,225);
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.map(p=>({...p,finished:false}))})).status,409);
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'finished');
+});
+
+test('private matches never mint progression and allocation expiration releases the lobby', async () => {
+  await event(); const a=await guest();
+  let room=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  room=(await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true})).body;
+  let match=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.matchId;
+  await pool.query("UPDATE matches SET created_at=now()-interval '3 minutes' WHERE id=$1",[match]);
+  await service.matches.expireAllocations();
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'waiting');
+  assert.equal((await request('POST',`/internal/matches/${match}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'})).status,409);
+  match=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.matchId;
+  await request('POST',`/internal/matches/${match}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
+  const settled=await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:[{playerId:a.playerId,place:1,finished:true}]});
+  assert.equal(settled.status,200); assert.equal(settled.body.awarded,false);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
+  assert.equal((await request('POST','/v1/events/claim',a.accessToken,{eventId:'delivery_day'})).status,409);
+});
+
+test('maintenance removes stale party members and starts a populated public queue', async () => {
+  const [a,b] = await Promise.all([guest('First'),guest('Second')]);
+  let room=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  await request('POST','/v1/parties/join',b.accessToken,{code:room.code});
+  await pool.query("UPDATE lobby_members SET last_seen=now()-interval '1 minute' WHERE player_id=$1",[a.playerId]);
+  await service.lobbies.maintain();
+  room=(await request('GET','/v1/parties/'+room.id,b.accessToken)).body;
+  assert.equal(room.host_id,b.playerId); assert.equal(room.members.length,1);
+  await request('DELETE',`/v1/parties/${room.id}/membership`,b.accessToken);
+  room=(await request('POST','/v1/queue',a.accessToken)).body;
+  await request('POST','/v1/queue',b.accessToken);
+  await pool.query("UPDATE lobbies SET created_at=now()-interval '40 seconds' WHERE id=$1",[room.id]);
+  for (let i=0;i<3;i++) await service.lobbies.maintain();
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'allocating');
+});
+
+test('events reject untrusted publication and cannot be claimed outside their window', async () => {
+  const a=await guest();
+  assert.equal((await request('PUT','/internal/events',a.accessToken,{})).status,401);
+  await event();
+  await pool.query('INSERT INTO event_progress(player_id,event_id,progress) VALUES($1,$2,1)',[a.playerId,'delivery_day']);
+  await pool.query("UPDATE events SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour'");
+  assert.equal((await request('POST','/v1/events/claim',a.accessToken,{eventId:'delivery_day'})).status,409);
+  assert.equal((await request('PATCH','/v1/me',a.accessToken,{name:"Robert'); DROP TABLE players;--"})).status,400);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).status,200);
+});
+
+test('32-player party capacity remains correct under concurrent joins', async () => {
+  const host=await guest('Host');
+  const room=(await request('POST','/v1/parties',host.accessToken,{...options,maxPlayers:32})).body;
+  const users=await Promise.all(Array.from({length:32},(_,i)=>guest('Courier '+i)));
+  const joins=await Promise.all(users.map(p=>request('POST','/v1/parties/join',p.accessToken,{code:room.code})));
+  assert.equal(joins.filter(x=>x.status===200).length,31);
+  assert.equal(joins.filter(x=>x.status===409 && x.body.error==='PARTY_FULL').length,1);
+  const snapshot=(await request('GET','/v1/parties/'+room.id,host.accessToken)).body;
+  assert.equal(snapshot.members.length,32); assert.equal(new Set(snapshot.members.map((x:{id:string})=>x.id)).size,32);
+});
+
+test('HTTP listener and a second service instance read persistent accounts from PostgreSQL', async () => {
+  const credentials=await guest('Persistent Courier');
+  const second=await createApp({pool,signingKey,ticketKey,servers:{alpha:serverKey}});
+  try {
+    const address=await second.app.listen({host:'127.0.0.1',port:0});
+    const health=await fetch(address+'/health'); assert.equal(health.status,200);
+    const profile=await fetch(address+'/v1/me',{headers:{authorization:'Bearer '+credentials.accessToken}});
+    assert.equal(profile.status,200); assert.equal((await profile.json() as {name:string}).name,'Persistent Courier');
+  } finally { await second.app.close(); }
+});
+
+test('public queues reject private controls and cannot start solo or before the threshold', async () => {
+  const [a,b]=await Promise.all([guest('Host'),guest('Second')]);
+  const room=(await request('POST','/v1/queue',a.accessToken)).body;
+  assert.equal((await request('POST','/v1/parties/join',b.accessToken,{code:room.code})).status,404);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:false})).status,403);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).status,403);
+  await assert.rejects(service.lobbies.start(a.playerId,room.id,true),{message:'QUEUE_NOT_READY'});
+  await request('POST','/v1/queue',b.accessToken);
+  await assert.rejects(service.lobbies.start(a.playerId,room.id,true),{message:'QUEUE_NOT_READY'});
+  await pool.query("UPDATE lobbies SET state='finished' WHERE id=$1",[room.id]);
+  assert.equal((await request('POST',`/v1/parties/${room.id}/reopen`,a.accessToken)).status,403);
+});
+
+test('32 authenticated players behind one IP each retain their own request allowance', async () => {
+  const users=await Promise.all(Array.from({length:32},()=>guest()));
+  const responses=await Promise.all(users.flatMap(p=>Array.from({length:6},()=>request('GET','/v1/me',p.accessToken))));
+  assert.equal(responses.length,192); assert.ok(responses.every(x=>x.status===200));
+});
+
+test('maintenance reaches room 201 while earlier rooms remain active', async () => {
+  const ids:string[]=[];
+  for (let i=0;i<201;i++) {
+    const player=await guest(); const room=await service.lobbies.create(player.playerId,options as Parameters<typeof service.lobbies.create>[1]); ids.push(room.id);
+  }
+  ids.sort(); const target=ids[200];
+  // Make this both the last UUID and newest creation, exposing the old oldest-200 starvation.
+  await pool.query("UPDATE lobbies SET created_at=now()+interval '1 second' WHERE id=$1",[target]);
+  await pool.query("UPDATE lobby_members SET last_seen=now()-interval '1 minute' WHERE lobby_id=$1",[target]);
+  await service.lobbies.maintain();
+  assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[target])).rows[0].state,'waiting');
+  await service.lobbies.maintain();
+  assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[target])).rows[0].state,'closed');
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM lobbies WHERE state='waiting'")).rows[0].n,200);
+});

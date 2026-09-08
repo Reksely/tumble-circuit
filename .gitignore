@@ -12,3 +12,5 @@ Verification/
 .env*
 *.blend1
 *.blend2
+Backend/node_modules/
+Backend/dist/
