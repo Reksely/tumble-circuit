@@ -30,10 +30,17 @@ namespace TumbleCircuit
                 game.enabled=false;
             }
             else game.GoHome();
+            bool character=Environment.GetEnvironmentVariable("TC_ART_CHARACTER")=="1";
+            if(character)
+            {
+                game.Camera.transform.position=new Vector3(2.3f,2.5f,-6);
+                game.Camera.transform.LookAt(new Vector3(2.3f,1.65f,0));
+                game.enabled=false;
+            }
             yield return null;
             var target=new RenderTexture(1600,900,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=1600f/900;
-            foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;}
+            foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {if(character){canvas.gameObject.SetActive(false);continue;}canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;}
             Canvas.ForceUpdateCanvases();yield return null;
             RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
             var previous=RenderTexture.active;RenderTexture.active=target;

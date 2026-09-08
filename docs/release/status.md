@@ -26,3 +26,7 @@ New art direction: `docs/design/cute-world-direction.md`; initial evidence: `doc
 Environment: internal disk approximately 121 MiB free at initial inspection, external drive approximately 211 GiB. Chrome launch failed with no-space error. Keep build/download outputs external; do not delete unrelated owner data. No remote repository configured; all work local in branch `game/tumble-circuit`.
 
 Blender garden integration evidence: `docs/release/blender-world-verification-2026-09-08.md`. Editable-source workflow: `docs/design/blender-scene-workflow.md`.
+
+### Owner-directed round-character revision — 8 September, 06:18 UTC
+
+The owner rejected the earlier pear courier and marketing-card lobby. `docs/design/cute-world-direction.md` now records actual Forgotten Land character-gallery observations and replaces that visual target. The character was rebuilt through Blender GUI as one round body with direct facial features, short side hands and feet, then imported into Unity with a soft character shader and corrected accessory offsets. All 20 PlayMode checks and the signed macOS development build pass; the final built-player close-up was visually inspected. See `docs/release/round-character-2026-09-08.md`. Lobby/environment redesign and full mode parity remain outstanding; these checks do not mean production art or App Store readiness.

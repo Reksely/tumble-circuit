@@ -31,6 +31,11 @@ namespace TumbleCircuit
             var item=UnityEngine.Object.Instantiate(prefab,parent).transform;
             // Both FBXs use Blender-native pivot axes. The robot root already applies the axis conversion.
             item.localPosition=Vector3.zero;item.localRotation=Quaternion.identity;item.localScale=Vector3.one;
+            // The round body is deeper and wider than the retired separate head/torso model.
+            // FBX native child units are compensated by the imported root scale (currently 100).
+            float nativeUnit=1f/Mathf.Abs(robot.localScale.z);
+            if(id=="head_orbit") { item.localPosition=new Vector3(0,0,-.3f*nativeUnit);item.localScale=Vector3.one*1.6f; }
+            if(pivot=="Body") item.localPosition=new Vector3(0,.34f*nativeUnit,0);
         }
     }
 }

@@ -6,6 +6,14 @@ namespace TumbleCircuit
     public static class WorldArt
     {
         static readonly Dictionary<Color, Material> Mats = new Dictionary<Color, Material>();
+        static readonly Dictionary<Color, Material> BodyMats = new Dictionary<Color, Material>();
+        static Material BodyMaterial(Color color)
+        {
+            if (BodyMats.TryGetValue(color, out var material) && material) return material;
+            var shader=Resources.Load<Shader>("CloudCharacter");
+            material=new Material(shader ? shader : Shader.Find("Universal Render Pipeline/Lit"));
+            material.color=color; BodyMats[color]=material; return material;
+        }
         public static Material Material(Color c)
         {
             if (Mats.TryGetValue(c, out var m) && m) return m;
@@ -29,9 +37,11 @@ namespace TumbleCircuit
                 instance.localPosition = Vector3.zero;
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())
                 {
+                    if(r.name.StartsWith("Eye_")||r.name.StartsWith("Rosy_")||r.name=="Smile")
+                        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                     var materials = r.sharedMaterials;
                     for (int i = 0; i < materials.Length; i++)
-                        if (materials[i] && (materials[i].name.Contains("Courier_Orange")||materials[i].name.Contains("Buddy_Fur"))) materials[i] = Material(paint);
+                        if (materials[i] && (materials[i].name.Contains("Courier_Orange")||materials[i].name.Contains("Buddy_Fur"))) materials[i] = BodyMaterial(paint);
                     r.sharedMaterials = materials;
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);

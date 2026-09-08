@@ -37,3 +37,7 @@ Apple requires original presentation rather than minor name/UI changes to an exi
 ## Evidence limitations
 
 Research establishes public features and screenshot-level visual traits. It does not establish server architecture, animation timings, exact collision parameters, actual netcode, current online population, latency, or internal progression formulas. Those must be designed and measured independently. No claim is made to have played the reference game during this research pass.
+
+### Current-status correction — browser verification, 8 September 2026
+
+The official [Stumble Workshop notice](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/133-stumble-workshop---important-update-april-2026/?hpn=1&p=Web), titled “Important Update (April 2026),” now announces that Workshop is being sunset and removed across all platforms. Older instructions and screenshots remain below the notice on the same page. Those historical instructions must not be treated as evidence that Workshop is currently available. A level editor is therefore historical feature parity / optional expansion, rather than a blocker for parity with the current game.
