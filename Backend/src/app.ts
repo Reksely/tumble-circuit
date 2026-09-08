@@ -7,10 +7,11 @@ import { Auth } from './auth.js';
 import { ensure, Fault } from './db.js';
 import { Progression } from './progression.js';
 import { Lobbies } from './lobbies.js';
+import { Social } from './social.js';
 import { Matches } from './matches.js';
 
 export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean }
-const uuid = z.string().uuid();
+const uuid = z.string().uuid().transform(value=>value.toLowerCase());
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams','endless']), maxPlayers: z.number().int().min(2).max(32),
   playlist: z.array(z.number().int().min(0).max(7)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
@@ -22,6 +23,7 @@ export async function createApp(c: Config) {
   const app = Fastify({ logger: c.logger ? { redact: ['req.headers.authorization','req.body','res.headers'] } : false,
     bodyLimit: 32768, requestTimeout: 15000, trustProxy: false });
   const auth = new Auth(c.pool, c.signingKey, c.ticketKey), progression = new Progression(c.pool), lobbies = new Lobbies(c.pool), matches = new Matches(c.pool, auth);
+  const social = new Social(c.pool,lobbies);
   const identities = new WeakMap<FastifyRequest,ReturnType<Auth['verify']>>();
   const identity = (r: FastifyRequest) => {
     let value = identities.get(r);
@@ -70,6 +72,17 @@ export async function createApp(c: Config) {
   app.post('/v1/cosmetics/equip', async r => progression.equip(await actor(r), z.object({ cosmeticId: id }).strict().parse(r.body).cosmeticId));
   app.get('/v1/events', async r => progression.events(await actor(r)));
   app.post('/v1/events/claim', async r => progression.claim(await actor(r), z.object({ eventId: id }).strict().parse(r.body).eventId));
+  app.get('/v1/social',async r=>social.snapshot(await actor(r)));
+  app.post('/v1/social/presence',async r=>social.presence(await actor(r)));
+  app.get('/v1/social/search',async r=>social.search(await actor(r),z.object({q:z.string().trim().min(3).max(20)}).strict().parse(r.query).q));
+  app.post('/v1/social/requests/:id',async r=>social.request(await actor(r),roomId(r)));
+  app.post('/v1/social/requests/:id/accept',async r=>social.accept(await actor(r),roomId(r)));
+  app.delete('/v1/social/friends/:id',async r=>social.remove(await actor(r),roomId(r)));
+  app.post('/v1/social/blocks/:id',async r=>social.block(await actor(r),roomId(r)));
+  app.delete('/v1/social/blocks/:id',async r=>social.unblock(await actor(r),roomId(r)));
+  app.post('/v1/social/invites',async r=>{const p=await actor(r),b=z.object({playerId:uuid,lobbyId:uuid}).strict().parse(r.body);return social.invite(p,b.playerId,b.lobbyId);});
+  app.post('/v1/social/invites/:id/accept',async r=>social.acceptInvite(await actor(r),roomId(r)));
+  app.delete('/v1/social/invites/:id',async r=>social.declineInvite(await actor(r),roomId(r)));
   app.get('/v1/party', async r => {
     const player = await actor(r), rooms = await c.pool.query('SELECT lobby_id FROM lobby_members WHERE player_id=$1', [player]);
     return { party: rooms.rows[0] ? await lobbies.view(c.pool, rooms.rows[0].lobby_id, player) : null };
@@ -123,5 +136,5 @@ export async function createApp(c: Config) {
       [b.id,b.title,b.description,b.startsAt,b.endsAt,b.metric,b.target,b.rewardBolts,b.rewardCosmetic,JSON.stringify(b.playlist)]);
     return { created: true };
   });
-  return { app, auth, lobbies, progression, matches };
+  return { app, auth, lobbies, progression, matches, social };
 }

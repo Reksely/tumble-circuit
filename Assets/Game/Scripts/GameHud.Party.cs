@@ -80,7 +80,10 @@ namespace TumbleCircuit
             var rules=LobbyPlate(page,1095,125,455,634,lobbyPurple,"Party details");
             LobbyText(rules,isPrivate?"SHARE YOUR CODE":"PUBLIC RACE",20,19,415,36,22);
             LobbyText(rules,isPrivate?room.code:"FINDING CREW",18,59,419,66,isPrivate?48:30,tint:lobbyYellow);
-            if(isPrivate)LobbyButton(rules,"COPY CODE",57,137,341,54,lobbyBlue,()=>{GUIUtility.systemCopyBuffer=room.code;Toast("Party code copied.");},23);
+            if(isPrivate){
+                LobbyButton(rules,"COPY CODE",20,137,195,54,lobbyBlue,()=>{GUIUtility.systemCopyBuffer=room.code;Toast("Party code copied.");},20);
+                LobbyButton(rules,"INVITE FRIENDS",230,137,205,54,lobbyYellow,OpenFriends,18).interactable=waiting;
+            }
             LobbyText(rules,PartyModeName(room.mode),20,220,415,50,31);
             LobbyText(rules,room.playlist.Length+" ROUND"+(room.playlist.Length==1?"":"S")+"  ·  "+(room.bot_fill?"BOTS ON":"BOTS OFF"),15,283,425,40,20);
             LobbyText(rules,"ABILITIES "+(room.abilities?"ON":"OFF")+(room.mode=="teams"?"  ·  "+room.team_count+" TEAMS":""),15,329,425,38,20);

@@ -88,7 +88,9 @@ namespace TumbleCircuit
 
             LobbyNav("Shop",0,32,229,OpenShop);
             LobbyNav("Customize",1,32,383,OpenOnlineGarage);
-            LobbyNav("Friends",2,32,537,OpenClub);
+            LobbyNav("Friends",2,32,537,OpenFriends);
+            friendsBadge=LobbyText(page,"",131,534,44,37,22,tint:lobbyYellow);
+            friendsBadge.text=(socialSnapshot?.Notifications??0)>0?socialSnapshot.Notifications.ToString():"";
             LobbyNav("Missions",6,1268,153,OpenEvents);
             LobbyNav("Party",3,1428,153,OpenClub);
 

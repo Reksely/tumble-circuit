@@ -38,7 +38,17 @@ namespace TumbleCircuit.Tests
                 try {
                     Assert.IsNull(await a.CurrentParty(),"A JSON null party must remain null.");
                     string identity=a.PlayerId;
-                    var created=await a.CreateParty(new PartyOptions());await b.JoinParty(created.code);await a.PollParty();
+                    var social=await a.Social();string friendCode=social.friend_code;
+                    Assert.AreEqual(a.PlayerId,(await b.SearchFriends(friendCode)).players.Single().id);
+                    await a.RequestFriend(b.PlayerId);
+                    Assert.AreEqual(a.PlayerId,(await b.Social()).incoming.Single().id);
+                    await b.AcceptFriend(a.PlayerId);await b.SocialPresence();
+                    Assert.AreEqual("online",(await a.Social()).friends.Single().presence);
+                    var created=await a.CreateParty(new PartyOptions());
+                    await a.InviteFriend(b.PlayerId);var invitation=(await b.Social()).invites.Single();
+                    Assert.IsNull(b.Party,"Receiving an invitation must not join automatically.");
+                    await b.AcceptInvitation(invitation.id);await a.PollParty();
+                    Assert.AreEqual(0,(await b.Social()).invites.Length);
                     await a.Heartbeat();await b.Heartbeat();
                     Assert.AreEqual(2,a.Party.members.Length);Assert.IsTrue(a.Party.members.Any(x=>x.id==b.PlayerId));
                     await b.Ready(true);await a.PollParty();Assert.IsTrue(a.Party.members.Single(x=>x.id==b.PlayerId).ready);
@@ -50,10 +60,16 @@ namespace TumbleCircuit.Tests
                     using(var restored=new GameServiceClient(endpoint,saved)) {
                         await restored.Connect("Ignored New Name");Assert.AreEqual(identity,restored.PlayerId);
                         await restored.CurrentParty();Assert.AreEqual(created.id,restored.Party.id);
+                        Assert.AreEqual(friendCode,(await restored.Social()).friend_code);
+                        Assert.AreEqual(b.PlayerId,(await restored.Social()).friends.Single().id);
                     }
                     await Task.WhenAll(b.PollParty(),b.LeaveParty(),b.PollParty());
                     Assert.IsNull(b.Party,"A queued poll must not resurrect membership after leaving.");
                     Assert.IsNull(await b.CurrentParty());
+                    await b.BlockPlayer(a.PlayerId);
+                    Assert.AreEqual(0,(await a.Social()).friends.Length);
+                    Assert.AreEqual(a.PlayerId,(await b.Social()).blocked.Single().id);
+                    await b.UnblockPlayer(a.PlayerId);Assert.AreEqual(0,(await b.Social()).blocked.Length);
                     Debug.Log("BACKEND_UNITY_INTEGRATION: two clients, roster, readiness, playlist, inventory, events and restored identity verified.");
                 }
                 finally {

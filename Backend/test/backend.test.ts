@@ -449,3 +449,111 @@ test('Bloom Hunt survives private playlist editing and allocation, while unsuppo
   const allocation=await request('POST',`/internal/matches/${started.body.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
   assert.equal(allocation.status,200);assert.deepEqual(allocation.body.playlist,[7,6,7]);assert.equal(allocation.body.mode,'grand_prix');
 });
+
+test('social search exposes only public identities and friend codes remain stable',async()=>{
+  const [a,b]=await Promise.all([guest('Mallow Friend'),guest('Cloud Friend')]);
+  assert.equal((await request('GET','/v1/social')).status,401);
+  assert.equal((await request('GET','/v1/social/search?q=ab',a.accessToken)).status,400);
+  const first=(await request('GET','/v1/social',b.accessToken)).body;
+  assert.match(first.friend_code,/^[A-F0-9]{12}$/);
+  assert.equal((await request('GET','/v1/social',b.accessToken)).body.friend_code,first.friend_code);
+  const found=(await request('GET','/v1/social/search?q='+first.friend_code.toLowerCase(),a.accessToken)).body.players;
+  assert.equal(found.length,1);assert.equal(found[0].id,b.playerId);
+  assert.deepEqual(Object.keys(found[0]).sort(),['equipment','id','name','relationship','wins','xp']);
+  assert.equal((await request('GET','/v1/social/search?q=friend',a.accessToken)).body.players.length,1);
+  assert.equal((await request('POST','/v1/social/requests/'+a.playerId,a.accessToken)).body.error,'CANNOT_ADD_SELF');
+});
+
+async function befriend(a:Awaited<ReturnType<typeof guest>>,b:Awaited<ReturnType<typeof guest>>) {
+  assert.equal((await request('POST','/v1/social/requests/'+b.playerId,a.accessToken)).status,200);
+  assert.equal((await request('POST',`/v1/social/requests/${a.playerId}/accept`,b.accessToken)).status,200);
+}
+
+test('requests are mutual only after recipient acceptance and concurrent duplicates produce one relation',async()=>{
+  const [a,b,c]=await Promise.all([guest('Requester'),guest('Recipient'),guest('Stranger')]);
+  const attempts=await Promise.all([1,2,3].map(()=>request('POST','/v1/social/requests/'+b.playerId.toUpperCase(),a.accessToken)));
+  assert.ok(attempts.every(x=>x.status===200));assert.equal(attempts.filter(x=>x.body.changed).length,1);
+  assert.equal((await request('GET','/v1/social',a.accessToken)).body.outgoing[0].id,b.playerId);
+  assert.equal((await request('GET','/v1/social',b.accessToken)).body.incoming[0].id,a.playerId);
+  assert.equal((await request('POST',`/v1/social/requests/${b.playerId}/accept`,a.accessToken)).status,403);
+  assert.equal((await request('POST',`/v1/social/requests/${a.playerId}/accept`,c.accessToken)).status,404);
+  await request('POST',`/v1/social/requests/${a.playerId}/accept`,b.accessToken);
+  for(const p of [a,b]) {const s=(await request('GET','/v1/social',p.accessToken)).body;assert.equal(s.friends.length,1);assert.equal(s.incoming.length+s.outgoing.length,0);}
+  await request('POST','/v1/social/presence',b.accessToken);
+  assert.equal((await request('GET','/v1/social',a.accessToken)).body.friends[0].presence,'online');
+  await pool.query("UPDATE social_profiles SET last_seen=now()-interval '61 seconds' WHERE player_id=$1",[b.playerId]);
+  assert.equal((await request('GET','/v1/social',a.accessToken)).body.friends[0].presence,'offline');
+  await request('DELETE','/v1/social/friends/'+a.playerId,b.accessToken);
+  assert.equal((await request('GET','/v1/social',a.accessToken)).body.friends.length,0);
+});
+
+test('blocking removes requests and invites, hides both search directions and cannot be bypassed by known ids',async()=>{
+  const [a,b]=await Promise.all([guest('Blocked Mallow'),guest('Blocking Cloud')]);await befriend(a,b);
+  const room=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  await request('POST','/v1/social/invites',a.accessToken,{playerId:b.playerId,lobbyId:room.id});
+  await request('POST','/v1/social/blocks/'+a.playerId,b.accessToken);
+  const s=(await request('GET','/v1/social',b.accessToken)).body;
+  assert.equal(s.friends.length+s.incoming.length+s.invites.length,0);assert.equal(s.blocked[0].id,a.playerId);
+  assert.equal((await request('GET','/v1/social/search?q=Mallow',b.accessToken)).body.players.length,0);
+  assert.equal((await request('GET','/v1/social/search?q=Cloud',a.accessToken)).body.players.length,0);
+  assert.equal((await request('POST','/v1/social/requests/'+b.playerId,a.accessToken)).status,404);
+  assert.equal((await request('POST','/v1/social/invites',a.accessToken,{playerId:b.playerId,lobbyId:room.id})).status,404);
+  await request('DELETE','/v1/social/blocks/'+a.playerId,b.accessToken);
+  assert.equal((await request('GET','/v1/social',b.accessToken)).body.friends.length,0);
+  assert.equal((await request('POST','/v1/social/requests/'+b.playerId,a.accessToken)).status,200);
+});
+
+test('party invitations need friendship, membership and explicit recipient acceptance; joins enforce capacity atomically',async()=>{
+  const [a,b,c,d]=await Promise.all([guest('Host'),guest('Friend One'),guest('Friend Two'),guest('Outsider')]);
+  await befriend(a,b);await befriend(a,c);
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,maxPlayers:2})).body;
+  assert.equal((await request('POST','/v1/social/invites',a.accessToken,{playerId:d.playerId,lobbyId:room.id})).body.error,'FRIEND_REQUIRED');
+  for(const p of [b,c])assert.equal((await request('POST','/v1/social/invites',a.accessToken,{playerId:p.playerId,lobbyId:room.id})).status,200);
+  const bi=(await request('GET','/v1/social',b.accessToken)).body.invites[0];
+  const ci=(await request('GET','/v1/social',c.accessToken)).body.invites[0];
+  assert.equal((await request('GET','/v1/party',b.accessToken)).body.party,null);
+  assert.equal((await request('POST',`/v1/social/invites/${bi.id}/accept`,d.accessToken)).status,404);
+  const results=await Promise.all([[b,bi],[c,ci]].map(([p,i]:any)=>request('POST',`/v1/social/invites/${i.id}/accept`,p.accessToken)));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal(results.find(r=>r.status===409)?.body.error,'PARTY_FULL');
+  const winner=results[0].status===200?b:c,winInvite=results[0].status===200?bi:ci;
+  assert.equal((await request('GET','/v1/social',winner.accessToken)).body.invites.length,0);
+  assert.equal((await request('POST',`/v1/social/invites/${winInvite.id}/accept`,winner.accessToken)).status,404);
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.members.length,2);
+});
+
+test('invites expire, cannot move an existing party member, and honor team assignment and match state',async()=>{
+  const [a,b]=await Promise.all([guest('Host'),guest('Friend')]);await befriend(a,b);
+  let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',maxPlayers:2,teamCount:2,playlist:[4]})).body;
+  const send=()=>request('POST','/v1/social/invites',a.accessToken,{playerId:b.playerId,lobbyId:room.id});
+  const incoming=async()=>(await request('GET','/v1/social',b.accessToken)).body.invites[0].id;
+  await send();const expired=await incoming();
+  await pool.query("UPDATE party_invites SET expires_at=now()-interval '1 second' WHERE id=$1",[expired]);
+  assert.equal((await request('POST',`/v1/social/invites/${expired}/accept`,b.accessToken)).body.error,'INVITE_NOT_FOUND');
+  await send();const invitation=await incoming();
+  const other=(await request('POST','/v1/parties',b.accessToken,options)).body;
+  assert.equal((await request('POST',`/v1/social/invites/${invitation}/accept`,b.accessToken)).body.error,'ALREADY_IN_PARTY');
+  await request('DELETE',`/v1/parties/${other.id}/membership`,b.accessToken);
+  room=(await request('POST',`/v1/social/invites/${invitation}/accept`,b.accessToken)).body;
+  assert.deepEqual(room.members.map((p:any)=>p.team_id).sort(),[0,1]);
+  assert.ok(room.members.every((p:any)=>!p.ready));
+  await request('DELETE',`/v1/parties/${room.id}/membership`,b.accessToken);
+  await send();const locked=await incoming();
+  await pool.query("UPDATE lobbies SET state='playing' WHERE id=$1",[room.id]);
+  assert.equal((await request('POST',`/v1/social/invites/${locked}/accept`,b.accessToken)).body.error,'PARTY_LOCKED');
+  assert.equal((await request('GET','/v1/social',b.accessToken)).body.invites.length,0);
+});
+
+test('friendship capacity survives concurrent acceptances and removing a request allows retry',async()=>{
+  const [a,b,c]=await Promise.all([guest('Almost Full'),guest('Request One'),guest('Request Two')]);
+  await request('POST','/v1/social/requests/'+a.playerId,b.accessToken);
+  await request('POST','/v1/social/requests/'+a.playerId,c.accessToken);
+  await pool.query(`WITH created AS (INSERT INTO players(id,name) SELECT md5('social-limit-'||n)::uuid,'Fixture' FROM generate_series(1,499) n RETURNING id)
+    INSERT INTO friendships(low_id,high_id,requested_by,accepted) SELECT LEAST(id,$1::uuid),GREATEST(id,$1::uuid),$1,true FROM created`,[a.playerId]);
+  const results=await Promise.all([b,c].map(p=>request('POST',`/v1/social/requests/${p.playerId}/accept`,a.accessToken)));
+  assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);assert.equal(results.find(x=>x.status===409)?.body.error,'FRIEND_LIMIT');
+  assert.equal((await request('GET','/v1/social',a.accessToken)).body.friends.length,500);
+  const pending=results[0].status===409?b:c;
+  assert.equal((await request('DELETE','/v1/social/friends/'+a.playerId,pending.accessToken)).status,200);
+  assert.equal((await request('GET','/v1/social',pending.accessToken)).body.outgoing.length,0);
+});

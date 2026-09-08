@@ -79,6 +79,12 @@ export class Lobbies {
       await this.available(db, player);
       const { rows } = await db.query("SELECT * FROM lobbies WHERE code=$1 AND visibility='private' AND state='waiting' FOR UPDATE", [code]);
       ensure(rows[0], 404, 'PARTY_NOT_FOUND'); const room = rows[0];
+      return this.joinRoom(db,player,room);
+    });
+  }
+  // Caller holds the player's availability lock and the room row lock in one transaction.
+  async joinRoom(db: DB, player: string, room: pg.QueryResultRow) {
+    ensure(room.visibility==='private'&&room.state==='waiting',409,'PARTY_LOCKED');
       const count = await db.query('SELECT count(*)::int AS count FROM lobby_members WHERE lobby_id=$1', [room.id]);
       ensure(count.rows[0].count < room.max_players, 409, 'PARTY_FULL');
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,$3)', [player, room.id, room.visibility === 'public']);
@@ -88,7 +94,6 @@ export class Lobbies {
         ensure(team!==undefined,409,'TEAM_FULL');await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[player,team]);
       }
       await this.bump(db, room.id); return this.view(db, room.id, player);
-    });
   }
   async balancePublicTeams(db: DB, id: string, teams: number) {
     const members=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id',[id])).rows;

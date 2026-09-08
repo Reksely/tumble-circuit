@@ -14,7 +14,7 @@ namespace TumbleCircuit.Services
         public ServiceException(string code, long status) : base(code) { Code=code; Status=status; }
     }
     // Use on Unity's main thread. Transport continuations stay on UnitySynchronizationContext.
-    public sealed class GameServiceClient : IDisposable
+    public sealed partial class GameServiceClient : IDisposable
     {
         readonly string endpoint, storageKey;
         readonly ICredentialStore storage;

@@ -9,13 +9,13 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby }
+        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby, Friends }
         ServicePage servicePage;
         GameServiceClient service;
         CatalogResponse serviceCatalog;
         EventsResponse serviceEvents;
         bool serviceBusy, polling, destroyed, joiningRace;
-        int navigationVersion, rosterPage;
+        int navigationVersion, rosterPage, serviceActionVersion;
         float nextPoll, nextHeartbeat;
         Text connectionLabel;
         string connectionStatus = "CONNECTED";
@@ -33,7 +33,7 @@ namespace TumbleCircuit
         async void ServiceAction(Func<Task> action, Action completed, bool connect=true)
         {
             if (serviceBusy) {Toast("Connecting…",2);return;}
-            serviceBusy=true; int view=navigationVersion; Toast("Connecting…",20);
+            serviceBusy=true; serviceActionVersion++; int view=navigationVersion; Toast("Connecting…",20);
             try
             {
                 if (connect) await ConnectService(); await action();
@@ -75,6 +75,16 @@ namespace TumbleCircuit
                 case "ENDLESS_SETUP_INVALID": return "Endless uses one Parcel Panic round.";
                 case "MORE_TEAMS_REQUIRED": return "Place couriers on at least two teams, or enable bot fill.";
                 case "TEAM_SETUP_INVALID": return "Choose a race or Parcel Panic, and check your team count and slots.";
+                case "PLAYER_NOT_FOUND": return "That player isn't available.";
+                case "CANNOT_ADD_SELF": return "That's your own profile.";
+                case "REQUEST_NOT_FOUND": return "That friend request is no longer available. Refresh your list.";
+                case "FRIEND_REQUIRED": return "Add each other as friends before sending a party invite.";
+                case "FRIEND_LIMIT": return "One of these friend lists has reached the 500-friend limit.";
+                case "REQUEST_LIMIT": return "There are too many pending requests. Clear some before trying again.";
+                case "BLOCK_LIMIT": return "Your blocked list has reached its limit.";
+                case "INVITE_LIMIT": return "There are too many pending invitations. Try again shortly.";
+                case "INVITE_NOT_FOUND": return "That invitation expired or is no longer available. Refresh your list.";
+                case "PARTY_LOCKED": return "That party has already started or is no longer open.";
                 case "PARTY_FULL": return "That party is full.";
                 case "PARTY_CHANGED": return "The party changed. Open the settings again.";
                 case "ALREADY_IN_PARTY": return "You're already in a party. Open it from the club.";
@@ -161,6 +171,7 @@ namespace TumbleCircuit
         }
         async void TickServices()
         {
+            TickSocial();
             if(servicePage==ServicePage.Lobby)RefreshLobbyData();
             if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) EventsScreen();
             if(service==null||service.Party==null||serviceBusy||polling||Time.unscaledTime<nextPoll) return;
