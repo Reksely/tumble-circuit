@@ -7,7 +7,7 @@ namespace TumbleCircuit
     {
         static readonly Dictionary<Color, Material> Mats = new Dictionary<Color, Material>();
         static readonly Dictionary<Color, Material> BodyMats = new Dictionary<Color, Material>();
-        static Material BodyMaterial(Color color)
+        public static Material SoftMaterial(Color color)
         {
             if (BodyMats.TryGetValue(color, out var material) && material) return material;
             var shader=Resources.Load<Shader>("CloudCharacter");
@@ -43,7 +43,7 @@ namespace TumbleCircuit
                         r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                     var materials = r.sharedMaterials;
                     for (int i = 0; i < materials.Length; i++)
-                        if (materials[i] && (materials[i].name.Contains("Courier_Orange")||materials[i].name.Contains("Buddy_Fur"))) materials[i] = BodyMaterial(paint);
+                        if (materials[i] && (materials[i].name.Contains("Courier_Orange")||materials[i].name.Contains("Buddy_Fur"))) materials[i] = SoftMaterial(paint);
                     r.sharedMaterials = materials;
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);

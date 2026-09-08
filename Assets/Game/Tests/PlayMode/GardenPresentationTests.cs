@@ -29,6 +29,31 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(Physics.Raycast(new Vector3(12,.2f,0),Vector3.down,20,~0,QueryTriggerInteraction.Ignore),"Decorative water and banks must not catch eliminated players.");
             game.GoHome();yield return null;
         }
+        [UnityTest] public IEnumerator RoundedObstaclesKeepTheirPhysicalEnvelopeAcrossCourses()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Padded obstacle test").AddComponent<MatchDirector>();yield return null;
+            bool enabled=game.enabled;game.enabled=false;
+            try {
+                foreach(int index in new[]{0,1,3,5,7}) {
+                    game.StartMatch(PlayMode.Practice,index,0);
+                    foreach(var hazard in game.Course.Hazards)hazard.ApplyMotion(0);
+                    Physics.SyncTransforms();int checkedBodies=0;
+                    foreach(var box in game.Course.Root.GetComponentsInChildren<BoxCollider>().Where(c=>c.name=="Padded gate"||c.name=="Padded sweep arm"||c.name=="Upper bar")) {
+                        var renderers=box.GetComponentsInChildren<Renderer>();Assert.IsNotEmpty(renderers);
+                        var visible=renderers[0].bounds;foreach(var renderer in renderers)visible.Encapsulate(renderer.bounds);
+                        Assert.Less(Vector3.Distance(visible.center,box.bounds.center),.02f,box.name+" center");
+                        Assert.Less(Vector3.Distance(visible.size,box.bounds.size),.03f,box.name+" extent");
+                        Assert.AreEqual(1,box.GetComponentsInChildren<Collider>().Count(c=>c.enabled),"Decorative padding must not add contacts.");
+                        Assert.IsTrue(renderers.All(r=>r.sharedMaterial.shader.name=="Tumble Circuit/Cloud Character"));
+                        Assert.Greater(box.GetComponentsInChildren<MeshFilter>().Sum(f=>f.sharedMesh.vertexCount),24);
+                        checkedBodies++;
+                    }
+                    Assert.Greater(checkedBodies,0);
+                }
+            }finally{game.enabled=enabled;game.GoHome();}
+            yield return null;
+        }
+
         [Test] public void RetainedGardenArchPreservesItsAuthoredCoordinates()
         {
             var prefab=Resources.Load<GameObject>("MeadowLobby");Assert.IsNotNull(prefab);

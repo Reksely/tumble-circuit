@@ -1,5 +1,9 @@
 # Release evidence ledger
 
+### Shared course surfaces and previews — 8 September 2026
+
+The signed `20260908-course-surfaces` client and matching local server worker are deployed. The older race sets now share soft textured materials, moving gates/sweepers use rounded Blender geometry, Orbital has a marked circular court and clearer bar colors, and all eleven course previews match the current art. Five focused geometry/collision checks passed, the final build has zero errors, and the installed mode chooser and connected profile were inspected. Details: [course surfaces and previews](course-surfaces-2026-09-08.md). The full production objective remains open.
+
 ### Graphics and obstacle pacing — 8 September 2026
 
 The signed `20260908-garden-pace` client and matching two-slot local server allocator are deployed. Moving course hazards and block waves are 20% slower, warnings and wave spacing are longer, and standard round limits are extended while player movement stays unchanged. The visual pass adds softer shading, functional desktop SSAO in the custom shaders, more colorful sky/water, quieter paving, textured banks and grouped Blender-authored shrubs/flowers. Nine focused Unity checks pass; the final build and signature checks passed, actual renders were inspected, and the connected native lobby shows the owner's preserved profile. This remains an incremental polish pass. Details and limits: [graphics and pacing](graphics-and-pacing-2026-09-08.md).

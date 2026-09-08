@@ -199,9 +199,9 @@ namespace TumbleCircuit
             {
                 Spinner(0, 0, 51, 18);
                 var overhead = Hazard("Upper sweeper", new Vector3(0, 2.4f, 0), CourseHazard.Motion.Spin, -28);
-                WorldArt.Shape("Upper bar", PrimitiveType.Cube, Vector3.zero, new Vector3(18, .5f, .6f), GameCatalog.Orange, overhead.transform);
+                PaddedObstacle("Upper bar",Vector3.zero,new Vector3(18,.5f,.6f),GameCatalog.Mint,overhead.transform);
             }
-            WorldArt.Sign("STAY IN THE CIRCUIT", new Vector3(0, 7, 13), .25f, parent, GameCatalog.Cream);
+            PondGarden.ApplyOrbital(root);
         }
         static void DiskPlatform(string name,Vector3 position,Vector3 scale,Color color,Transform root)
         {
@@ -235,17 +235,24 @@ namespace TumbleCircuit
             var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
             var h = go.AddComponent<CourseHazard>(); h.Pattern = motion; h.Speed = speed; h.Configure(match); return h;
         }
+        static void PaddedObstacle(string name,Vector3 position,Vector3 size,Color color,Transform owner)
+        {
+            var body=new GameObject(name);body.transform.SetParent(owner,false);body.transform.localPosition=position;
+            body.AddComponent<BoxCollider>().size=size;
+            RoundedBlockVisual.Build(body.transform,size,color);
+            foreach(var renderer in body.GetComponentsInChildren<Renderer>())renderer.sharedMaterial=WorldArt.SoftMaterial(color);
+        }
         static void Spinner(float x, float z, float speed, float width)
         {
             var h = Hazard("Sweeper", new Vector3(x, .7f, z), CourseHazard.Motion.Spin, speed);
-            WorldArt.Shape("Padded sweep arm", PrimitiveType.Cube, Vector3.zero, new Vector3(width, .48f, .65f), GameCatalog.Orange, h.transform);
+            PaddedObstacle("Padded sweep arm",Vector3.zero,new Vector3(width,.48f,.65f),GameCatalog.Orange,h.transform);
             WorldArt.Shape("Pivot", PrimitiveType.Cylinder, Vector3.zero, new Vector3(.9f, .9f, .9f), GameCatalog.Ink, h.transform);
             WorldArt.Shape("Pivot cap", PrimitiveType.Sphere, new Vector3(0, 1, 0), new Vector3(1.05f, .45f, 1.05f), GameCatalog.Cream, h.transform, false);
         }
         static void Slider(float z, float speed)
         {
             var h = Hazard("Sliding gate", new Vector3(0, 1.1f, z), CourseHazard.Motion.Slide, speed);
-            WorldArt.Shape("Padded gate", PrimitiveType.Cube, Vector3.zero, new Vector3(4, 2.2f, 1.1f), GameCatalog.Orange, h.transform);
+            PaddedObstacle("Padded gate",Vector3.zero,new Vector3(4,2.2f,1.1f),GameCatalog.Orange,h.transform);
             WorldArt.Shape("Gate stripe", PrimitiveType.Cube, new Vector3(0, .15f, -.57f), new Vector3(3.4f, .23f, .02f), GameCatalog.Cream, h.transform, false);
         }
         static void Bumper(float x, float z)

@@ -75,6 +75,7 @@ namespace TumbleCircuit.Editor
                     }
                     r.sharedMaterials = materials;
                 }
+                if(name!="PierSet")GardenArtImport.ApplyPalette(instance);
                 if (GardenArtImport.IsGardenSet(name))
                 {
                     var batched = GardenArtImport.BuildPrefabSource(instance, name);

@@ -54,6 +54,14 @@ namespace TumbleCircuit
             Scatter(root,triangles,"BloomPickup",flowerCenters,811,58,.85f,1.3f,"BloomCenter","Pond flower centers");
             return true;
         }
+        static Material orbital;
+        public static void ApplyOrbital(Transform arena)
+        {
+            Materials();
+            if(!orbital)orbital=Surface("Orbital sun court",GameCatalog.Hex("E8B845"),GameCatalog.Hex("F6D77B"),6);
+            arena.Find("Arena surface").GetComponent<Renderer>().sharedMaterial=orbital;
+            arena.Find("Arena foundation").GetComponent<Renderer>().sharedMaterial=foundation;
+        }
         public static void ApplyArena(Transform arena)
         {
             Materials();

@@ -1,0 +1,66 @@
+{
+  "tests": {
+    "TumbleCircuit.Tests.GardenPresentationTests.AuthoredRaceDecksKeepTheirVisibleTopsAndFallGaps": "Passed",
+    "TumbleCircuit.Tests.GardenPresentationTests.PondDressingUsesAuthoredMeshesWithoutChangingArenaCollision": "Passed",
+    "TumbleCircuit.Tests.GardenPresentationTests.RetainedGardenArchPreservesItsAuthoredCoordinates": "Passed",
+    "TumbleCircuit.Tests.GardenPresentationTests.RoundedObstaclesKeepTheirPhysicalEnvelopeAcrossCourses": "Passed",
+    "TumbleCircuit.Tests.OrbitalFloorTests.CircularFloorSupportsFeetAtItsVisibleSurfaceAndShrinksWithTheArena": "Passed"
+  },
+  "cards": {
+    "Course0.png": {
+      "sha256": "db06073c7aba3c69552154beebbddc8c40ae3a6266d8d6d4edef683a05cc3783",
+      "width": 768,
+      "height": 432
+    },
+    "Course1.png": {
+      "sha256": "1e78476840bee7938c707e28985a36628453ecbe8c360052941e033fa26560d7",
+      "width": 768,
+      "height": 432
+    },
+    "Course2.png": {
+      "sha256": "d840be5a1c4f52ed70c7c1da0ed1b905d7486e1b682b506048c317fdc1239065",
+      "width": 768,
+      "height": 432
+    },
+    "Course3.png": {
+      "sha256": "47bb07dd3ca88e9115c2cac6dd921dee61d15214ec6d900b110414c4d5a1878b",
+      "width": 768,
+      "height": 432
+    },
+    "Course4.png": {
+      "sha256": "d339e5d4fb22a0f6c91f4dd0670b784fe3403d32ccea29fdfb458141442eaebf",
+      "width": 768,
+      "height": 432
+    },
+    "Course5.png": {
+      "sha256": "cdb92d6ef915782614280036024383f72227e0b3f988125a0c75b811255d7034",
+      "width": 768,
+      "height": 432
+    },
+    "Course6.png": {
+      "sha256": "585e3a514d4798e651f1edc4a85b3d406548e35f35850ce8c327e1eb4d4c9f74",
+      "width": 768,
+      "height": 432
+    },
+    "Course7.png": {
+      "sha256": "585cfb4fc84ded25f7776fca588ddf3908b44e84c54dd82c7519cc1456869a13",
+      "width": 768,
+      "height": 432
+    },
+    "Course8.png": {
+      "sha256": "ba4474d5b04c7ff6630260e6d79fd8adce23b1774e97c9a7171b0c545fe9489b",
+      "width": 768,
+      "height": 432
+    },
+    "Course9.png": {
+      "sha256": "17cc55ffded95b241685568c7f9b3a41322cd8c85f50765709e08fad3bef87d4",
+      "width": 768,
+      "height": 432
+    },
+    "Course10.png": {
+      "sha256": "31ed5c4c542dc677c05d8f4a084ce1ca581c5e80213a1b30027f10b7f1416f84",
+      "width": 768,
+      "height": 432
+    }
+  }
+}

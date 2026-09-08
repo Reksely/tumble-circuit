@@ -10,6 +10,29 @@ namespace TumbleCircuit.Editor
     {
         public static bool IsGardenSet(string name) => name=="GardenRaceSet"||name=="CloudHopSet"||name=="MeadowLobby"||name=="PierSet";
 
+        // Preserve the authored geometry, but give its palette the same soft
+        // lighting and material detail as the newer pond environments.
+        public static void ApplyPalette(GameObject source)
+        {
+            foreach(var renderer in source.GetComponentsInChildren<MeshRenderer>())foreach(var material in renderer.sharedMaterials) {
+                if(!material||!material.name.StartsWith("Garden_"))continue;
+                string kind=material.name.Substring(7);
+                bool turf=kind=="Mint"||kind=="Lime",wood=kind=="Wood",earth=kind=="Biscuit";
+                Color color=material.color;
+                if(kind=="Mint")color=GameCatalog.Hex("62B65C");
+                if(kind=="Lime")color=GameCatalog.Hex("AED576");
+                material.shader=Resources.Load<Shader>("GardenSurface");
+                material.color=color;
+                material.SetColor("_AccentColor",Color.Lerp(color,Color.white,turf?.19f:.09f));
+                material.SetColor("_CliffColor",color*.82f);
+                material.SetColor("_ShadeColor",new Color(.82f,.87f,.97f,1));
+                material.SetFloat("_Kind",turf?0:wood?4:earth?2:5);
+                material.SetFloat("_DetailStrength",turf?.48f:.2f);
+                material.SetFloat("_Wrap",.35f);material.SetFloat("_Rim",.035f);
+                material.enableInstancing=true;EditorUtility.SetDirty(material);
+            }
+        }
+
         // Keep the Blender source editable while shipping one static mesh per material.
         // World matrices bake the FBX axis conversion into an identity-root Unity prefab.
         static void RestoreAuthoredAxes(Mesh mesh,bool positiveSourceY)

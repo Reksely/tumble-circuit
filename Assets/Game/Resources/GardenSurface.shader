@@ -67,7 +67,15 @@ Shader "Tumble Circuit/Garden Surface"
                 float grain=sin(p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5)*.5+.5;
                 c=lerp(_BaseColor.rgb,_AccentColor.rgb,Hash(float2(floor(p.z+.5),0))*.7);
                 c*=.91+grain*.07+Noise(p.xz*3)*.06;
-            } else c*=.93+fine*.08+Noise(p.xz*.7)*.04;
+            } else if(_Kind<5.5) c*=.96+fine*.035+Noise(p.xz*.7)*.025;
+            else {
+                // Concentric inlaid markings clarify the circular playable floor.
+                float radius=length(p.xz),aa=max(fwidth(radius),.012);
+                float rim=1-smoothstep(.035,.07+aa,min(abs(radius-7.8),abs(radius-4.8)));
+                c=lerp(_BaseColor.rgb,_AccentColor.rgb,smoothstep(2,8.5,radius));
+                c=lerp(c,half3(.97,.93,.78),rim*.6);
+                c*=.97+fine*.035;
+            }
             return c;
         }
         half3 SoftLight(Light light, half3 normal)
