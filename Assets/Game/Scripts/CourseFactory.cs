@@ -13,6 +13,7 @@ namespace TumbleCircuit
         public readonly List<float> Checkpoints = new List<float>();
         public Transform Arena;
         public BlockDashArena BlockDash;
+        public BloomHunt Collection;
         public BlockRushCourse Rush;
         public CourseHazard[] Hazards;
     }
@@ -82,7 +83,7 @@ namespace TumbleCircuit
             authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
             if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            bool pond=course.Index==4&&PondGarden.Build(parent,director.Camera);
+            bool pond=(course.Index==4||course.Index==7)&&PondGarden.Build(parent,director.Camera);
             if(pond)PondGarden.ApplyArena(course.Arena);
             if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
@@ -164,7 +165,7 @@ namespace TumbleCircuit
         }
         static void BuildArena(CourseRuntime course)
         {
-            if(course.Index==4){BuildBlockArena(course);return;}
+            if(course.Index==4||course.Index==7){BuildBlockArena(course);return;}
             var root = new GameObject("Shrinking arena").transform; root.SetParent(parent);
             course.Arena = root;
             WorldArt.Shape("Arena foundation", PrimitiveType.Cylinder, new Vector3(0, -.6f, 0), new Vector3(18.4f, .5f, 18.4f), trim, root);
@@ -196,8 +197,11 @@ namespace TumbleCircuit
                 WorldArt.Shape("Wave gate post",PrimitiveType.Cylinder,new Vector3(side*8.7f,2.5f,12),new Vector3(.6f,2.5f,.6f),GameCatalog.Mint,parent,false);
             }
             WorldArt.Shape("Wave gate header",PrimitiveType.Cube,new Vector3(0,5.3f,12),new Vector3(18,.65f,.7f),GameCatalog.Cream,parent,false);
-            WorldArt.Sign("PARCEL PANIC",new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink);
-            course.BlockDash=course.Root.AddComponent<BlockDashArena>();course.BlockDash.Initialize(match);
+            WorldArt.Sign(GameCatalog.Courses[course.Index].Name,new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink);
+            if(course.Index==7) {
+                course.Collection=course.Root.AddComponent<BloomHunt>();course.Collection.Initialize(match);
+                Spinner(0,0,36,7);Slider(-4,29);Slider(4,-25);
+            }else {course.BlockDash=course.Root.AddComponent<BlockDashArena>();course.BlockDash.Initialize(match);}
         }
         static CourseHazard Hazard(string name, Vector3 pos, CourseHazard.Motion motion, float speed)
         {

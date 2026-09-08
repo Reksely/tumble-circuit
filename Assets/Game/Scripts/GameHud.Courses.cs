@@ -16,7 +16,7 @@ namespace TumbleCircuit
             image.texture=Resources.Load<Texture2D>("CourseCards/Course"+id);image.raycastTarget=false;
             float badgeWidth=width<250?110:128;
             var label=Box(card.transform,16,16,badgeWidth,28,new Color(.07f,.15f,.30f,.92f));
-            LobbyText(label,badge??(course.Kind==CourseKind.Race?"RACE":"SURVIVAL"),3,0,badgeWidth-6,28,width<250?15:18,tint:lobbyYellow);
+            LobbyText(label,badge??(course.Kind==CourseKind.Collection?"COLLECT":course.Kind==CourseKind.Race?"RACE":"SURVIVAL"),3,0,badgeWidth-6,28,width<250?15:18,tint:lobbyYellow);
             if(selected&&width>=250){var mark=Box(card.transform,width-125,16,109,28,new Color(.07f,.15f,.30f,.92f));LobbyText(mark,"SELECTED",3,0,103,28,16,tint:mint);}
             var name=LobbyText(card.transform,course.Name,12,imageHeight+16,width-24,height-imageHeight-23,width<250?19:26);
             name.resizeTextForBestFit=true;name.resizeTextMinSize=width<250?15:21;name.resizeTextMaxSize=width<250?19:26;

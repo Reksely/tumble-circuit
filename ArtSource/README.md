@@ -45,3 +45,8 @@ The captain's cap is a free starter unlock. Other items use server catalog price
 The owner requested a very cute, rounded Kirby-adventure-inspired world on 8 September. `create_buddy.py` generates our original petal-eared, pear-bodied `CourierBuddy.fbx`, its editable `courier_buddy.blend` and `buddy_preview.png`. It uses the existing Head/Body/limb pivots and stat-neutral wearable slots. The earlier robot source is retained as development history; the runtime now loads CourierBuddy. No Nintendo models, textures, maps, icons or audio are used.
 
 `DevelopmentArtCapture` can render the actual Unity home scene in a separate batch editor with `TC_ART_CAPTURE` set to a local PNG path and `-executeMethod TumbleCircuit.Editor.GameBuild.Play` (omit `-nographics`). It renders into a texture without operating the owner's game window. Its UI is temporarily moved onto the render camera for the capture, so native screen-overlay sharpness should be checked separately.
+
+
+## Bloom Hunt collectible
+
+`bloom_pickup.blend` and `../Assets/Game/Art/Models/BloomPickup.fbx` were authored, saved and exported using Blender GUI computer use. The flower has six rounded petals in `BloomPetals` and a separate `BloomCenter`; no cameras, lights or collision meshes are exported. Unity assigns common, gold and mint palettes. Preserve the editable source; the older procedural asset scripts do not regenerate it.

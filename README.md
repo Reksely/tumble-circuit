@@ -4,9 +4,9 @@ Original cute cloud-courier obstacle-party game in Unity 6.0 LTS / URP. Working 
 
 Open `Assets/Game/Scenes/Circuit.unity`, then press Play. The game bootstraps its home interface, course geometry, characters and match state at runtime. `Tumble Circuit → Prepare Project` imports/remaps the original FBX assets and configures the launch scene. `Tumble Circuit → Build macOS Playtest` creates the development app; `Export iOS` creates an Xcode project.
 
-Controls: WASD/arrows or left stick to move, Space/controller A to jump and press again in air to dive, Shift/controller X to dash. Touch stick and jump/dash buttons are available. Race courses use ordered checkpoints and respawn; survival courses eliminate on falls. Local play supports up to 31 labeled bots. Practice, knockout and Grand Prix have separate result behavior.
+Controls: WASD/arrows or left stick to move, Space/controller A to jump and press again in air to dive, Shift/controller X to dash. Touch stick and jump/dash buttons are available. Race courses use ordered checkpoints and respawn; survival courses eliminate on falls. Bloom Hunt is a timed collection course with shared flower pickups, bonus stages, score qualification and a two-point fall penalty. Local play supports up to 31 labeled bots. Practice, knockout and Grand Prix have separate result behavior.
 
-Current art direction: `docs/design/cute-world-direction.md`. The petal-eared courier replaces the earlier robot character; original robot assets remain as development history.
+Current art direction: `docs/design/cute-world-direction.md`. Cloud and Mallow use a single rounded mass with direct facial features and tiny hands/feet. Original robot and pear-bodied drafts remain development history.
 
 Original Blender project: `ArtSource/courier_assets.blend`. Reproducible asset script and installation evidence are in `ArtSource/README.md`.
 

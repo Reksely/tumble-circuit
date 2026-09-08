@@ -56,13 +56,13 @@ namespace TumbleCircuit
         {
             return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
                 Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
-                Orb=Teams?Teams.State:default,
+                Orb=Teams?Teams.State:default,CollectedBlooms=Course.Collection?Course.Collection.Collected:0,BloomStage=(ushort)(Course.Collection?Course.Collection.Stage:0),
                 BridgeTimers=Course.Rush?Course.Rush.Capture(Elapsed):Array.Empty<float>(),
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
                 Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)|(r.IsDiving?16:0)|(forfeited.Contains(r.Id)?32:0)),
                     Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
-                    Dash=r.DashCooldown,Stun=r.Stun,Score=IsEndless?Scores[r.Id]:Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id)}).ToArray() };
+                    Dash=r.DashCooldown,Stun=r.Stun,Score=IsEndless?Scores[r.Id]:Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id),Blooms=(ushort)(Course.Collection?Course.Collection.Points(r.Id):0)}).ToArray() };
         }
         public void ApplyRace(RaceSnapshot s)
         {
@@ -85,6 +85,7 @@ namespace TumbleCircuit
                 if((state.Flags&32)!=0)forfeited.Add(motor.Id);
             }
             if(Teams)Teams.Apply(s.Orb);
+            if(Course.Collection)Course.Collection.Apply(s.CollectedBlooms,s.BloomStage,s.Runners);
             if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
             else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(Course.Rush)Course.Rush.Apply(s.Elapsed,s.BridgeTimers);

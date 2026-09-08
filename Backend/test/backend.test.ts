@@ -316,7 +316,7 @@ test('concurrent team transfers cannot overfill a team and edits reset readiness
 
 test('Petal Rush is selectable in private playlists and unknown course IDs are rejected', async () => {
   const a = await guest('Rush Host');
-  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,playlist:[7]})).status,400);
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,playlist:[8]})).status,400);
   const room = await request('POST','/v1/parties',a.accessToken,{...options,playlist:[6]});
   assert.equal(room.status,200); assert.deepEqual(room.body.playlist,[6]);
   assert.equal((await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,playlist:[6,4,6],revision:room.body.revision})).status,200);
@@ -434,4 +434,18 @@ test('public squad allocation rebalances departures, freezes teams and credits s
   }
   const copied=(await pool.query('SELECT player_id,team_id FROM match_players WHERE match_id=$1',[room.match.id])).rows;
   assert.ok(copied.every(p=>allocation.players.find((a:{id:string})=>a.id===p.player_id).team===p.team_id));
+});
+
+
+test('Bloom Hunt survives private playlist editing and allocation, while unsupported team setups are rejected',async()=>{
+  const a=await guest('Bloom collector');
+  for(const mode of ['teams','endless'])assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode,playlist:[7]})).status,400);
+  let created=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[7]});
+  assert.equal(created.status,200);let room=created.body;assert.deepEqual(room.playlist,[7]);
+  const edited=await request('PATCH',`/v1/parties/${room.id}`,a.accessToken,{...options,mode:'grand_prix',playlist:[7,6,7],revision:room.revision});
+  assert.equal(edited.status,200);room=edited.body;
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const started=await request('POST',`/v1/parties/${room.id}/start`,a.accessToken);assert.equal(started.status,200);
+  const allocation=await request('POST',`/internal/matches/${started.body.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
+  assert.equal(allocation.status,200);assert.deepEqual(allocation.body.playlist,[7,6,7]);assert.equal(allocation.body.mode,'grand_prix');
 });

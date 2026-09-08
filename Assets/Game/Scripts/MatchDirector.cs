@@ -39,7 +39,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : Course != null && Course.Kind == CourseKind.Survival ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -195,6 +195,7 @@ namespace TumbleCircuit
                 if(Course.Rush)Course.Rush.Advance(Elapsed,true);
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
+                if(Course.Collection)Course.Collection.Tick();
                 if (Course.Kind == CourseKind.Survival)
                 {
                     float size = Course.BlockDash?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
@@ -212,7 +213,7 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
-            if(Course.BlockDash&&Course.Kind==CourseKind.Survival) {
+            if((Course.BlockDash&&Course.Kind==CourseKind.Survival)||IsCollection) {
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
             }
@@ -232,7 +233,7 @@ namespace TumbleCircuit
         }
         public void TryFinish(RunnerMotor runner)
         {
-            if (!HasSimulationAuthority || Phase != MatchPhase.Playing || runner.Checkpoint != Course.Checkpoints.Count || !Standings.Qualify(runner.Id)) return;
+            if (!HasSimulationAuthority || Course.Kind!=CourseKind.Race || Phase != MatchPhase.Playing || runner.Checkpoint != Course.Checkpoints.Count || !Standings.Qualify(runner.Id)) return;
             runner.Qualified = true; nextEntrants.Add(runner.Id);
             runner.GetComponent<CharacterController>().enabled = false;
             Scores[runner.Id] += Mathf.Max(1, entrants.Count - Standings.FinishOrder.Count + 1) * 10;
@@ -245,10 +246,11 @@ namespace TumbleCircuit
         public void Fall(RunnerMotor runner)
         {
             if (!HasSimulationAuthority || !runner.Active) return;
-            if (Course.Kind == CourseKind.Race&&!IsTeamRace)
+            if ((Course.Kind == CourseKind.Race&&!IsTeamRace)||IsCollection)
             {
+                if(IsCollection)Course.Collection.PenalizeFall(runner.Id);
                 runner.Teleport(runner.RespawnPoint);
-                if (runner.IsLocalHuman) Hud.Toast("BACK ON ROUTE · Keep going");
+                if (runner.IsLocalHuman) Hud.Toast(IsCollection?"BACK IN THE GARDEN · −2 BLOOMS":"BACK ON ROUTE · Keep going");
             }
             else
             {
@@ -281,6 +283,7 @@ namespace TumbleCircuit
         }
         void TimeoutRound()
         {
+            if(IsCollection){FinishCollection();return;}
             if(IsTeamRace){FinishTeamRace();return;}
             if(IsTeamMatch){FinishTeamRound(RoundNumber==RoundCount?1:Mathf.Max(1,Runners.Select(r=>TeamOf(r.Id)).Distinct().Count()/2));return;}
             if (Course.Kind == CourseKind.Survival) { FinishSurvival(); return; }
