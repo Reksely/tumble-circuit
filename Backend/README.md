@@ -45,7 +45,7 @@ Every `/v1` route except auth registration/refresh requires `Authorization: Bear
 | DELETE `/v1/parties/:id/membership` | Leave and transfer host if needed |
 | POST `/v1/parties/:id/start` | Private host starts after ready checks; public queue starts only through maintenance |
 | POST `/v1/parties/:id/reopen` | Private host reopens a completed party, clearing readiness |
-| GET `/v1/matches/:id` | Participant state, allocated endpoint and short-lived ticket |
+| GET `/v1/matches/:id` | Participant state, endpoint/ticket while playing, and saved placement plus `visibility`, `awarded`, `reward_bolts`, `reward_xp`; reward amounts come from the match ledger row and should be displayed only when `state` is `finished` |
 | GET `/internal/allocations` | Trusted game server polls pending requests |
 | POST `/internal/matches/:id/allocate` | Server claims allocation using `{endpoint:"udp://host:port"}` |
 | POST `/internal/matches/:id/verify-ticket` | Assigned server validates `{ticket}` and receives participant/ticket IDs |

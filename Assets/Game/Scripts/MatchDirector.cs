@@ -128,6 +128,11 @@ namespace TumbleCircuit
             playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
             StartRound();
         }
+        public void ReplayLocalMatch()
+        {
+            if(IsOnline||playlist.Count==0)return;
+            StartMatch(Mode,playlist[0],Mathf.Max(0,Scores.Count-1),RoundCount);
+        }
         void StartRound()
         {
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
@@ -318,15 +323,17 @@ namespace TumbleCircuit
         void FinishMatch()
         {
             Phase = MatchPhase.Podium;
+            bool saveFailed=false;
             Winner = Mode == PlayMode.GrandPrix ? Scores.Where(x=>!IsOnline||!forfeited.Contains(x.Key)).OrderByDescending(x => x.Value).ThenBy(x => x.Key).Select(x=>x.Key).DefaultIfEmpty(-1).First() : nextEntrants.Count > 0 ? nextEntrants[0] : -1;
             if (!settled)
             {
                 // Local simulations never mint the online wallet. Trusted game servers settle online results through the backend.
                 settled = true; LastBolts = 0; LastXP = 0;
                 if(IsEndless&&!IsOnline)Profile.endlessBestTicks=Mathf.Max(Profile.endlessBestTicks,SurvivalTicks(LocalPlayerId));
-                if (!IsOnline && !ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
+                if (!IsOnline && !ProfileStore.Save(Profile)) saveFailed=true;
             }
             Sound.Play(Winner == 0 ? SoundCue.Win : SoundCue.Finish); Hud.Podium();
+            if(saveFailed)Hud.Toast("Storage is full. Progress is not saved.",8);
         }
         public string NameOf(int id) => IsOnline&&id>=0&&id<onlineAllocation.players.Length ? onlineAllocation.players[id].name : id == LocalPlayerId ? (Hud?.OnlineService?.Profile?.name ?? Profile.playerName) : Runners.FirstOrDefault(r => r.Id == id)?.DisplayName ?? "Courier " + id;
         public void CycleSpectator()

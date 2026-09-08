@@ -199,31 +199,6 @@ namespace TumbleCircuit
             Button(modal, "KEEP PLAYING", 45, 245, 350, 80, mint, () => Destroy(modal.gameObject));
             Button(modal, "LEAVE MATCH", 425, 245, 350, 80, cream, game.GoHome);
         }
-        public void RoundResults()
-        {
-            Clear(); var panel = Box(page, 250, 180, 1100, 555, ink);
-            bool passed = game.IsTeamRace ? game.Player&&game.Player.Qualified : game.Standings.IsQualified(game.LocalPlayerId);
-            Label(panel, passed ? (game.IsCollection?"QUALIFIED!":"DELIVERY COMPLETE") : "ROUND COMPLETE", 40, 42, 1020, 90, 59, passed ? mint : cream, TextAnchor.MiddleCenter);
-            Label(panel, game.IsTeamRace?game.Runners.Count(r=>r.Qualified)+" COURIERS ADVANCE WITH THEIR TEAM":game.Standings.FinishOrder.Count + " COURIERS QUALIFIED", 40, 151, 1020, 52, 27, orange, TextAnchor.MiddleCenter);
-            string names = game.IsCollection?game.CollectionSummary():game.IsTeamRace?game.TeamRaceSummary():string.Join("  /  ", game.Standings.FinishOrder.ConvertAll(id => game.NameOf(id)));
-            Label(panel, names, 60, 235, 980, 110, 22, cream, TextAnchor.MiddleCenter);
-            Button(panel, "HOME", 70, 410, 300, 85, cream, game.GoHome);
-            if(game.IsOnline)Label(panel,"NEXT ROUND STARTS AUTOMATICALLY",410,410,620,85,25,mint,TextAnchor.MiddleCenter);
-            else Button(panel, passed || game.Mode == PlayMode.GrandPrix ? "NEXT ROUND →" : "SPECTATE NEXT →", 410, 410, 620, 85, mint, game.NextRound);
-        }
-        public void Podium()
-        {
-            if(game.IsEndless){EndlessPodium();return;}
-            Clear(); var panel = Box(page, 270, 155, 1060, 610, ink);
-            bool win = game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner == game.LocalPlayerId;
-            Label(panel, game.Mode == PlayMode.Practice ? "PRACTICE COMPLETE" : win ? (game.IsCollection?"BLOOM CHAMPION!":"SPECIAL DELIVERY!") : "THAT'S A WRAP", 30, 40, 1000, 90, 56, win ? mint : cream, TextAnchor.MiddleCenter);
-            Label(panel, game.Winner < 0 ? (game.IsCollection?"NO BLOOMS COLLECTED":"NO FINISHERS THIS TIME") : game.IsTeamMatch?"1ST / TEAM "+MatchDirector.TeamName(game.WinningTeam):"1ST / " + game.NameOf(game.Winner).ToUpperInvariant(), 40, 159, 980, 60, 35, orange, TextAnchor.MiddleCenter);
-            Label(panel,game.IsCollection?game.CollectionSummary():game.IsTeamRace?game.TeamRaceSummary():game.IsOnline?"ONLINE MATCH COMPLETE":"LOCAL RUN COMPLETE",40,260,980,70,game.IsCollection?24:37,cream,TextAnchor.MiddleCenter);
-            if(game.IsCollection)Label(panel,"YOUR BLOOMS: "+game.Course.Collection.Points(game.LocalPlayerId),40,321,980,32,22,mint,TextAnchor.MiddleCenter);
-            Label(panel,game.IsOnline?"Return to your party to check the saved match and start the next race.":"Practice runs don't award online progression. Keep refining your route.",40,350,980,70,22,mint,TextAnchor.MiddleCenter);
-            Button(panel, "HOME", 60, 475, 310, 85, cream, game.GoHome);
-            if(!game.IsOnline)Button(panel, game.IsCollection?"PLAY AGAIN →":"ANOTHER DELIVERY →", 410, 475, 590, 85, mint, () => game.StartMatch(game.Mode, selectedCourse, selectedBots, selectedRounds));
-        }
         public void Toast(string text, float seconds = 2.6f)
         {
             if (!toast) return; toast.text = text; toastUntil = Time.unscaledTime + seconds; toast.transform.parent.gameObject.SetActive(true);

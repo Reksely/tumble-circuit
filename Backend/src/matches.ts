@@ -30,8 +30,11 @@ export class Matches {
     return identity;
   }
   async get(player: string, id: string) {
-    const { rows } = await this.pool.query(`SELECT m.id,m.state,m.endpoint,m.server_id,m.finished_at,p.place,p.finished
-      FROM matches m JOIN match_players p ON p.match_id=m.id WHERE m.id=$1 AND p.player_id=$2`, [id, player]);
+    const { rows } = await this.pool.query(`SELECT m.id,m.state,m.endpoint,m.server_id,m.finished_at,p.place,p.finished,l.visibility,
+      coalesce(w.bolts,0) AS reward_bolts,coalesce(w.xp,0) AS reward_xp,(w.id IS NOT NULL) AS awarded
+      FROM matches m JOIN match_players p ON p.match_id=m.id JOIN lobbies l ON l.id=m.lobby_id
+      LEFT JOIN wallet_ledger w ON w.player_id=p.player_id AND w.reason='match:'||m.id::text
+      WHERE m.id=$1 AND p.player_id=$2`, [id, player]);
     ensure(rows[0], 404, 'MATCH_NOT_FOUND'); const m = rows[0];
     return { ...m, ticket: m.state === 'playing' ? await this.auth.ticket(player, id, m.server_id) : null };
   }

@@ -18,7 +18,7 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class PartyMember { public string id, name; public bool ready;public int team_id; public EquippedSlots equipment; }
     [Serializable] public sealed class EquippedSlots { public string body, paint, head, back, trail, emote; }
     [Serializable] public sealed class MatchSummary { public string id, state; }
-    [Serializable] public sealed class MatchConnection { public string id, state, endpoint, server_id, ticket; public int place; public bool finished; }
+    [Serializable] public sealed class MatchConnection { public string id, state, endpoint, server_id, ticket,visibility; public int place,reward_bolts,reward_xp; public bool finished,awarded; }
     [Serializable] public sealed class CurrentPartyResponse { public PartySnapshot party; }
     [Serializable] public sealed class PartyOptions {
         public string mode = "knockout"; public int maxPlayers = 8,teamCount=2; public int[] playlist = { 0, 1, 3 };

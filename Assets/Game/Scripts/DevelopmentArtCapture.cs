@@ -2,6 +2,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -42,6 +43,14 @@ namespace TumbleCircuit
                 if(game.IsBattle){game.Camera.transform.position=new Vector3(28,31,-37);game.Camera.transform.LookAt(Vector3.zero);}
                 // Freeze the follow camera while capturing the authored course overview.
                 game.enabled=false;
+            }
+            else if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TC_ART_RESULTS"))) {
+                bool round=Environment.GetEnvironmentVariable("TC_ART_RESULTS")=="round";
+                game.StartMatch(round?PlayMode.GrandPrix:PlayMode.Practice,0,round?15:3,round?2:1);
+                while(game.Phase==MatchPhase.Countdown)game.SendMessage("FixedUpdate");
+                foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
+                game.enabled=false;
+                for(int i=0;i<4;i++)yield return null;
             }
             else game.GoHome();
             if(Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")=="1")
@@ -90,6 +99,10 @@ namespace TumbleCircuit
                     animation.RenderPose(sequence[frame/30],8.6f,t+1.4f,open,0,false,1f/30);
                 }
                 yield return null;
+                // Batch mode does not run the normal camera loop. Render any live UI portraits first.
+                foreach(var portrait in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                    if(portrait!=camera&&portrait.enabled&&portrait.targetTexture)
+                        RenderPipeline.SubmitRenderRequest(portrait,new UniversalRenderPipeline.SingleCameraRequest{destination=portrait.targetTexture});
                 RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
                 RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,1600,900),0,0);picture.Apply();
                 File.WriteAllBytes(animate?Path.Combine(framesPath,"frame-"+frame.ToString("000")+".png"):path,picture.EncodeToPNG());

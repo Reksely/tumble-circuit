@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using TumbleCircuit.Services;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TumbleCircuit
+{
+    public sealed partial class GameHud
+    {
+        RectTransform receiptPanel;
+        int resultBoardPage;
+
+        string ResultMode()=>game.IsEndless?"ENDLESS":game.IsTeamMatch?"TEAMS":game.Mode==PlayMode.GrandPrix?"GRAND PRIX":game.Mode==PlayMode.Practice?"PRACTICE":"KNOCKOUT";
+        void ResultsBackground(string title,string subtitle,bool celebration)
+        {
+            Clear();
+            if(toast)toast.transform.parent.gameObject.SetActive(false);
+            var background=Rect(page,0,0,1600,900,"Results backdrop").gameObject.AddComponent<LobbyPanel>();
+            background.Top=new Color(.15f,.54f,.80f);background.Bottom=new Color(.21f,.23f,.57f);background.BorderWidth=0;background.Radius=0;background.raycastTarget=false;
+            for(int i=0;i<18;i++) {
+                float x=40+i*43,y=200+(i*137)%520;
+                var spark=Box(page,x,y,i%2==0?11:7,i%2==0?20:11,celebration?(i%3==0?lobbyYellow:i%3==1?mint:new Color(1,.54f,.75f)):new Color(.4f,.67f,.84f,.35f));
+                spark.localRotation=Quaternion.Euler(0,0,i*47%90-45);spark.name="Result decoration";
+            }
+            LobbyText(page,title,65,40,1070,84,62,TextAnchor.MiddleLeft,tint:celebration?lobbyYellow:Color.white);
+            var sub=LobbyText(page,subtitle,70,124,1060,52,25,TextAnchor.MiddleLeft);sub.resizeTextForBestFit=true;sub.resizeTextMinSize=18;sub.resizeTextMaxSize=25;
+            var badge=LobbyPlate(page,1208,51,325,65,lobbyPurple,"Result mode");LobbyText(badge,ResultMode(),5,4,315,56,26);
+        }
+        void ResultPortrait(int id,bool happy,string caption)
+        {
+            var image=Rect(page,57,176,672,672,"Result character portrait").gameObject.AddComponent<RawImage>();image.raycastTarget=false;
+            int paint=Array.IndexOf(GameCatalog.PaintIds,game.OutfitFor(id)?.paint);
+            var color=paint>=0?GameCatalog.Paints[paint]:GameCatalog.Paints[id==game.LocalPlayerId?game.AppearancePaint:Mathf.Abs(id)%GameCatalog.Paints.Length];
+            image.gameObject.AddComponent<ResultStage>().Show(image,game.OutfitFor(id),color,happy?CourierPose.Celebrate:CourierPose.Out,game.Profile.reducedMotion);
+            var label=LobbyPlate(page,113,701,560,63,lobbyBlue,"Result courier name");
+            var text=LobbyText(label,caption,14,4,532,55,28);text.resizeTextForBestFit=true;text.resizeTextMinSize=18;text.resizeTextMaxSize=28;
+        }
+        public void RoundResults()
+        {
+            bool passed=game.Player&&game.Player.Qualified;
+            ResultsBackground(passed?"QUALIFIED!":"ROUND COMPLETE",GameCatalog.Courses[game.Course.Index].Name+"  ·  ROUND "+game.RoundNumber+" / "+game.RoundCount,passed);
+            ResultPortrait(game.LocalPlayerId,passed,game.NameOf(game.LocalPlayerId)+(passed?"  ·  QUALIFIED":"  ·  OUT THIS ROUND"));
+            var ids=game.IsTeamMatch?game.Runners.Where(r=>r.Qualified).Select(r=>r.Id).ToArray():game.Standings.FinishOrder.ToArray();
+            LobbyText(page,ids.Length+" COURIERS QUALIFIED",819,196,715,55,34,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            resultBoardPage=Mathf.Clamp(resultBoardPage,0,Mathf.Max(0,(ids.Length-1)/6));
+            ResultRows(ids,ids.Select(id=>game.IsCollection?game.Course.Collection.Points(id)+" BLOOMS":game.IsTeamMatch?"TEAM "+MatchDirector.TeamName(game.TeamOf(id)):"QUALIFIED").ToArray(),resultBoardPage,RoundResults,false);
+            LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
+            if(game.IsOnline)LobbyText(page,"NEXT ROUND STARTS AUTOMATICALLY",820,809,715,70,25);
+            else LobbyButton(page,passed||game.Mode==PlayMode.GrandPrix?"NEXT ROUND":"SPECTATE NEXT",1045,808,490,70,lobbyYellow,game.NextRound,31);
+        }
+        void ResultRows(int[] ids,string[] details,int currentPage,Action refresh,bool numbered,bool finalBoard=false)
+        {
+            if(ids.Length==0)LobbyText(page,"NO FINISHERS THIS ROUND",819,324,715,65,30);
+            foreach(var entry in ids.Select((id,index)=>new{id,index}).Skip(currentPage*6).Take(6)) {
+                int i=entry.index-currentPage*6;bool local=entry.id==game.LocalPlayerId;
+                var row=LobbyPlate(page,818,270+i*65,716,56,local?new Color(.19f,.57f,.67f):new Color(.16f,.34f,.61f),"Result row "+entry.id);
+                bool qualified=!finalBoard||game.Runners.Any(r=>r.Id==entry.id&&r.Qualified);
+                LobbyText(row,numbered?(entry.index+1).ToString():qualified?"✓":"×",10,1,42,51,24,tint:qualified?lobbyYellow:Color.white);
+                var name=LobbyText(row,game.NameOf(entry.id)+(local?"  (YOU)":""),62,0,380,54,22,TextAnchor.MiddleLeft);name.resizeTextForBestFit=true;name.resizeTextMinSize=17;name.resizeTextMaxSize=22;
+                LobbyText(row,details[entry.index],454,1,244,51,19,TextAnchor.MiddleRight);
+            }
+            if(ids.Length>6) {
+                LobbyButton(page,"‹",819,680,72,47,lobbyBlue,()=>{resultBoardPage--;refresh();},27).interactable=currentPage>0;
+                LobbyText(page,(currentPage+1)+" / "+Mathf.CeilToInt(ids.Length/6f),1040,685,270,35,20);
+                LobbyButton(page,"›",1462,680,72,47,lobbyBlue,()=>{resultBoardPage++;refresh();},27).interactable=(currentPage+1)*6<ids.Length;
+            }
+        }
+        public void Podium()
+        {
+            bool win=game.Winner>=0&&(game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner==game.LocalPlayerId);
+            string title=game.IsEndless?"ENDLESS RUN COMPLETE":win?"VICTORY!":game.Mode==PlayMode.Practice?"PRACTICE COMPLETE":"MATCH COMPLETE";
+            string subtitle=game.Winner<0?"NO FINISHERS THIS TIME":game.IsTeamMatch?"TEAM "+MatchDirector.TeamName(game.WinningTeam)+" WINS!":game.NameOf(game.Winner)+" WINS!";
+            ResultsBackground(title,subtitle,win);
+            int hero=game.Winner>=0?game.Winner:game.LocalPlayerId;
+            ResultPortrait(hero,game.Winner>=0,game.NameOf(hero)+(game.Winner>=0?"  ·  WINNER":""));
+            var summary=LobbyPlate(page,818,193,717,185,lobbyBlue,"Your match summary");
+            LobbyText(summary,"YOUR RESULT",25,15,655,42,29,TextAnchor.MiddleLeft);
+            string result=game.IsEndless?MatchDirector.SurvivalTime(game.SurvivalTicks(game.LocalPlayerId)):game.IsTeamMatch?(win?"WINNING TEAM":"TEAM "+MatchDirector.TeamName(game.TeamOf(game.LocalPlayerId))):game.IsCollection?game.Course.Collection.Points(game.LocalPlayerId)+" BLOOMS":game.Mode==PlayMode.GrandPrix?(game.Scores.TryGetValue(game.LocalPlayerId,out int score)?score:0)+" POINTS":win?"1ST PLACE":game.Player&&game.Player.Qualified?"FINISHED":"ELIMINATED";
+            LobbyText(summary,result,25,64,660,62,43,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            LobbyText(summary,game.IsEndless?"DEVICE BEST  "+MatchDirector.SurvivalTime(game.Profile.endlessBestTicks):"ROUND "+game.RoundNumber+" / "+game.RoundCount+"  ·  "+GameCatalog.Courses[game.Course.Index].Name,25,139,662,30,20,TextAnchor.MiddleLeft);
+            receiptPanel=LobbyPlate(page,818,407,717,250,lobbyPurple,"Match rewards");
+            if(game.IsOnline) {
+                ReceiptMessage("SAVING YOUR RESULT…","Your rewards appear here once the match is confirmed.");
+                PollResultReceipt(navigationVersion,game.OnlineMatchId);
+            } else ReceiptMessage("LOCAL RUN COMPLETE","Local runs do not award online XP or bolts.\nPlay Classic or Teams online to earn progression.");
+            LobbyButton(page,"VIEW STANDINGS",818,689,717,65,lobbyBlue,()=>{resultBoardPage=0;FinalStandings();},27);
+            LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
+            if(game.IsOnline)LobbyButton(page,"RETURN TO PARTY",1045,808,490,70,lobbyYellow,ReturnToResultParty,30);
+            else LobbyButton(page,"PLAY AGAIN",1045,808,490,70,lobbyYellow,game.ReplayLocalMatch,33);
+        }
+        void ReturnToResultParty()
+        {
+            game.GoHome();
+            // The home screen may start an account refresh. Open our retained party immediately;
+            // its normal polling refreshes membership without competing for ServiceAction's busy flag.
+            if(service?.Party!=null)PartyScreen();
+            else if(service?.Profile!=null)ClubScreen();
+        }
+        void FinalStandings()
+        {
+            ResultsBackground("MATCH STANDINGS",ResultMode()+"  ·  "+GameCatalog.Courses[game.Course.Index].Name,false);
+            ResultPortrait(game.LocalPlayerId,game.Winner>=0&&(game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner==game.LocalPlayerId),game.NameOf(game.LocalPlayerId));
+            int[] ids;string[] details;bool numbered=game.IsEndless||game.Mode==PlayMode.GrandPrix;
+            if(game.IsEndless){ids=game.EndlessOrder();details=ids.Select(id=>MatchDirector.SurvivalTime(game.SurvivalTicks(id))).ToArray();}
+            else if(game.Mode==PlayMode.GrandPrix){ids=game.Scores.OrderByDescending(p=>p.Value).ThenBy(p=>p.Key).Select(p=>p.Key).ToArray();details=ids.Select(id=>game.Scores[id]+" POINTS").ToArray();}
+            else {ids=game.Runners.OrderByDescending(r=>r.Qualified).ThenBy(r=>game.IsTeamMatch?game.TeamOf(r.Id):game.Standings.FinishOrder.IndexOf(r.Id)).ThenBy(r=>r.Id).Select(r=>r.Id).ToArray();details=ids.Select(id=>game.IsTeamMatch?"TEAM "+MatchDirector.TeamName(game.TeamOf(id)):game.IsCollection?game.Course.Collection.Points(id)+" BLOOMS":game.Standings.IsQualified(id)?"FINISHED":"ELIMINATED").ToArray();}
+            resultBoardPage=Mathf.Clamp(resultBoardPage,0,Mathf.Max(0,(ids.Length-1)/6));
+            LobbyText(page,numbered?"FINAL SCOREBOARD":"FINAL ROUND COURIERS",818,196,716,55,33,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            ResultRows(ids,details,resultBoardPage,FinalStandings,numbered,true);
+            LobbyButton(page,"‹ BACK TO RESULTS",65,811,430,66,lobbyBlue,Podium,27);
+        }
+        void ReceiptMessage(string title,string detail)
+        {
+            if(!receiptPanel)return;
+            for(int i=receiptPanel.childCount-1;i>=0;i--){receiptPanel.GetChild(i).gameObject.SetActive(false);Destroy(receiptPanel.GetChild(i).gameObject);}
+            LobbyText(receiptPanel,title,25,18,666,49,28,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            Label(receiptPanel,detail,28,91,654,128,24,Color.white);
+        }
+        void ApplyReceipt(MatchConnection receipt)
+        {
+            if(receipt.state!="finished")return;
+            if(receipt.visibility=="private"){ReceiptMessage("PRIVATE RUN SAVED","Your result is saved. Private parties do not award online XP or bolts.");return;}
+            if(!receipt.awarded){ReceiptMessage("RESULT SAVED","No reward is recorded for this match.");return;}
+            ReceiptMessage("REWARDS SAVED","PLACE "+receipt.place+"  ·  Added to your account");
+            foreach(var reward in new[]{new{Label="BOLTS",Value=receipt.reward_bolts,X=25f},new{Label="XP",Value=receipt.reward_xp,X=365f}}) {
+                var box=LobbyPlate(receiptPanel,reward.X,151,322,74,lobbyBlue,"Reward "+reward.Label);
+                LobbyText(box,"+"+reward.Value,15,4,148,65,37,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                LobbyText(box,reward.Label,162,6,145,61,27,TextAnchor.MiddleRight);
+            }
+        }
+        async void PollResultReceipt(int view,string matchId)
+        {
+            if(service==null||string.IsNullOrEmpty(matchId))return;
+            bool Current()=>!destroyed&&navigationVersion==view&&game.Phase==MatchPhase.Podium&&game.OnlineMatchId==matchId;
+            try {
+                for(int attempt=0;attempt<25&&Current();attempt++) {
+                    var receipt=await service.Match(matchId);if(!Current())return;
+                    if(receipt.state=="finished") {
+                        ApplyReceipt(receipt);
+                        try{await service.RefreshProfile();}catch(Exception){ /* The saved receipt remains valid if the profile refresh is unavailable. */ }
+                        return;
+                    }
+                    if(receipt.state=="cancelled") {ReceiptMessage("MATCH CANCELLED","No rewards were recorded for this match.");return;}
+                    await Task.Delay(2000);
+                }
+            } catch(OperationCanceledException) {return;}
+            catch(Exception) { }
+            if(!Current())return;
+            ReceiptMessage("RESULT NOT CONFIRMED YET","You can leave this screen. Rewards are saved automatically when the match is confirmed.");
+            LobbyButton(receiptPanel,"CHECK AGAIN",388,179,297,52,lobbyBlue,()=>{ReceiptMessage("CHECKING RESULT…","Waiting for the saved match receipt.");PollResultReceipt(navigationVersion,matchId);},23);
+        }
+    }
+}

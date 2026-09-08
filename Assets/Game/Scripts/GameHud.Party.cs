@@ -50,10 +50,10 @@ namespace TumbleCircuit
             var room=service.Party;if(room==null){ClubScreen();return;}
             var members=room.members??Array.Empty<PartyMember>();
             bool host=room.host_id==service.PlayerId,waiting=room.state=="waiting",isPrivate=room.visibility=="private";
-            PartyHeader(isPrivate?"YOUR PARTY":"FINDING A CREW",ClubScreen);servicePage=ServicePage.Party;
+            PartyHeader(isPrivate?"YOUR PARTY":waiting?"FINDING A CREW":"MATCH LOBBY",ClubScreen);servicePage=ServicePage.Party;
             int pages=Mathf.Max(1,Mathf.CeilToInt(members.Length/8f));rosterPage=Mathf.Clamp(rosterPage,0,pages-1);
             LobbyText(page,members.Length+" / "+room.max_players+" COURIERS",50,115,620,44,27,TextAnchor.MiddleLeft);
-            LobbyText(page,isPrivate?members.Count(m=>m.ready)+" READY":"MATCHMAKING",700,115,345,44,23,TextAnchor.MiddleRight,tint:mint);
+            LobbyText(page,isPrivate?members.Count(m=>m.ready)+" READY":waiting?"MATCHMAKING":room.state=="finished"?"MATCH COMPLETE":"MATCH STARTING",700,115,345,44,23,TextAnchor.MiddleRight,tint:mint);
             int visible=Mathf.Min(8,Mathf.Max(members.Length,room.max_players)-rosterPage*8);
             for(int slot=0;slot<visible;slot++) {
                 int index=rosterPage*8+slot;float x=50+slot%4*251,y=181+slot/4*259;
@@ -79,7 +79,7 @@ namespace TumbleCircuit
             }
             var rules=LobbyPlate(page,1095,125,455,634,lobbyPurple,"Party details");
             LobbyText(rules,isPrivate?"SHARE YOUR CODE":"PUBLIC RACE",20,19,415,36,22);
-            LobbyText(rules,isPrivate?room.code:"FINDING CREW",18,59,419,66,isPrivate?48:30,tint:lobbyYellow);
+            LobbyText(rules,isPrivate?room.code:waiting?"FINDING CREW":"PUBLIC LOBBY",18,59,419,66,isPrivate?48:30,tint:lobbyYellow);
             if(isPrivate){
                 LobbyButton(rules,"COPY CODE",20,137,195,54,lobbyBlue,()=>{GUIUtility.systemCopyBuffer=room.code;Toast("Party code copied.");},20);
                 LobbyButton(rules,"INVITE FRIENDS",230,137,205,54,lobbyYellow,OpenFriends,18).interactable=waiting;
@@ -91,7 +91,7 @@ namespace TumbleCircuit
             var routeText=LobbyText(rules,route,25,389,405,107,20);routeText.resizeTextForBestFit=true;routeText.resizeTextMinSize=13;routeText.resizeTextMaxSize=20;
             if(host&&waiting&&isPrivate)LobbyButton(rules,"EDIT RULES & MAPS",25,548,405,62,lobbyYellow,EditRouteScreen,24);
             else LobbyText(rules,waiting?(isPrivate?"Waiting for the host":members.Length<2?"Waiting for more players":"Starting automatically"):room.state.ToUpperInvariant(),25,548,405,62,24);
-            if(waiting||room.state=="finished")LobbyButton(page,isPrivate?"LEAVE PARTY":"CANCEL SEARCH",50,805,280,65,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},isPrivate?(Action)ClubScreen:Home),24);
+            if(waiting||room.state=="finished")LobbyButton(page,isPrivate?"LEAVE PARTY":waiting?"CANCEL SEARCH":"LEAVE LOBBY",50,805,280,65,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},isPrivate?(Action)ClubScreen:Home),24);
             if(waiting&&!isPrivate)LobbyText(page,room.mode=="teams"?"4 squads · Teams balance before launch · Empty slots use bots":"The race starts automatically with at least 2 players.",355,805,1195,65,22);
             if(waiting&&isPrivate){
                 var me=members.FirstOrDefault(m=>m.id==service.PlayerId);

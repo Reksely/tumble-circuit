@@ -10,6 +10,7 @@ namespace TumbleCircuit
     {
         public NetworkRace NetworkRace { get; private set; }
         public bool IsOnline { get; private set; }
+        public string OnlineMatchId=>onlineAllocation?.matchId;
         RaceAllocation onlineAllocation;
         readonly Dictionary<int,int> reachedRound=new Dictionary<int,int>();
         readonly HashSet<int> forfeited=new HashSet<int>();

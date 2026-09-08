@@ -143,7 +143,27 @@ test('private matches never mint progression and allocation expiration releases 
   const settled=await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:[{playerId:a.playerId,place:1,finished:true}]});
   assert.equal(settled.status,200); assert.equal(settled.body.awarded,false);
   assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,0);
+  const receipt=(await request('GET',`/v1/matches/${match}`,a.accessToken)).body;
+  assert.equal(receipt.state,'finished');assert.equal(receipt.visibility,'private');
+  assert.equal(receipt.awarded,false);assert.equal(receipt.reward_bolts,0);assert.equal(receipt.reward_xp,0);
   assert.equal((await request('POST','/v1/events/claim',a.accessToken,{eventId:'delivery_day'})).status,409);
+});
+
+test('match receipts expose only the participant reward and stay fixed after other wallet changes', async () => {
+  const {a,b,match}=await publicMatch();const outsider=await guest('Receipt Outsider');
+  assert.equal((await request('GET',`/v1/matches/${match}`)).status,401);
+  assert.equal((await request('GET',`/v1/matches/${match}`,outsider.accessToken)).status,404);
+  await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
+  const waiting=(await request('GET',`/v1/matches/${match}`,a.accessToken)).body;
+  assert.equal(waiting.state,'playing');assert.equal(waiting.awarded,false);assert.equal(waiting.reward_bolts,0);
+  const placements=[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}];
+  await service.matches.settle(match,'alpha',placements);await service.matches.settle(match,'alpha',placements);
+  await pool.query('UPDATE players SET bolts=bolts+200,xp=xp+500 WHERE id=$1',[a.playerId]);
+  const first=(await request('GET',`/v1/matches/${match}`,a.accessToken)).body;
+  const second=(await request('GET',`/v1/matches/${match}`,b.accessToken)).body;
+  assert.equal(first.state,'finished');assert.equal(first.visibility,'public');assert.equal(first.place,1);assert.equal(first.ticket,null);
+  assert.equal(first.awarded,true);assert.equal(first.reward_bolts,125);assert.equal(first.reward_xp,230);
+  assert.equal(second.place,2);assert.equal(second.reward_bolts,20);assert.equal(second.reward_xp,50);
 });
 
 test('maintenance removes stale party members and starts a populated public queue', async () => {
