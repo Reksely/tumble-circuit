@@ -55,7 +55,7 @@ namespace TumbleCircuit
                 var tier=p.tiers[passPage*4+i];float x=228+i*330;
                 LobbyText(page,"LEVEL "+tier.tier,x,297,305,43,25,tint:p.xp>=tier.xp?lobbyYellow:Color.white);
                 PassReward(tier,false,x,346,305,181);
-                PassReward(tier,true,x,550,305,237);
+                PassReward(tier,true,x,550,305,252);
             }
             LobbyButton(page,"‹",230,816,83,58,lobbyBlue,()=>{passPage--;PassScreen();},32).interactable=passPage>0;
             LobbyText(page,(passPage+1)+" / 3",342,822,320,47,23);
@@ -65,13 +65,16 @@ namespace TumbleCircuit
         void PassReward(PassTier tier,bool premium,float x,float y,float width,float height)
         {
             bool earned=seasonPass.xp>=tier.xp,claimed=premium?tier.premiumClaimed:tier.freeClaimed;
-            var panel=LobbyPlate(page,x,y,width,height,premium?new Color(.42f,.26f,.65f):new Color(.17f,.39f,.65f),"Tier "+tier.tier+(premium?" premium":" free"));
+            var panel=LobbyPlate(page,x,y,width,height,premium?new Color(.48f,.24f,.70f):new Color(.15f,.43f,.69f),"Tier "+tier.tier+(premium?" premium":" free"));
+            var frame=panel.GetComponent<LobbyPanel>();
+            frame.Border=premium?new Color(.94f,.68f,.27f):new Color(.39f,.79f,.88f);frame.BorderWidth=3;
+            if(claimed)LobbyText(panel,"✓",width-54,7,43,39,29,tint:mint);
             string item=premium?tier.cosmetic:null;
-            float size=premium?108:75;
-            RewardPicture(panel,item,(width-size)/2,5,size);
+            float size=premium?143:111;
+            RewardPicture(panel,item,(width-size)/2,0,size);
             string itemName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==item)?.name;
-            if(!string.IsNullOrEmpty(itemName))LobbyText(panel,itemName.ToUpperInvariant(),8,113,width-16,29,19);
-            LobbyText(panel,(premium?tier.premiumBolts:tier.freeBolts)+" BOLTS",8,premium?146:86,width-16,29,22,tint:lobbyYellow);
+            if(!string.IsNullOrEmpty(itemName))LobbyText(panel,itemName.ToUpperInvariant(),8,143,width-16,29,20);
+            LobbyText(panel,(premium?tier.premiumBolts:tier.freeBolts)+" BOLTS",8,premium?170:98,width-16,25,23,tint:lobbyYellow);
             string status=claimed?"CLAIMED":!earned?tier.xp+" XP":premium&&!seasonPass.premium?"PREMIUM":"CLAIM";
             var button=LobbyButton(panel,status,13,height-54,width-26,43,claimed?lobbyBlue:earned&&(!premium||seasonPass.premium)?lobbyYellow:lobbyBlue,()=>ServiceAction(async()=>{
                 await service.ClaimPass(seasonPass.season,tier.tier,premium?"premium":"free");seasonPass=await service.Pass();
@@ -102,12 +105,14 @@ namespace TumbleCircuit
             LobbyText(page,rows.Length>0?"REFRESHES IN "+TimeLeft(rows[0].endsAt,now):"",1025,140,515,46,22,TextAnchor.MiddleRight,tint:mint);
             for(int i=0;i<rows.Length;i++) {
                 var m=rows[i];var card=LobbyPlate(page,50,226+i*184,1500,165,lobbyBlue,"Mission "+m.id);
-                LobbyIcon(card,m.metric=="wins"?4:m.metric=="matches"?3:7,20,17,120);
+                var emblem=LobbyPlate(card,17,17,127,126,m.metric=="wins"?lobbyPurple:new Color(.11f,.57f,.66f),"Mission emblem");
+                LobbyIcon(emblem,m.metric=="wins"?4:m.metric=="matches"?3:7,2,1,122);
                 LobbyText(card,m.title.ToUpperInvariant(),166,14,690,52,31,TextAnchor.MiddleLeft);
                 RewardBar(card,172,89,610,m.progress,m.target);
                 LobbyText(card,m.progress+" / "+m.target,797,72,120,41,23);
-                LobbyText(card,m.bolts+" BOLTS",943,29,226,43,26,tint:lobbyYellow);
-                LobbyText(card,"+"+m.xp+" PASS XP",943,83,226,37,20);
+                RewardPicture(card,null,933,22,66);
+                LobbyText(card,m.bolts.ToString(),1007,25,165,43,30,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                LobbyText(card,"+"+m.xp+" XP",944,88,226,33,22);
                 var claim=LobbyButton(card,m.claimed?"CLAIMED":m.progress>=m.target?"CLAIM":"PLAY",1204,53,269,65,m.claimed?lobbyBlue:lobbyYellow,()=>{
                     if(m.progress<m.target){lobbyMode=LobbyMode.Classic;PlayLobbyMode();return;}
                     ServiceAction(async()=>{await service.ClaimMission(m.key);missions=await service.Missions();},MissionsScreen);
@@ -130,6 +135,14 @@ namespace TumbleCircuit
                 var art=Rect(card,12,12,458,258,"Event course").gameObject.AddComponent<RawImage>();art.raycastTarget=false;
                 int map=e.playlist!=null&&e.playlist.Length>0?Mathf.Clamp(e.playlist[0],0,GameCatalog.Courses.Length-1):0;
                 art.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
+                // Character-led key art uses the actual original game models and outfits.
+                // Portraits share the thumbnail cache rather than adding live scene cameras.
+                art.color=new Color(.80f,.87f,.96f);
+                var wash=Rect(card,12,145,458,125,"Event art shade").gameObject.AddComponent<LobbyPanel>();
+                wash.Top=new Color(.13f,.15f,.39f,0);wash.Bottom=new Color(.13f,.15f,.39f,.75f);wash.BorderWidth=0;wash.Radius=0;wash.raycastTarget=false;
+                PartyPortrait(card,new EquippedSlots{body="body_cloud",paint="paint_lilac",head="head_orbit"},12,80,185,CourierPose.Jump);
+                PartyPortrait(card,new EquippedSlots{body="body_mallow",paint="paint_tangerine",head="head_captain"},283,77,185,CourierPose.Celebrate);
+                PartyPortrait(card,CourierWardrobe.FromProfile(service.Profile),111,35,254,CourierPose.Celebrate);
                 DateTime.TryParse(e.starts_at,out var start);DateTime.TryParse(e.ends_at,out var end);
                 bool upcoming=start.ToUniversalTime()>now,ended=end.ToUniversalTime()<=now,claimed=!string.IsNullOrEmpty(e.claimed_at);
                 var badge=LobbyPlate(card,23,24,230,38,lobbyBlue,"Event countdown");

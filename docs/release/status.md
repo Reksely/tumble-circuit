@@ -1,5 +1,10 @@
 # Release evidence ledger
 
+### Party recovery and Unity menu pass — 8 September, 20:25 UTC
+
+The local backend now resumes existing rooms when Play is pressed and releases completed public membership before queueing again. Unity adds stale-party recovery, direct public Play Again, sharper cached character previews, larger pass rewards, clearer shop price/rarity displays, and character artwork in events. TypeScript compiled and both targeted backend checks passed. The new Mac candidate built with zero errors and one existing Unity Services association warning; it is staged at `Builds/candidate/Tumble Circuit.app`. The owner's running main player has not been replaced. This batch uses a focused build check rather than another full gameplay suite, following the owner's request. Details: `docs/release/party-resume-and-menu-pass-2026-09-08.md`.
+
+
 ## Map-size population pass — 8 September 2026
 
 The installed main macOS build now uses per-map limits (8–32), rejects oversized allocations, and reduces knockout qualification before smaller maps. Practice, public/event queues and private rules follow the limits. See [map population limits](map-population-limits-2026-09-08.md) for the complete table and validation. This is a verified incremental improvement; the full production goal remains open. The previous app is backed up; the main API/allocator and migration 009 are updated. The connected game is open at its lobby with Classic Online selected. Two-client dedicated verification confirmed 32→12→6 fields, reconnect and identical settlement.

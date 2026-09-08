@@ -55,6 +55,7 @@ namespace TumbleCircuit
             LobbyText(page,room.state=="waiting"?"SEARCHING…":room.state=="finished"?"SEE YOU NEXT ROUND!":"JOINING MATCH…",400,740,800,59,32,tint:lobbyYellow);
             if(room.state=="waiting"||room.state=="finished")
                 LobbyButton(page,room.state=="waiting"?"CANCEL":"HOME",590,819,420,60,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},Home),27);
+            if(room.state=="finished")LobbyButton(page,"PLAY AGAIN",1070,819,430,60,lobbyYellow,ReplayPublicMatch,27);
             if(room.state=="playing")LobbyButton(page,"JOIN",590,819,420,60,lobbyYellow,()=>JoinAllocatedRace(true),27);
         }
         void TickPublicQueue()

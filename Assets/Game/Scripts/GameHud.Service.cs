@@ -39,6 +39,17 @@ namespace TumbleCircuit
                 if (connect) await ConnectService(); await action();
                 if (!destroyed && view==navigationVersion) { connectionStatus="CONNECTED"; Toast("",.01f); completed(); }
             }
+            catch (ServiceException error) when (error.Code=="ALREADY_IN_PARTY") {
+                // A stale screen or a second device can leave membership unknown locally.
+                // Recover the actual room instead of sending the player to hunt for it.
+                try {
+                    await service.CurrentParty();
+                    if(!destroyed&&view==navigationVersion) {
+                        Toast("",.01f);
+                        if(service.Party!=null)PartyScreen();else Toast("Party ended. Try Play again.",4);
+                    }
+                } catch(Exception recovery) {if(!destroyed&&view==navigationVersion)Toast(ServiceMessage(recovery),5);}
+            }
             catch (OperationCanceledException) { }
             catch (Exception error) {
                 if (!destroyed && view==navigationVersion) {
@@ -90,7 +101,8 @@ namespace TumbleCircuit
                 case "PARTY_LOCKED": return "That party has already started or is no longer open.";
                 case "PARTY_FULL": return "That party is full.";
                 case "PARTY_CHANGED": return "The party changed. Open the settings again.";
-                case "ALREADY_IN_PARTY": return "You're already in a party. Open it from the club.";
+                case "RESULT_PENDING": return "Saving your match. Try again in a moment.";
+                case "ALREADY_IN_PARTY": return "Your party is already open.";
                 case "PLAYERS_NOT_READY": return "Every courier needs to be ready first.";
                 case "HOST_REQUIRED": return "Only the party host can do that.";
                 case "INSUFFICIENT_BOLTS": return "You need more bolts for that cosmetic.";

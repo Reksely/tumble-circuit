@@ -9,6 +9,7 @@ namespace TumbleCircuit
     {
         CosmeticThumbnails thumbnails;
         int wardrobePage;
+        static Color CosmeticRarityColor(string rarity)=>rarity=="epic"?new Color(.65f,.31f,.89f):rarity=="rare"?new Color(.20f,.64f,.95f):new Color(.32f,.68f,.65f);
         void OnlineGarageScreen()
         {
             game.FrameShowcase(false);Clear();servicePage=ServicePage.Garage;
@@ -35,7 +36,10 @@ namespace TumbleCircuit
                 var item=indexed.item;int i=indexed.index;bool equipped=service.Profile.equipment.Any(e=>e.cosmetic_id==item.id),owned=service.Profile.inventory.Contains(item.id),active=selected?.id==item.id;
                 var tile=LobbyButton(page,"",62+i%3*277,285+i/3*227,260,210,active?new Color(.20f,.65f,.73f):new Color(.23f,.46f,.72f),()=>{previewCosmetic=item.id;OnlineGarageScreen();});tile.name="Cosmetic "+item.id;
                 var panel=tile.GetComponent<LobbyPanel>();panel.Border=active?lobbyYellow:panel.Border;panel.BorderWidth=active?5:3;
-                var picture=Rect(tile.transform,57,6,146,146,"Item preview").gameObject.AddComponent<RawImage>();picture.raycastTarget=false;
+                var rarity=CosmeticRarityColor(item.rarity);
+                var glow=Box(tile.transform,38,8,184,142,new Color(rarity.r,rarity.g,rarity.b,.42f));glow.GetComponent<RoundedPanel>().Radius=62;
+                Box(tile.transform,16,148,228,3,rarity);
+                var picture=Rect(tile.transform,45,-8,170,170,"Item preview").gameObject.AddComponent<RawImage>();picture.raycastTarget=false;
                 thumbnails.Show(item,CourierWardrobe.FromProfile(service.Profile),picture);
                 LobbyText(tile.transform,item.name.ToUpperInvariant(),9,150,242,30,19);
                 LobbyText(tile.transform,equipped?"EQUIPPED":owned?"OWNED":item.price==0?"FREE":item.price+" BOLTS",9,181,242,24,16,tint:equipped?new Color(.72f,1,.61f):owned?Color.white:lobbyYellow);
@@ -52,11 +56,12 @@ namespace TumbleCircuit
             }
             if(selected!=null) {
                 LobbyText(page,selected.name.ToUpperInvariant(),960,143,585,70,36);
-                LobbyText(page,selected.rarity.ToUpperInvariant(),980,213,545,36,18);
+                var rarityTag=LobbyPlate(page,1115,219,275,38,CosmeticRarityColor(selected.rarity),"Selected rarity");
+                LobbyText(rarityTag,selected.rarity.ToUpperInvariant(),4,0,267,38,20);
                 LobbyButton(page,"↶ TURN",1070,581,355,51,lobbyBlue,()=>game.TurnShowcase(45),22);
                 var card=LobbyPlate(page,995,666,510,137,new Color(.15f,.34f,.60f),"Equip look");
                 bool equipped=service.Profile.equipment.Any(e=>e.cosmetic_id==selected.id),owned=service.Profile.inventory.Contains(selected.id);var choice=selected;
-                LobbyText(card,equipped?"EQUIPPED":owned?"OWNED":"",14,9,482,35,17);
+                LobbyText(card,equipped?"EQUIPPED":owned?"READY TO WEAR":selected.price>service.Profile.bolts?"NEED "+(selected.price-service.Profile.bolts)+" MORE BOLTS":"NEW LOOK",14,9,482,35,19);
                 var action=LobbyButton(card,equipped?"EQUIPPED":owned?"EQUIP":selected.price==0?"FREE":"BUY · "+selected.price+" BOLTS",20,54,470,62,equipped?new Color(.26f,.61f,.53f):lobbyYellow,()=>ServiceAction(async()=>{
                     if(!service.Profile.inventory.Contains(choice.id))await service.Buy(choice.id);
                     await service.Equip(choice.id);game.RefreshPaint();

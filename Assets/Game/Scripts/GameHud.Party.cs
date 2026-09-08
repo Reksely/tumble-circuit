@@ -18,11 +18,11 @@ namespace TumbleCircuit
             LobbyText(page,title,153,24,920,76,43,TextAnchor.MiddleLeft);
             connectionLabel=LobbyText(page,connectionStatus,1140,37,410,50,19,TextAnchor.MiddleRight,tint:mint);
         }
-        void PartyPortrait(Transform parent,EquippedSlots outfit,float x,float y,float size)
+        void PartyPortrait(Transform parent,EquippedSlots outfit,float x,float y,float size,CourierPose pose=CourierPose.Idle)
         {
             if(!thumbnails)thumbnails=gameObject.AddComponent<CosmeticThumbnails>();
             var picture=Rect(parent,x,y,size,size,"Courier portrait").gameObject.AddComponent<RawImage>();picture.raycastTarget=false;
-            thumbnails.Show(outfit,picture);
+            thumbnails.Show(outfit,picture,false,pose);
         }
         void ClubScreen()
         {

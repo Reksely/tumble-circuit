@@ -85,13 +85,28 @@ namespace TumbleCircuit
             LobbyText(summary,game.IsEndless?"DEVICE BEST  "+MatchDirector.SurvivalTime(game.Profile.endlessBestTicks):"ROUND "+game.RoundNumber+" / "+game.RoundCount+"  ·  "+GameCatalog.Courses[game.Course.Index].Name,25,139,662,30,20,TextAnchor.MiddleLeft);
             receiptPanel=LobbyPlate(page,818,407,717,250,lobbyPurple,"Match rewards");
             if(game.IsOnline) {
-                ReceiptMessage("SAVING YOUR RESULT…","Your rewards appear here once the match is confirmed.");
+                ReceiptMessage("SAVING…","Collecting your rewards.");
                 PollResultReceipt(navigationVersion,game.OnlineMatchId);
-            } else ReceiptMessage("LOCAL RUN COMPLETE","Local runs do not award online XP or bolts.\nPlay Classic or Teams online to earn progression.");
+            } else ReceiptMessage("PRACTICE COMPLETE","Play online to earn rewards.");
             LobbyButton(page,"VIEW STANDINGS",818,689,717,65,lobbyBlue,()=>{resultBoardPage=0;FinalStandings();},27);
             LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
-            if(game.IsOnline)LobbyButton(page,"RETURN TO PARTY",1045,808,490,70,lobbyYellow,ReturnToResultParty,30);
+            if(game.IsOnline) {
+                bool publicMatch=service?.Party?.visibility=="public";
+                LobbyButton(page,publicMatch?"PLAY AGAIN":"RETURN TO PARTY",1045,808,490,70,lobbyYellow,publicMatch?(Action)ReplayPublicMatch:ReturnToResultParty,30);
+            }
             else LobbyButton(page,"PLAY AGAIN",1045,808,490,70,lobbyYellow,game.ReplayLocalMatch,33);
+        }
+        void ReplayPublicMatch()
+        {
+            ServiceAction(async()=> {
+                await service.CurrentParty();
+                var room=service.Party;
+                if(room!=null&&room.visibility=="public"&&(room.state=="playing"||room.state=="allocating"))
+                    throw new ServiceException("RESULT_PENDING",409);
+                string queue=room?.queue_key??"knockout";
+                if(queue.StartsWith("event:"))await service.QueueEvent(queue.Substring(6));
+                else await service.Queue(queue);
+            },()=>{game.GoHome();PartyScreen();});
         }
         void ReturnToResultParty()
         {
@@ -124,7 +139,7 @@ namespace TumbleCircuit
         void ApplyReceipt(MatchConnection receipt)
         {
             if(receipt.state!="finished")return;
-            if(receipt.visibility=="private"){ReceiptMessage("PRIVATE RUN SAVED","Your result is saved. Private parties do not award online XP or bolts.");return;}
+            if(receipt.visibility=="private"){ReceiptMessage("PRIVATE RUN SAVED","No rewards in private parties.");return;}
             if(!receipt.awarded){ReceiptMessage("RESULT SAVED","No reward is recorded for this match.");return;}
             ReceiptMessage("REWARDS SAVED","PLACE "+receipt.place+"  ·  Added to your account");
             foreach(var reward in new[]{new{Label="BOLTS",Value=receipt.reward_bolts,X=25f},new{Label="XP",Value=receipt.reward_xp,X=365f}}) {
@@ -151,7 +166,7 @@ namespace TumbleCircuit
             } catch(OperationCanceledException) {return;}
             catch(Exception) { }
             if(!Current())return;
-            ReceiptMessage("RESULT NOT CONFIRMED YET","You can leave this screen. Rewards are saved automatically when the match is confirmed.");
+            ReceiptMessage("RESULT NOT CONFIRMED YET","Your rewards will save automatically.");
             LobbyButton(receiptPanel,"CHECK AGAIN",388,179,297,52,lobbyBlue,()=>{ReceiptMessage("CHECKING RESULT…","Waiting for the saved match receipt.");PollResultReceipt(navigationVersion,matchId);},23);
         }
     }

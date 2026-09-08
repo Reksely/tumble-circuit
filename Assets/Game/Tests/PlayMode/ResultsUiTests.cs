@@ -41,7 +41,7 @@ namespace TumbleCircuit.Tests
             game.NextRound();typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);
             foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
             yield return null;Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreEqual(2,game.Course.Index);
-            Assert.IsTrue(Text("LOCAL RUN COMPLETE"));Assert.IsFalse(Text("REWARDS SAVED"));
+            Assert.IsTrue(Text("PRACTICE COMPLETE"));Assert.IsFalse(Text("REWARDS SAVED"));
             Button("VIEW STANDINGS").onClick.Invoke();yield return null;Assert.IsTrue(Text("FINAL SCOREBOARD"));
             Button("‹ BACK TO RESULTS").onClick.Invoke();yield return null;
             Button("PLAY AGAIN").onClick.Invoke();yield return null;
@@ -54,7 +54,7 @@ namespace TumbleCircuit.Tests
                 players=Enumerable.Range(0,4).Select(i=>new RacePlayer{id=i.ToString(),name="Courier "+i,team=i%2,equipment=new EquippedSlots{body=i%2==0?"body_mallow":"body_cloud"}}).ToArray()},2,false);
             game.ApplyRace(new RaceSnapshot{Tick=1,Phase=MatchPhase.Podium,Round=1,Rounds=1,Course=4,Mode=PlayMode.Teams,Capacity=4,Winner=0,FinishOrder=new byte[]{0,2},
                 Runners=Enumerable.Range(0,4).Select(i=>new RaceRunnerState{Slot=(byte)i,Flags=(byte)(i%2==0?1:2),Score=i%2==0?100:0,Position=new Vector3(i,0,0)}).ToArray()});
-            yield return null;Assert.IsTrue(Text("VICTORY!"));Assert.IsTrue(Text("WINNING TEAM"));Assert.IsTrue(Text("SAVING YOUR RESULT…"));
+            yield return null;Assert.IsTrue(Text("VICTORY!"));Assert.IsTrue(Text("WINNING TEAM"));Assert.IsTrue(Text("SAVING…"));
             var apply=typeof(GameHud).GetMethod("ApplyReceipt",BindingFlags.NonPublic|BindingFlags.Instance);
             apply.Invoke(game.Hud,new object[]{new MatchConnection{state="playing",awarded=false}});Assert.IsFalse(Text("REWARDS SAVED"));
             apply.Invoke(game.Hud,new object[]{new MatchConnection{state="finished",visibility="public",awarded=true,place=1,reward_bolts=125,reward_xp=230}});yield return null;
