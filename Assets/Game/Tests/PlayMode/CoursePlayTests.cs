@@ -59,10 +59,10 @@ namespace TumbleCircuit.Tests
             Assert.Greater(visible.size.y, 1.6f, "Idle animation must preserve the upright FBX import orientation.");
             player.IsBot = false;
             player.SetCommand(new RunnerCommand { Jump = true });
-            // MatchDirector normally supplies the human command each frame, so sample through the motor before its next director update.
-            player.SendMessage("Update");
+            // Feed the command-driven simulation directly before the next fixed tick.
+            player.Simulate(1f/60);
             Assert.Greater(player.Velocity.y, 0, "Jump must create upward velocity.");
-            player.SetCommand(new RunnerCommand { Jump = true }); player.SendMessage("Update");
+            player.SetCommand(new RunnerCommand { Jump = true }); player.Simulate(1f/60);
             Assert.Greater(new Vector2(player.Velocity.x, player.Velocity.z).magnitude, 9, "Second airborne press must dive forward.");
             player.Teleport(new Vector3(0, .2f, 142)); game.TryFinish(player);
             Assert.IsFalse(player.Qualified, "Skipping checkpoints must not finish a race.");

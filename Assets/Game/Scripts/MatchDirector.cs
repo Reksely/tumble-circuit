@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace TumbleCircuit
 {
-    public sealed class MatchDirector : MonoBehaviour
+    public sealed partial class MatchDirector : MonoBehaviour
     {
         public static MatchDirector Instance { get; private set; }
         public MatchPhase Phase { get; private set; }
@@ -23,7 +23,10 @@ namespace TumbleCircuit
         public Camera Camera { get; private set; }
         public readonly List<RunnerMotor> Runners = new List<RunnerMotor>();
         public RoundStandings Standings { get; private set; }
-        public RunnerMotor Player => Runners.FirstOrDefault(r => r.Id == 0);
+        public int LocalPlayerId { get; private set; } = 0;
+        public bool HasSimulationAuthority { get; private set; } = true;
+        public bool AbilitiesEnabled { get; private set; } = true;
+        public RunnerMotor Player => Runners.FirstOrDefault(r => r.Id == LocalPlayerId);
         public RunnerMotor CameraTarget { get; private set; }
         public float Elapsed { get; private set; }
         public float Countdown { get; private set; }
@@ -66,10 +69,11 @@ namespace TumbleCircuit
             sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(40, -35, 0);
             Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);
             Hud = gameObject.AddComponent<GameHud>(); Hud.Initialize(this);
-            GoHome();
+            InitializeNetworkRace();GoHome();NetworkRace.StartConfiguredServer();
         }
         public void GoHome()
         {
+            NetworkRace?.StopClient();ResetOnline();
             ClearWorld(); Phase = MatchPhase.Home; settled = false;
             homeWorld = new GameObject("Home showcase");
             WorldArt.Shape("Stage", PrimitiveType.Cylinder, new Vector3(2.3f, -.32f, 0), new Vector3(4.5f, .25f, 4.5f), GameCatalog.Mint, homeWorld.transform);
@@ -94,6 +98,7 @@ namespace TumbleCircuit
         }
         public void StartMatch(PlayMode mode, int courseIndex = 0, int bots = 15, int rounds = 3)
         {
+            NetworkRace?.StopClient();ResetOnline();
             Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice ? 1 : Mathf.Clamp(rounds, 1, 3);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
@@ -120,7 +125,8 @@ namespace TumbleCircuit
                     spawn = new Vector3(Mathf.Sin(angle) * (3 + i % 3), .2f, Mathf.Cos(angle) * (3 + i % 3));
                 }
                 int id = entrants[i]; var go = new GameObject(id == 0 ? "Player Courier" : "Bot Courier " + id);
-                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, id != 0, GameCatalog.Paints[id == 0 ? AppearancePaint : id % GameCatalog.Paints.Length], spawn); Runners.Add(motor);
+                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, IsBotSlot(id), SlotPaint(id), spawn); Runners.Add(motor);
+                if(IsOnline){reachedRound[id]=RoundNumber;if(forfeited.Contains(id)){motor.Eliminated=true;Standings.Eliminate(id);}}
             }
             CameraTarget = Player ? Player : Runners.FirstOrDefault(); cameraSnap = 1;
             Camera.fieldOfView = 56; Hud.Race(); Hud.Toast("ROUND " + RoundNumber + " · " + GameCatalog.Courses[Course.Index].Subtitle, 4);
@@ -132,14 +138,11 @@ namespace TumbleCircuit
                 if (homeRobot && !Profile.reducedMotion) homeRobot.localPosition = Vector3.up * (Mathf.Sin(Time.time * 1.7f) * .05f);
                 return;
             }
-            if (Phase == MatchPhase.Countdown)
-            {
-                Countdown -= Time.deltaTime;
-                if (Countdown <= 0) { Phase = MatchPhase.Playing; Sound.Play(SoundCue.Go); Hud.Toast("GO! Make the delivery"); }
-            }
-            else if (Phase == MatchPhase.Playing)
-            {
-                Elapsed += Time.deltaTime;
+            if (Phase==MatchPhase.Playing) ReadLocalInput();
+            if(!HasSimulationAuthority&&Phase==MatchPhase.Playing)Elapsed=lastSnapshotElapsed+Mathf.Min(.1f,Time.unscaledTime-lastSnapshotTime);
+        }
+        void ReadLocalInput()
+        {
                 if (Player && Player.Active)
                 {
                     RunnerCommand cmd = Hud.ReadInput();
@@ -153,6 +156,22 @@ namespace TumbleCircuit
                     if (pad != null) { cmd.Move += pad.leftStick.ReadValue(); cmd.Jump |= pad.buttonSouth.wasPressedThisFrame; cmd.Dash |= pad.buttonWest.wasPressedThisFrame; }
                     Player.SetCommand(cmd);
                 }
+        }
+        void FixedUpdate()
+        {
+            if (!HasSimulationAuthority || (IsOnline && NetworkRace.WaitingForPlayers)) return;
+            float dt=Time.fixedDeltaTime;
+            if (Phase==MatchPhase.Countdown)
+            {
+                Countdown-=dt;
+                if(Countdown<=0) { Phase=MatchPhase.Playing;Sound.Play(SoundCue.Go);Hud.Toast("GO! Make the delivery"); }
+            }
+            else if(Phase==MatchPhase.Playing)
+            {
+                Elapsed+=dt;
+                foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
+                Physics.SyncTransforms();
+                foreach(var runner in Runners) runner.Simulate(dt);
                 if (Course.Kind == CourseKind.Survival)
                 {
                     float size = Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
@@ -160,9 +179,10 @@ namespace TumbleCircuit
                     if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
+                if(IsOnline&&Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active))EndRound();
                 if (!CameraTarget || !CameraTarget.Active) CameraTarget = Runners.FirstOrDefault(r => r.Active) ?? Player;
             }
-            else if (Phase == MatchPhase.RoundResults) phaseClock += Time.deltaTime;
+            else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
         }
         void LateUpdate()
         {
@@ -183,11 +203,11 @@ namespace TumbleCircuit
         }
         public void TryFinish(RunnerMotor runner)
         {
-            if (Phase != MatchPhase.Playing || runner.Checkpoint != Course.Checkpoints.Count || !Standings.Qualify(runner.Id)) return;
+            if (!HasSimulationAuthority || Phase != MatchPhase.Playing || runner.Checkpoint != Course.Checkpoints.Count || !Standings.Qualify(runner.Id)) return;
             runner.Qualified = true; nextEntrants.Add(runner.Id);
             runner.GetComponent<CharacterController>().enabled = false;
             Scores[runner.Id] += Mathf.Max(1, entrants.Count - Standings.FinishOrder.Count + 1) * 10;
-            if (!runner.IsBot)
+            if (runner.IsLocalHuman)
             {
                 Sound.Play(SoundCue.Finish); Hud.Toast("DELIVERED! · Place " + Standings.FinishOrder.Count, 5);
             }
@@ -195,17 +215,17 @@ namespace TumbleCircuit
         }
         public void Fall(RunnerMotor runner)
         {
-            if (!runner.Active) return;
+            if (!HasSimulationAuthority || !runner.Active) return;
             if (Course.Kind == CourseKind.Race)
             {
                 runner.Teleport(runner.RespawnPoint);
-                if (!runner.IsBot) Hud.Toast("BACK ON ROUTE · Keep going");
+                if (runner.IsLocalHuman) Hud.Toast("BACK ON ROUTE · Keep going");
             }
             else
             {
                 if (!Standings.Eliminate(runner.Id)) return;
                 runner.Eliminated = true; eliminatedOrder.Add(runner.Id);
-                if (!runner.IsBot) { Sound.Play(SoundCue.Hit); Hud.Toast("OUT THIS ROUND · Spectating", 5); }
+                if (runner.IsLocalHuman) { Sound.Play(SoundCue.Hit); Hud.Toast("OUT THIS ROUND · Spectating", 5); }
             }
         }
         void FinishSurvival()
@@ -234,7 +254,7 @@ namespace TumbleCircuit
         }
         public void NextRound()
         {
-            if (Phase != MatchPhase.RoundResults) return;
+            if (!HasSimulationAuthority || Phase != MatchPhase.RoundResults) return;
             if (Mode == PlayMode.Knockout) { entrants.Clear(); entrants.AddRange(nextEntrants); }
             if (entrants.Count == 0) { FinishMatch(); return; }
             StartRound();
@@ -242,16 +262,16 @@ namespace TumbleCircuit
         void FinishMatch()
         {
             Phase = MatchPhase.Podium;
-            Winner = Mode == PlayMode.GrandPrix ? Scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key).First().Key : nextEntrants.Count > 0 ? nextEntrants[0] : -1;
+            Winner = Mode == PlayMode.GrandPrix ? Scores.Where(x=>!IsOnline||!forfeited.Contains(x.Key)).OrderByDescending(x => x.Value).ThenBy(x => x.Key).Select(x=>x.Key).DefaultIfEmpty(-1).First() : nextEntrants.Count > 0 ? nextEntrants[0] : -1;
             if (!settled)
             {
                 // Local simulations never mint the online wallet. Trusted game servers settle online results through the backend.
                 settled = true; LastBolts = 0; LastXP = 0;
-                if (!ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
+                if (!IsOnline && !ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
             }
             Sound.Play(Winner == 0 ? SoundCue.Win : SoundCue.Finish); Hud.Podium();
         }
-        public string NameOf(int id) => id == 0 ? Profile.playerName : Runners.FirstOrDefault(r => r.Id == id)?.DisplayName ?? "Courier " + id;
+        public string NameOf(int id) => IsOnline&&id>=0&&id<onlineAllocation.players.Length ? onlineAllocation.players[id].name : id == LocalPlayerId ? (Hud?.OnlineService?.Profile?.name ?? Profile.playerName) : Runners.FirstOrDefault(r => r.Id == id)?.DisplayName ?? "Courier " + id;
         public void CycleSpectator()
         {
             var active = Runners.Where(r => r.Active).ToList(); if (active.Count == 0) return;
@@ -265,7 +285,7 @@ namespace TumbleCircuit
             if (homeWorld) { homeWorld.SetActive(false); Destroy(homeWorld); }
             Course = null; CameraTarget = null;
         }
-        void OnApplicationPause(bool pause) { if (pause && Profile != null) ProfileStore.Save(Profile); }
-        void OnApplicationQuit() { if (Profile != null) ProfileStore.Save(Profile); }
+        void OnApplicationPause(bool pause) { if (pause && Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
+        void OnApplicationQuit() { if (Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
     }
 }

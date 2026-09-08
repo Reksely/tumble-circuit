@@ -48,13 +48,23 @@ Every `/v1` route except auth registration/refresh requires `Authorization: Bear
 | GET `/v1/matches/:id` | Participant state, allocated endpoint and short-lived ticket |
 | GET `/internal/allocations` | Trusted game server polls pending requests |
 | POST `/internal/matches/:id/allocate` | Server claims allocation using `{endpoint:"udp://host:port"}` |
+| POST `/internal/matches/:id/verify-ticket` | Assigned server validates `{ticket}` and receives participant/ticket IDs |
 | POST `/internal/matches/:id/results` | Allocated server sends `{placements:[{playerId,place,finished}]}` |
 | PUT `/internal/events` | Admin publishes immutable schedule, metric/target, reward and playlist |
 
-Game servers authenticate with their own key, never a player access token. They must validate each join ticket's HS256 signature with the separate ticket key, issuer `tumble-circuit`, audience `game-server:<serverId>`, expiry, match ID and participant roster before accepting commands. Ticket consumption/reconnect semantics and the Unity headless server implementation are pending. Match endpoints never expose server credentials.
+Game servers authenticate with their own key, never a player access token. The backend validates each join ticket's HS256 signature, issuer `tumble-circuit`, audience `game-server:<serverId>`, expiry, match ID and original roster through the assigned-server-only verify endpoint. The Unity server consumes ticket IDs once and preserves participant slots across a 15-second reconnect grace period. Match endpoints never expose server credentials.
 
 ## Required before production
 
-This backend does not prove game production readiness. Still required: Unity client and authoritative NGO server integration; deployed allocation worker; match-server heartbeat/failure recovery and reconnect; team/ranked rules and ratings; Apple/account linking and deletion; secure device credential storage; anti-abuse/moderation; shared rate-limit storage and trusted ingress proxy configuration; metrics/alerts/backups/restore drills; load/latency tests; privacy and support policies. Scheduled events are published through the admin API—no fake live event data is shipped by default. Cosmetics currently cover paint ownership, not the full visual collection.
+This backend does not prove game production readiness. The Unity client, secure device credential storage and authoritative NGO server are integrated locally. Still required: deployed allocation worker; match-server heartbeat/failure recovery and device interruption QA; team/ranked rules and ratings; Apple/account linking and deletion; account recovery; anti-abuse/moderation; shared rate-limit storage and trusted ingress proxy configuration; metrics/alerts/backups/restore drills; load/latency tests; privacy and support policies. Scheduled events are published through the admin API—no fake live event data is shipped by default. Cosmetics currently cover paint ownership, not the full visual collection.
 
 Authenticated rate limits use verified player IDs; unauthenticated endpoints retain IP limits, so a party sharing a NAT does not share one player allowance. The local in-memory rate limiter protects one API process; a scaled deployment needs a shared limiter and verified proxy/IP configuration. The access-token session lookup enables immediate logout, at the cost of a database lookup per request. The current public queue uses a transaction advisory lock to preserve grouping; regional/sharded matchmaking is future work.
+
+
+## Dedicated race worker (local integration)
+
+`npm run build && npm run allocator` starts the allocation worker. Configure `TC_API_URL`, `TC_SERVER_KEY` (one of the backend's existing game-server credentials), and `TC_SERVER_BINARY` (the development Unity player executable). It launches one Unity process per pending match, passing credentials only in the child environment. Defaults: two processes, ports starting at 57770, loopback bind/advertised host. `TC_SERVER_CAPACITY`, `TC_SERVER_FIRST_PORT`, `TC_SERVER_BIND`, `TC_SERVER_HOST` and `TC_SERVER_LOG_DIR` override those values. Keep credentials out of client assets and command arguments.
+
+The Unity process starts its listener, claims `/internal/matches/:id/allocate`, then validates connection tickets through `POST /internal/matches/:id/verify-ticket` with `{ticket}`. That endpoint requires the assigned server credential and checks the JWT's match, audience, expiry and original roster membership; it returns `{playerId,ticketId}`. The Unity process rejects reused ticket IDs and simultaneous connections for the same roster slot. Only that process simulates checkpoint/finish state and submits complete-roster results.
+
+This worker is a local integration implementation, not a production deployment: durable settlement replay, worker crash recovery, public transport encryption, capacity/region management and operational monitoring remain required. Each match is attempted once per worker process; an unclaimed allocation expires through existing maintenance. Claimed-process failures require operational recovery work before production use.

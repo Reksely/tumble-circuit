@@ -1,1 +1,1 @@
-{"name":"TumbleCircuit.PlayTests","references":["TumbleCircuit"],"optionalUnityReferences":["TestAssemblies"],"autoReferenced":false}
+{"name": "TumbleCircuit.PlayTests", "references": ["TumbleCircuit", "Unity.Netcode.Runtime", "Unity.Collections"], "optionalUnityReferences": ["TestAssemblies"], "autoReferenced": false}

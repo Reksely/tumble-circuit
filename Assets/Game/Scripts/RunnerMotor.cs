@@ -21,7 +21,8 @@ namespace TumbleCircuit
         public Vector3 Velocity { get; private set; }
         public float DashCooldown { get; private set; }
         public float Stun { get; private set; }
-        public bool Grounded => controller && controller.isGrounded;
+        public bool Grounded => replica ? replicaGrounded : controller && controller.isGrounded;
+        public bool IsLocalHuman => !IsBot && match && Id==match.LocalPlayerId;
         public bool Active => !Qualified && !Eliminated;
         public float Progress => transform.position.z;
         CharacterController controller;
@@ -33,10 +34,11 @@ namespace TumbleCircuit
         Transform leftLeg, rightLeg, leftArm, rightArm;
         Quaternion visualRest, leftLegRest, rightLegRest, leftArmRest, rightArmRest;
         float animTime;
+        bool replica,replicaGrounded;Vector3 replicaPosition;Quaternion replicaRotation;
 
         public void Initialize(MatchDirector game, int id, bool bot, Color paint, Vector3 spawn)
         {
-            match = game; Id = id; IsBot = bot; DisplayName = bot ? BotName(id) + " · BOT" : game.Profile.playerName;
+            match = game; Id = id; IsBot = bot; DisplayName = bot ? BotName(id) + " · BOT" : game.NameOf(id);
             controller = GetComponent<CharacterController>(); controller.height = 1.75f; controller.radius = .36f;
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;
@@ -55,38 +57,48 @@ namespace TumbleCircuit
             string[] names = { "Noodle", "Zippy", "Rivet", "Pixel", "Boop", "Mochi", "Sprocket", "Pebble", "Comet", "Waffle", "Orbit", "Pogo", "Toast", "Biscuit", "Copper", "Bleep" };
             return names[(id - 1 + names.Length) % names.Length];
         }
-        public void SetCommand(RunnerCommand input) { command = input; }
+        public void SetCommand(RunnerCommand input) {
+            if(float.IsNaN(input.Move.x)||float.IsNaN(input.Move.y)||float.IsInfinity(input.Move.x)||float.IsInfinity(input.Move.y)) input.Move=Vector2.zero;
+            command.Move=Vector2.ClampMagnitude(input.Move,1); command.Jump|=input.Jump; command.Dash|=input.Dash;
+        }
+        public RunnerCommand TakeCommand() { var input=command;command.Jump=command.Dash=false;return input; }
         void Update()
         {
-            if (match == null || controller == null) return;
-            float dt = Mathf.Min(Time.deltaTime, .05f);
-            if (match.Phase != MatchPhase.Playing || !Active) { Animate(Vector2.zero, dt); return; }
-            if (IsBot) command = BotCommand();
+            if(!match) return;
+            if(replica) {float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*22);transform.position=Vector3.Lerp(transform.position,replicaPosition,blend);transform.rotation=Quaternion.Slerp(transform.rotation,replicaRotation,blend);}
+            var planar=new Vector2(Velocity.x,Velocity.z);
+            Animate(Active ? Vector2.ClampMagnitude(planar,1) : Vector2.zero,Mathf.Min(Time.deltaTime,.05f));
+        }
+        public void Simulate(float dt)
+        {
+            if (!match || !match.HasSimulationAuthority || controller==null || !controller.enabled || match.Phase!=MatchPhase.Playing || !Active) return;
+            dt=Mathf.Clamp(dt,0,.05f);
+            var inputCommand=IsBot ? RouteAssistCommand() : TakeCommand();
             DashCooldown = Mathf.Max(0, DashCooldown - dt); Stun = Mathf.Max(0, Stun - dt); hitCooldown -= dt;
             if (Grounded) { groundedTime = .12f; if (vertical < 0) vertical = -3; if (diveTime <= 0) hasDived = false; }
             else groundedTime -= dt;
             jumpBuffer -= dt;
-            if (command.Jump)
+            if (inputCommand.Jump)
             {
                 if (groundedTime > 0) jumpBuffer = .14f;
                 else if (!hasDived && Stun <= 0)
                 {
                     hasDived = true; diveTime = .52f; vertical = Mathf.Max(vertical, 2.3f);
                     knockback = transform.forward * 12;
-                    if (!IsBot) match.Sound.Play(SoundCue.Dive);
+                    if (IsLocalHuman) match.Sound.Play(SoundCue.Dive);
                 }
             }
             if (jumpBuffer > 0 && groundedTime > 0 && Stun <= 0)
             {
                 vertical = 10.1f; groundedTime = 0; jumpBuffer = 0;
-                if (!IsBot) { match.Profile.jumps++; match.Sound.Play(SoundCue.Jump); }
+                if (IsLocalHuman) { match.Profile.jumps++; match.Sound.Play(SoundCue.Jump); }
             }
-            if (command.Dash && DashCooldown <= 0 && Stun <= 0)
+            if (match.AbilitiesEnabled && inputCommand.Dash && DashCooldown <= 0 && Stun <= 0)
             {
                 DashCooldown = 6; knockback = transform.forward * 17; vertical = Mathf.Max(vertical, 2);
-                if (!IsBot) match.Sound.Play(SoundCue.Dive);
+                if (IsLocalHuman) match.Sound.Play(SoundCue.Dive);
             }
-            Vector2 input = Vector2.ClampMagnitude(command.Move, 1);
+            Vector2 input = Vector2.ClampMagnitude(inputCommand.Move, 1);
             Vector3 direction = new Vector3(input.x, 0, input.y);
             if (direction.sqrMagnitude > .01f && Stun <= 0 && diveTime <= 0)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), dt * 15);
@@ -98,11 +110,9 @@ namespace TumbleCircuit
             CollisionFlags flags = controller.Move(Velocity * dt);
             if ((flags & CollisionFlags.Above) != 0 && vertical > 0) vertical = 0;
             diveTime -= dt; Furthest = Mathf.Max(Furthest, Progress);
-            Animate(input, dt);
-            command.Jump = command.Dash = false;
             if (transform.position.y < -8) match.Fall(this);
         }
-        RunnerCommand BotCommand()
+        public RunnerCommand RouteAssistCommand()
         {
             var result = new RunnerCommand();
             var pos = transform.position;
@@ -113,18 +123,18 @@ namespace TumbleCircuit
                 result.Move = new Vector2(Mathf.Clamp((lane - pos.x) * 1.2f, -1, 1), 1).normalized;
                 bool gap = !Physics.Raycast(pos + Vector3.up * .7f + Vector3.forward * 2, Vector3.down, 2f, ~0, QueryTriggerInteraction.Ignore);
                 bool obstacle = Physics.SphereCast(pos + Vector3.up * .55f, .25f, Vector3.forward, out var hit, 1.8f, ~0, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<CourseHazard>() != null;
-                if (Grounded && Time.time > botJumpTime && (gap || obstacle)) { result.Jump = true; botJumpTime = Time.time + .8f; }
+                if (Grounded && match.Elapsed > botJumpTime && (gap || obstacle)) { result.Jump = true; botJumpTime = match.Elapsed + .8f; }
                 result.Dash = pos.z > 15 && DashCooldown <= 0 && !gap && Random.value < .005f;
             }
             else
             {
                 float radius = Mathf.Min(match.Course.ArenaRadius - 1.8f, 3.1f + Id % 4);
-                float angle = Time.time * (.22f + Id % 3 * .03f) + Id * 2.4f;
+                float angle = match.Elapsed * (.22f + Id % 3 * .03f) + Id * 2.4f;
                 Vector3 target = new Vector3(Mathf.Sin(angle) * radius, 0, Mathf.Cos(angle) * radius);
                 var delta = target - pos; result.Move = new Vector2(delta.x, delta.z).normalized;
-                if (Grounded && Time.time > botJumpTime)
+                if (Grounded && match.Elapsed > botJumpTime)
                 {
-                    result.Jump = true; botJumpTime = Time.time + 1.2f + (Id % 5) * .13f;
+                    result.Jump = true; botJumpTime = match.Elapsed + 1.2f + (Id % 5) * .13f;
                 }
             }
             return result;
@@ -142,13 +152,19 @@ namespace TumbleCircuit
             Visual.localRotation = Quaternion.Slerp(Visual.localRotation, Quaternion.Euler(tilt, 0, Stun > 0 ? 24 : 0) * visualRest, dt * 12);
             Visual.localPosition = Vector3.up * (Grounded ? Mathf.Abs(Mathf.Sin(animTime)) * .045f : .04f);
         }
+        public void SetReplica(bool value) {replica=value;controller.enabled=!value;replicaPosition=transform.position;replicaRotation=transform.rotation;}
+        public void ApplyReplica(Online.RaceRunnerState state,bool snap) {
+            replicaGrounded=(state.Flags&8)!=0;Qualified=(state.Flags&1)!=0;Eliminated=(state.Flags&2)!=0;Checkpoint=state.Checkpoint;Velocity=state.Velocity;
+            DashCooldown=state.Dash;Stun=state.Stun;replicaPosition=state.Position;replicaRotation=Quaternion.Euler(0,state.Yaw,0);
+            if(snap||Vector3.Distance(transform.position,state.Position)>4) {transform.position=replicaPosition;transform.rotation=replicaRotation;}
+        }
         public void Knock(Vector3 impulse)
         {
-            if (hitCooldown > 0 || !Active) return;
+            if (!match.HasSimulationAuthority || hitCooldown > 0 || !Active) return;
             hitCooldown = .7f; Stun = .5f; knockback = impulse; vertical = Mathf.Max(vertical, 5.6f);
-            if (!IsBot) { match.Sound.Play(SoundCue.Hit); match.Hud.Toast("BUMP! Shake it off"); }
+            if (IsLocalHuman) { match.Sound.Play(SoundCue.Hit); match.Hud.Toast("BUMP! Shake it off"); }
         }
-        public void Charge() { DashCooldown = 0; if (!IsBot) match.Hud.Toast("BATTERY FULL · Dash ready"); }
+        public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; if (IsLocalHuman) match.Hud.Toast("BATTERY FULL · Dash ready"); }
         public void Teleport(Vector3 point)
         {
             controller.enabled = false; transform.position = point; controller.enabled = true;

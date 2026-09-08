@@ -229,3 +229,25 @@ test('maintenance reaches room 201 while earlier rooms remain active', async () 
   assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[target])).rows[0].state,'closed');
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM lobbies WHERE state='waiting'")).rows[0].n,200);
 });
+
+
+test('match entry binds tickets to the assigned server, match and original roster', async () => {
+  const [a,b,outside] = await Promise.all([guest('Host'),guest('Guest'),guest('Outside')]);
+  const room=await service.lobbies.create(a.playerId,options);
+  await service.lobbies.join(b.playerId,room.code);
+  await service.lobbies.ready(a.playerId,room.id,true);await service.lobbies.ready(b.playerId,room.id,true);
+  await service.lobbies.start(a.playerId,room.id);
+  const matchId=(await service.lobbies.view(pool,room.id,a.playerId)).match.id;
+  await service.matches.allocate(matchId,'alpha','udp://127.0.0.1:7777');
+  const route=`/internal/matches/${matchId}/verify-ticket`;
+  const connection=await service.matches.get(a.playerId,matchId);
+  const accepted=await request('POST',route,serverKey,{ticket:connection.ticket});
+  assert.equal(accepted.status,200);assert.equal(accepted.body.playerId,a.playerId);assert.ok(accepted.body.ticketId);
+  assert.equal((await request('POST',route,a.accessToken,{ticket:connection.ticket})).status,401);
+  assert.equal((await request('POST',route,secondServerKey,{ticket:connection.ticket})).status,401);
+  assert.equal((await request('POST',route,serverKey,{ticket:a.accessToken})).status,401);
+  assert.equal((await request('POST',route,serverKey,{ticket:await service.auth.ticket(outside.playerId,matchId,'alpha')})).status,403);
+  assert.equal((await request('POST',route,serverKey,{ticket:await service.auth.ticket(a.playerId,room.id,'alpha')})).status,401);
+  await service.matches.settle(matchId,'alpha',[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}]);
+  assert.equal((await request('POST',route,serverKey,{ticket:connection.ticket})).status,403);
+});

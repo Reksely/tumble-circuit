@@ -101,6 +101,8 @@ export async function createApp(c: Config) {
     }) }).strict().parse(r.body);
     return matches.allocate(roomId(r), serverId, b.endpoint);
   });
+  app.post('/internal/matches/:id/verify-ticket', async r => matches.verifyTicket(roomId(r), server(r),
+    z.object({ ticket: z.string().min(20).max(2048) }).strict().parse(r.body).ticket));
   app.post('/internal/matches/:id/results', async r => matches.settle(roomId(r), server(r), z.object({
     placements: z.array(z.object({ playerId: uuid, place: z.number().int().min(1).max(32), finished: z.boolean() }).strict()).min(1).max(32)
   }).strict().parse(r.body).placements));

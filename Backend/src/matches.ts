@@ -22,6 +22,13 @@ export class Matches {
         maxPlayers: match.max_players, players: players.rows };
     });
   }
+  async verifyTicket(id: string, server: string, ticket: string) {
+    const identity = await this.auth.verifyTicket(ticket, id, server);
+    const result = await this.pool.query(`SELECT 1 FROM matches m JOIN match_players p ON p.match_id=m.id
+      WHERE m.id=$1 AND m.server_id=$2 AND m.state='playing' AND p.player_id=$3`, [id,server,identity.playerId]);
+    ensure(result.rowCount, 403, 'MATCH_ENTRY_DENIED');
+    return identity;
+  }
   async get(player: string, id: string) {
     const { rows } = await this.pool.query(`SELECT m.id,m.state,m.endpoint,m.server_id,m.finished_at,p.place,p.finished
       FROM matches m JOIN match_players p ON p.match_id=m.id WHERE m.id=$1 AND p.player_id=$2`, [id, player]);

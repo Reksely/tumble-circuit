@@ -11,6 +11,7 @@ namespace TumbleCircuit
         public float FinishZ = 142, SafeWidth = 6.5f, ArenaRadius = 9;
         public readonly List<float> Checkpoints = new List<float>();
         public Transform Arena;
+        public CourseHazard[] Hazards;
     }
 
     public sealed class CourseHazard : MonoBehaviour
@@ -24,8 +25,10 @@ namespace TumbleCircuit
         public void Configure(MatchDirector game) { match = game; start = transform.localPosition; }
         void Update()
         {
-            if (!match || match.Phase != MatchPhase.Playing) return;
-            float t = match.Elapsed;
+            if (match && !match.HasSimulationAuthority && match.Phase==MatchPhase.Playing) ApplyMotion(match.Elapsed);
+        }
+        public void ApplyMotion(float t)
+        {
             if (Pattern == Motion.Spin) transform.localRotation = Quaternion.Euler(0, t * Speed, 0);
             if (Pattern == Motion.Slide) transform.localPosition = start + Axis * Mathf.Sin(t * Speed * .04f) * Amplitude;
             if (Pattern == Motion.Wall) transform.localPosition = start + Vector3.forward * ((t * Speed + Amplitude) % 28 - 14);
@@ -49,14 +52,14 @@ namespace TumbleCircuit
         void OnTriggerEnter(Collider other)
         {
             var runner = other.GetComponent<RunnerMotor>();
-            if (!runner || !runner.Active || Match.Phase != MatchPhase.Playing) return;
+            if (!Match.HasSimulationAuthority || !runner || !runner.Active || Match.Phase != MatchPhase.Playing) return;
             if (Finish) Match.TryFinish(runner);
             else if (Charge) { if (charged.Add(runner.Id)) runner.Charge(); }
             else if (runner.Checkpoint == Checkpoint)
             {
                 runner.Checkpoint++;
                 runner.RespawnPoint = new Vector3(Mathf.Clamp(runner.transform.position.x, -4, 4), .2f, transform.position.z + 1.5f);
-                if (!runner.IsBot) { Match.Sound.Play(SoundCue.Checkpoint); Match.Hud.Toast("CHECKPOINT · Delivery secured"); }
+                if (runner.IsLocalHuman) { Match.Sound.Play(SoundCue.Checkpoint); Match.Hud.Toast("CHECKPOINT · Delivery secured"); }
             }
         }
     }
@@ -73,7 +76,7 @@ namespace TumbleCircuit
             var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            Scenery(course);
+            Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
         }
         static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)

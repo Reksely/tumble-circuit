@@ -1,0 +1,33 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.IO;
+using TumbleCircuit.Services;
+using UnityEngine;
+namespace TumbleCircuit.Online
+{
+    // Development-only process fixture. Sends ordinary input over the real transport;
+    // it has no authority to set positions, checkpoints, qualification or rewards.
+    [DefaultExecutionOrder(100)]
+    public sealed class RaceSmokeClient:MonoBehaviour
+    {
+        MatchDirector game;int round;bool reported;float started,nextProgress;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void StartFixture() {
+            if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TC_SMOKE_CONNECTION_FILE")))new GameObject("Network Smoke Client").AddComponent<RaceSmokeClient>();
+        }
+        void Start() {
+            game=MatchDirector.Instance;started=Time.unscaledTime;
+            var connection=JsonUtility.FromJson<MatchConnection>(File.ReadAllText(Environment.GetEnvironmentVariable("TC_SMOKE_CONNECTION_FILE")));
+            game.NetworkRace.Connect(connection);
+        }
+        void Update() {
+            if(!game)return;
+            if(game.IsOnline&&game.Player&&game.Phase==MatchPhase.Playing)game.Player.SetCommand(game.Player.RouteAssistCommand());
+            if(game.IsOnline&&game.Player&&Time.unscaledTime>=nextProgress){nextProgress=Time.unscaledTime+5;Debug.Log("TC_SMOKE_PROGRESS slot="+game.LocalPlayerId+" z="+game.Player.Progress.ToString("F1")+" checkpoint="+game.Player.Checkpoint+" grounded="+game.Player.Grounded);}
+            if(game.IsOnline&&game.RoundNumber!=round){round=game.RoundNumber;Debug.Log("TC_SMOKE_ROUND "+round+" slot="+game.LocalPlayerId);}
+            if(game.IsOnline&&game.Phase==MatchPhase.Podium&&!reported){reported=true;Debug.Log("TC_SMOKE_PODIUM winner="+game.Winner+" slot="+game.LocalPlayerId+" finishers="+game.Standings.FinishOrder.Count);}
+            if(Time.unscaledTime-started>480){Debug.LogError("TC_SMOKE_TIMEOUT");Application.Quit(3);}
+        }
+    }
+}
+#endif

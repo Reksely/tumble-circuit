@@ -14,7 +14,7 @@ namespace TumbleCircuit
         GameServiceClient service;
         CatalogResponse serviceCatalog;
         EventsResponse serviceEvents;
-        bool serviceBusy, polling, destroyed;
+        bool serviceBusy, polling, destroyed, joiningRace;
         int navigationVersion, rosterPage;
         float nextPoll, nextHeartbeat;
         Text connectionLabel;
@@ -125,8 +125,8 @@ namespace TumbleCircuit
             Button(join,"JOIN →",405,100,280,65,orange,()=>ServiceAction(async()=>{await service.JoinParty(code.text);},PartyScreen));
             Button(page,"ONLINE GARAGE",800,557,345,68,cream,OpenOnlineGarage,22);
             Button(page,"EVENT BOARD",1170,557,350,68,orange,OpenEvents,22);
-            Label(page,"Public races connect here once game servers are available.",805,650,710,65,20,mint);
-            Footer("ONLINE CLUB PLAYTEST  /  Parties, inventory and event progress are saved online. Live races are still being connected.");
+            Button(page,"FIND PUBLIC RACE",800,650,720,65,mint,()=>ServiceAction(async()=>{await service.Queue();},PartyScreen),23);
+            Footer("ONLINE CLUB PLAYTEST  /  Parties, inventory and event progress are saved online. Race servers must be running to play.");
         }
         void PartyScreen()
         {
@@ -158,11 +158,17 @@ namespace TumbleCircuit
             if(waiting && isPrivate) {
                 var me=members.FirstOrDefault(x=>x.id==service.PlayerId);
                 Button(page,me!=null&&me.ready?"NOT READY":"READY UP",1160,711,360,66,mint,()=>ServiceAction(async()=>{await service.Ready(me==null||!me.ready);},PartyScreen));
-                if(host) Button(page,"EDIT ROUTE",800,711,335,66,orange,EditRouteScreen,23);
+                if(host) {
+                    Button(page,"EDIT ROUTE",800,711,335,66,orange,EditRouteScreen,23);
+                    var launch=Button(page,"START RACE",395,711,380,66,mint,()=>ServiceAction(async()=>{await service.StartMatch();},PartyScreen),23);
+                    launch.interactable=members.Length>=2&&members.All(m=>m.ready);
+                }
             }
             if(waiting || room.state=="finished") Button(page,"LEAVE PARTY",65,711,305,66,cream,()=>ServiceAction(async()=>{await service.LeaveParty();},ClubScreen),22);
-            Label(page,waiting ? "Get your crew ready. Race connections are coming next." : "MATCH STATUS / "+room.state.ToUpperInvariant(),390,790,650,40,16,mint);
-            Footer("CREW PLAYTEST  /  Real participants only. Host edits reset readiness for everyone. Online race launch is not enabled yet.");
+            if(room.state=="playing")Button(page,"JOIN RACE",1160,711,360,66,mint,()=>JoinAllocatedRace(true),23);
+            if(room.state=="finished"&&host&&isPrivate)Button(page,"PLAY AGAIN",1160,711,360,66,mint,()=>ServiceAction(async()=>{await service.ReopenParty();},PartyScreen),23);
+            Label(page,waiting ? (isPrivate ? "Get your crew ready. The host starts when everyone is ready." : "Finding couriers… The race starts automatically when a crew is ready.") : "MATCH STATUS / "+room.state.ToUpperInvariant(),390,790,650,40,16,mint);
+            Footer("ONLINE RACE PLAYTEST  /  Host edits reset readiness. The race server controls movement, qualification and results.");
         }
         static Color PaintColor(string id)
         {
@@ -253,6 +259,7 @@ namespace TumbleCircuit
                 if(serviceBusy || service.Party==null) return;
                 string previous=JsonUtility.ToJson(service.Party);await service.PollParty();connectionStatus="CONNECTED";
                 if(!destroyed&&servicePage==ServicePage.Party&&JsonUtility.ToJson(service.Party)!=previous)PartyScreen();
+                if(!destroyed)JoinAllocatedRace();
             }
             catch(OperationCanceledException) { }
             catch(Exception e) {
@@ -262,6 +269,17 @@ namespace TumbleCircuit
                 }
             }
             finally {polling=false;if(connectionLabel)connectionLabel.text=connectionStatus;}
+        }
+        async void JoinAllocatedRace(bool manual=false)
+        {
+            string id=service?.Party?.match?.id;
+            if(destroyed||joiningRace||service?.Party?.state!="playing"||string.IsNullOrEmpty(id)||game.NetworkRace.IsActive||Time.unscaledTime<game.NetworkRace.RetryAfter||(!manual&&game.NetworkRace.IgnoredMatchId==id))return;
+            joiningRace=true;
+            try {
+                var connection=await service.Match(id);
+                if(!destroyed&&service.Party?.match?.id==id&&!game.NetworkRace.IsActive)game.NetworkRace.Connect(connection);
+            }catch(Exception e){if(!destroyed)Toast(ServiceMessage(e),5);}
+            finally{joiningRace=false;}
         }
         void OnDestroy() {destroyed=true;service?.Dispose();}
     }

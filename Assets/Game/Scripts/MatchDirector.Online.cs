@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TumbleCircuit.Online;
+using UnityEngine;
+
+namespace TumbleCircuit
+{
+    public sealed partial class MatchDirector
+    {
+        public NetworkRace NetworkRace { get; private set; }
+        public bool IsOnline { get; private set; }
+        RaceAllocation onlineAllocation;
+        readonly Dictionary<int,int> reachedRound=new Dictionary<int,int>();
+        readonly HashSet<int> forfeited=new HashSet<int>();
+        float lastSnapshotTime,lastSnapshotElapsed;
+        public void InitializeNetworkRace()
+        {
+            NetworkRace=gameObject.AddComponent<NetworkRace>();NetworkRace.Initialize(this);
+        }
+        public void ConfigureOnline(RaceAllocation allocation,int localSlot,bool authority)
+        {
+            if(allocation?.players==null||allocation.players.Length<1||allocation.players.Length>32||allocation.playlist==null||allocation.playlist.Length<1||allocation.playlist.Length>10||allocation.playlist.Any(i=>i<0||i>=GameCatalog.Courses.Length)||allocation.maxPlayers<allocation.players.Length||allocation.maxPlayers>32||allocation.players.Select(p=>p.id).Distinct().Count()!=allocation.players.Length)
+                throw new ArgumentException("Invalid race allocation");
+            if(allocation.mode!="knockout"&&allocation.mode!="grand_prix")throw new ArgumentException("Unsupported race mode");
+            onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
+            Mode=allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
+            entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;
+            int count=allocation.botFill?allocation.maxPlayers:allocation.players.Length;
+            for(int id=0;id<count;id++){entrants.Add(id);Scores[id]=0;reachedRound[id]=0;}
+            playlist.AddRange(allocation.playlist);
+            if(authority)StartRound();
+        }
+        public void ResetOnline()
+        {
+            IsOnline=false;onlineAllocation=null;LocalPlayerId=0;HasSimulationAuthority=true;AbilitiesEnabled=true;
+        }
+        bool IsBotSlot(int id)=>IsOnline?id>=onlineAllocation.players.Length:id!=0;
+        Color SlotPaint(int id)
+        {
+            if(IsOnline&&id<onlineAllocation.players.Length) {
+                int paint=Array.IndexOf(GameCatalog.PaintIds,onlineAllocation.players[id].equipment?.paint);
+                return GameCatalog.Paints[Mathf.Max(0,paint)];
+            }
+            return GameCatalog.Paints[id==LocalPlayerId?AppearancePaint:id%GameCatalog.Paints.Length];
+        }
+        public RaceSnapshot CaptureRace(uint tick,Func<int,uint> acknowledged)
+        {
+            return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
+                Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
+                FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
+                Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)),
+                    Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
+                    Dash=r.DashCooldown,Stun=r.Stun,Score=(ushort)Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id)}).ToArray() };
+        }
+        public void ApplyRace(RaceSnapshot s)
+        {
+            if(!IsOnline||HasSimulationAuthority||s.Round>onlineAllocation.playlist.Length||s.Course!=onlineAllocation.playlist[s.Round-1]||s.Runners.Any(r=>!Scores.ContainsKey(r.Slot)))return;
+            bool newRound=RoundNumber!=s.Round||Course==null;MatchPhase previous=Phase;
+            if(newRound) {
+                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course);
+                foreach(var state in s.Runners) {
+                    var motor=new GameObject("Network Courier "+state.Slot).AddComponent<RunnerMotor>();
+                    motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);
+                }
+                cameraSnap=1;Camera.fieldOfView=56;
+            }
+            Phase=s.Phase;Countdown=s.Countdown;Elapsed=s.Elapsed;Winner=s.Winner;lastSnapshotTime=Time.unscaledTime;lastSnapshotElapsed=s.Elapsed;
+            Standings=new RoundStandings(s.Runners.Select(r=>(int)r.Slot),s.Capacity);
+            foreach(byte id in s.FinishOrder)Standings.Qualify(id);
+            foreach(var state in s.Runners) {
+                var motor=Runners.First(r=>r.Id==state.Slot);motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
+                if(motor.Eliminated)Standings.Eliminate(motor.Id);
+            }
+            if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
+            if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:Runners.FirstOrDefault(r=>r.Active)??Player??Runners.FirstOrDefault();
+            if(newRound)Hud.Race();
+            if(newRound||previous!=Phase) {
+                if(Phase==MatchPhase.RoundResults)Hud.RoundResults();
+                else if(Phase==MatchPhase.Podium)Hud.Podium();
+                else if(Phase==MatchPhase.Playing) {Sound.Play(SoundCue.Go);Hud.Toast("GO! Make the delivery");}
+            }
+        }
+        public void Forfeit(int slot)
+        {
+            if(!HasSimulationAuthority||!IsOnline||Phase==MatchPhase.Podium)return;forfeited.Add(slot);
+            var runner=Runners.FirstOrDefault(r=>r.Id==slot);
+            if(runner&&runner.Active){runner.Eliminated=true;Standings.Eliminate(slot);}
+        }
+        public MatchResults OnlineResults()
+        {
+            if(!IsOnline||!HasSimulationAuthority||Phase!=MatchPhase.Podium)throw new InvalidOperationException();
+            var ranked=Scores.Keys.OrderByDescending(id=>id==Winner).ThenByDescending(id=>Mode==PlayMode.GrandPrix?Scores[id]:reachedRound[id])
+                .ThenByDescending(id=>Scores[id]).ThenByDescending(id=>Runners.FirstOrDefault(r=>r.Id==id)?.Furthest??0).ThenBy(id=>id).ToArray();
+            return new MatchResults { placements=ranked.Select((id,index)=>new {id,index}).Where(x=>x.id<onlineAllocation.players.Length)
+                .Select(x=>new Placement { playerId=onlineAllocation.players[x.id].id,place=x.index+1,
+                    finished=!forfeited.Contains(x.id)&&Standings.IsQualified(x.id)}).ToArray() };
+        }
+    }
+}

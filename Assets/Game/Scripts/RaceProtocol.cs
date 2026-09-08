@@ -1,0 +1,97 @@
+using System;
+using Unity.Collections;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace TumbleCircuit.Online
+{
+    [Serializable] public sealed class RacePlayer { public string id,name; public Services.EquippedSlots equipment; }
+    [Serializable] public sealed class RaceAllocation {
+        public string matchId,mode; public int[] playlist; public bool botFill,abilities; public int maxPlayers; public RacePlayer[] players;
+    }
+    [Serializable] public sealed class RaceWelcome { public RaceAllocation allocation; public int slot; }
+    [Serializable] public sealed class TicketRequest { public string ticket; }
+    [Serializable] public sealed class TicketIdentity { public string playerId,ticketId; }
+    [Serializable] public sealed class EndpointRequest { public string endpoint; }
+    [Serializable] public sealed class Placement { public string playerId; public int place; public bool finished; }
+    [Serializable] public sealed class MatchResults { public Placement[] placements; }
+
+    public struct RaceInput {
+        public uint Sequence,Jump,Dash; public byte Round; public Vector2 Move;
+    }
+    // Bound input work, reject replay/invalid values, and retain button edges across dropped packets.
+    public sealed class RaceInputGate {
+        public uint Acknowledged { get; private set; }
+        uint jump,dash; int packets; double window,seen;
+        RunnerCommand pending;
+        public bool Accept(RaceInput input, byte round, double now) {
+            if(input.Round!=round || !Finite(input.Move.x)||!Finite(input.Move.y))return false;
+            if(now-window>=1) {window=now;packets=0;} if(++packets>120)return false;
+            if(input.Sequence==0 || unchecked((int)(input.Sequence-Acknowledged))<=0 || input.Sequence-Acknowledged>256)return false;
+            if(input.Jump-jump>32 || input.Dash-dash>32)return false;
+            Acknowledged=input.Sequence;
+            pending.Move=Vector2.ClampMagnitude(input.Move,1);pending.Jump|=input.Jump!=jump;pending.Dash|=input.Dash!=dash;
+            jump=input.Jump;dash=input.Dash;seen=now;return true;
+        }
+        public RunnerCommand Consume(double now) {
+            var command=pending;pending.Jump=pending.Dash=false;
+            if(now-seen>.25)command=default;return command;
+        }
+        public static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
+    }
+    public struct RaceRunnerState {
+        public byte Slot,Flags,Checkpoint;public Vector3 Position,Velocity;public float Yaw,Dash,Stun;public ushort Score;public uint Ack;
+    }
+    public sealed class RaceSnapshot {
+        public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
+        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;
+    }
+    public static class RaceProtocol {
+        public const ushort Version=1;
+        public const int MaxSnapshotBytes=1200;
+        public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
+            w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
+        }
+        public static RaceInput ReadInput(ref FastBufferReader r) {
+            r.ReadValueSafe(out ushort version);if(version!=Version)throw new FormatException("Protocol mismatch");
+            var i=new RaceInput();r.ReadValueSafe(out i.Sequence);r.ReadValueSafe(out i.Jump);r.ReadValueSafe(out i.Dash);r.ReadValueSafe(out i.Round);r.ReadValueSafe(out i.Move);
+            if(r.Position!=r.Length)throw new FormatException("Unexpected input payload");return i;
+        }
+        public static void WriteSnapshot(ref FastBufferWriter w,RaceSnapshot s) {
+            w.WriteValueSafe(Version);w.WriteValueSafe(s.Tick);w.WriteValueSafe((byte)s.Phase);w.WriteValueSafe(s.Round);w.WriteValueSafe(s.Rounds);
+            w.WriteValueSafe(s.Course);w.WriteValueSafe((byte)s.Mode);w.WriteValueSafe(s.Capacity);w.WriteValueSafe((byte)(s.Winner<0?255:s.Winner));
+            w.WriteValueSafe(s.Elapsed);w.WriteValueSafe(s.Countdown);w.WriteValueSafe((byte)s.Runners.Length);w.WriteValueSafe((byte)s.FinishOrder.Length);
+            foreach(var p in s.Runners) {
+                w.WriteValueSafe(p.Slot);w.WriteValueSafe(p.Flags);w.WriteValueSafe(p.Checkpoint);w.WriteValueSafe(p.Position);
+                w.WriteValueSafe((ushort)(Mathf.Repeat(p.Yaw,360)*65535/360));
+                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.x*100,short.MinValue,short.MaxValue));
+                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.y*100,short.MinValue,short.MaxValue));
+                w.WriteValueSafe((short)Mathf.Clamp(p.Velocity.z*100,short.MinValue,short.MaxValue));
+                w.WriteValueSafe((ushort)Mathf.Clamp(p.Dash*1000,0,65535));w.WriteValueSafe((ushort)Mathf.Clamp(p.Stun*1000,0,65535));
+                w.WriteValueSafe(p.Score);w.WriteValueSafe(p.Ack);
+            }
+            foreach(byte slot in s.FinishOrder)w.WriteValueSafe(slot);
+        }
+        public static RaceSnapshot ReadSnapshot(ref FastBufferReader r) {
+            r.ReadValueSafe(out ushort version);if(version!=Version)throw new FormatException("Protocol mismatch");
+            var s=new RaceSnapshot();r.ReadValueSafe(out s.Tick);r.ReadValueSafe(out byte phase);s.Phase=(MatchPhase)phase;
+            r.ReadValueSafe(out s.Round);r.ReadValueSafe(out s.Rounds);r.ReadValueSafe(out s.Course);r.ReadValueSafe(out byte mode);s.Mode=(PlayMode)mode;
+            r.ReadValueSafe(out s.Capacity);r.ReadValueSafe(out byte winner);s.Winner=winner==255?-1:winner;r.ReadValueSafe(out s.Elapsed);r.ReadValueSafe(out s.Countdown);
+            r.ReadValueSafe(out byte count);r.ReadValueSafe(out byte finishCount);
+            if(count<1||count>32||finishCount>count||s.Capacity<1||s.Capacity>count||s.Course>=GameCatalog.Courses.Length||s.Round<1||s.Round>s.Rounds||s.Rounds>10||phase>4||mode>2||!RaceInputGate.Finite(s.Elapsed)||!RaceInputGate.Finite(s.Countdown))throw new FormatException("Invalid match snapshot");
+            s.Runners=new RaceRunnerState[count];s.FinishOrder=new byte[finishCount];uint slots=0,finishSlots=0;
+            for(int n=0;n<count;n++) {
+                var p=new RaceRunnerState();r.ReadValueSafe(out p.Slot);r.ReadValueSafe(out p.Flags);r.ReadValueSafe(out p.Checkpoint);r.ReadValueSafe(out p.Position);
+                r.ReadValueSafe(out ushort yaw);p.Yaw=yaw*360f/65535;r.ReadValueSafe(out short x);r.ReadValueSafe(out short y);r.ReadValueSafe(out short z);p.Velocity=new Vector3(x,y,z)/100;
+                r.ReadValueSafe(out ushort dash);r.ReadValueSafe(out ushort stun);p.Dash=dash/1000f;p.Stun=stun/1000f;r.ReadValueSafe(out p.Score);r.ReadValueSafe(out p.Ack);
+                if(p.Slot>=32||(slots&(1u<<p.Slot))!=0||!RaceInputGate.Finite(p.Position.x)||!RaceInputGate.Finite(p.Position.y)||!RaceInputGate.Finite(p.Position.z))throw new FormatException("Invalid runner snapshot");
+                slots|=1u<<p.Slot;s.Runners[n]=p;
+            }
+            for(int n=0;n<finishCount;n++) {
+                r.ReadValueSafe(out byte slot);if(slot>=32||(slots&(1u<<slot))==0||(finishSlots&(1u<<slot))!=0)throw new FormatException("Invalid finish order");
+                finishSlots|=1u<<slot;s.FinishOrder[n]=slot;
+            }
+            if(r.Position!=r.Length)throw new FormatException("Unexpected snapshot payload");return s;
+        }
+    }
+}

@@ -53,6 +53,13 @@ export class Auth {
       throw error;
     }
   }
+  async verifyTicket(token: string, matchId: string, serverId: string) {
+    try {
+      const { payload } = await jwtVerify(token, this.ticketKey, { issuer: 'tumble-circuit', audience: 'game-server:' + serverId, algorithms: ['HS256'] });
+      ensure(payload.matchId === matchId && typeof payload.sub === 'string' && typeof payload.jti === 'string', 401, 'INVALID_MATCH_TICKET');
+      return { playerId: payload.sub, ticketId: payload.jti };
+    } catch { throw new Fault(401, 'INVALID_MATCH_TICKET'); }
+  }
   async ticket(playerId: string, matchId: string, serverId: string) {
     return new SignJWT({ matchId }).setProtectedHeader({ alg: 'HS256' }).setSubject(playerId)
       .setIssuer('tumble-circuit').setAudience('game-server:' + serverId).setJti(randomUUID())

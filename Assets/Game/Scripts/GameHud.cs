@@ -231,24 +231,25 @@ namespace TumbleCircuit
         public void RoundResults()
         {
             Clear(); var panel = Box(page, 250, 180, 1100, 555, ink);
-            bool passed = game.Standings.IsQualified(0);
+            bool passed = game.Standings.IsQualified(game.LocalPlayerId);
             Label(panel, passed ? "DELIVERY COMPLETE" : "ROUND COMPLETE", 40, 42, 1020, 90, 59, passed ? mint : cream, TextAnchor.MiddleCenter);
             Label(panel, game.Standings.FinishOrder.Count + " COURIERS QUALIFIED", 40, 151, 1020, 52, 27, orange, TextAnchor.MiddleCenter);
             string names = string.Join("  /  ", game.Standings.FinishOrder.ConvertAll(id => game.NameOf(id)));
             Label(panel, names, 60, 235, 980, 110, 22, cream, TextAnchor.MiddleCenter);
             Button(panel, "HOME", 70, 410, 300, 85, cream, game.GoHome);
-            Button(panel, passed || game.Mode == PlayMode.GrandPrix ? "NEXT ROUND →" : "SPECTATE NEXT →", 410, 410, 620, 85, mint, game.NextRound);
+            if(game.IsOnline)Label(panel,"NEXT ROUND STARTS AUTOMATICALLY",410,410,620,85,25,mint,TextAnchor.MiddleCenter);
+            else Button(panel, passed || game.Mode == PlayMode.GrandPrix ? "NEXT ROUND →" : "SPECTATE NEXT →", 410, 410, 620, 85, mint, game.NextRound);
         }
         public void Podium()
         {
             Clear(); var panel = Box(page, 270, 155, 1060, 610, ink);
-            bool win = game.Winner == 0;
+            bool win = game.Winner == game.LocalPlayerId;
             Label(panel, game.Mode == PlayMode.Practice ? "PRACTICE COMPLETE" : win ? "SPECIAL DELIVERY!" : "THAT'S A WRAP", 30, 40, 1000, 90, 56, win ? mint : cream, TextAnchor.MiddleCenter);
             Label(panel, game.Winner < 0 ? "NO FINISHERS THIS TIME" : "1ST / " + game.NameOf(game.Winner).ToUpperInvariant(), 40, 159, 980, 60, 35, orange, TextAnchor.MiddleCenter);
-            Label(panel,"LOCAL RUN COMPLETE",40,260,980,70,37,cream,TextAnchor.MiddleCenter);
-            Label(panel,"Practice runs don't award online progression. Keep refining your route.",40,350,980,70,22,mint,TextAnchor.MiddleCenter);
+            Label(panel,game.IsOnline?"ONLINE MATCH COMPLETE":"LOCAL RUN COMPLETE",40,260,980,70,37,cream,TextAnchor.MiddleCenter);
+            Label(panel,game.IsOnline?"Return to your party to check the saved match and start the next race.":"Practice runs don't award online progression. Keep refining your route.",40,350,980,70,22,mint,TextAnchor.MiddleCenter);
             Button(panel, "HOME", 60, 475, 310, 85, cream, game.GoHome);
-            Button(panel, "ANOTHER DELIVERY →", 410, 475, 590, 85, mint, () => game.StartMatch(game.Mode, selectedCourse, selectedBots, selectedRounds));
+            if(!game.IsOnline)Button(panel, "ANOTHER DELIVERY →", 410, 475, 590, 85, mint, () => game.StartMatch(game.Mode, selectedCourse, selectedBots, selectedRounds));
         }
         public void Toast(string text, float seconds = 2.6f)
         {

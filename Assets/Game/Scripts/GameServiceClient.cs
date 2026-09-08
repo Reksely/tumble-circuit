@@ -159,6 +159,7 @@ namespace TumbleCircuit.Services
         public Task<PartySnapshot> EditParty(PartyOptions options) => PartyOperation(async () => Party=await Send<PartySnapshot>("PATCH","/v1/parties/"+RequireParty(),new PartyEdit(Party,options)));
         public Task<EmptyResponse> Heartbeat() => PartyOperation(() => Send<EmptyResponse>("POST","/v1/parties/"+RequireParty()+"/heartbeat"));
         public Task LeaveParty() => PartyOperation(async () => { await Send<EmptyResponse>("DELETE","/v1/parties/"+RequireParty()+"/membership"); Party=null; return true; });
+        public Task ReopenParty() => PartyOperation(async () => { await Send<EmptyResponse>("POST","/v1/parties/"+RequireParty()+"/reopen"); Party=await Send<PartySnapshot>("GET","/v1/parties/"+RequireParty()); return true; });
         public Task StartMatch() => PartyOperation(async () => { await Send<EmptyResponse>("POST","/v1/parties/"+RequireParty()+"/start"); Party=await Send<PartySnapshot>("GET","/v1/parties/"+RequireParty()); return true; });
         // Only a confirmed, invalid saved session can be discarded. Network failures preserve it.
         public Task ResetInvalidSession() => PartyOperation(async () => {
