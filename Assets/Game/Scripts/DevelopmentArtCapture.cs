@@ -81,8 +81,8 @@ namespace TumbleCircuit
             var previous=RenderTexture.active;
             var picture=new Texture2D(1600,900,TextureFormat.RGB24,false);
             var animations=FindObjectsByType<CourierAnimation>(FindObjectsSortMode.None);
-            CourierPose[] sequence={CourierPose.Idle,CourierPose.Run,CourierPose.Jump,CourierPose.Dive,CourierPose.Fall,CourierPose.Celebrate};
-            for(int frame=0;frame<(animate?180:1);frame++) {
+            CourierPose[] sequence={CourierPose.Idle,CourierPose.Run,CourierPose.Jump,CourierPose.Dive,CourierPose.Fall,CourierPose.Celebrate,CourierPose.Stunned,CourierPose.Out};
+            for(int frame=0;frame<(animate?sequence.Length*30:1);frame++) {
                 if(animate)foreach(var animation in animations) {
                     animation.ManualPreview=true;
                     float t=frame/30f,blinkPhase=t%2.4f;

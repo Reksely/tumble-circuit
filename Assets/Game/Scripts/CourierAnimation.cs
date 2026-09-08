@@ -7,7 +7,7 @@ namespace TumbleCircuit
     public enum CourierPose { Idle, Run, Jump, Fall, Dive, Stunned, Celebrate, Out }
 
     // Presentation only. Authored mesh pivots remain intact; the motor owns all collision and movement.
-    public sealed class CourierAnimation : MonoBehaviour
+    public sealed partial class CourierAnimation : MonoBehaviour
     {
         sealed class Joint {
             public Transform Part;public Quaternion Rest;public Vector3 Right,Forward;
@@ -34,6 +34,7 @@ namespace TumbleCircuit
             var parts=GetComponentsInChildren<Transform>();var frame=transform.parent;
             Joint Find(string name){var part=parts.FirstOrDefault(t=>t.name==name);return part?new Joint(part,frame):null;}
             leftFoot=Find("LeftLeg");rightFoot=Find("RightLeg");leftHand=Find("LeftArm");rightHand=Find("RightArm");
+            InitializeExpression(parts,frame);
             var glints=parts.Where(t=>t.name.StartsWith("Eye_Glint",StringComparison.Ordinal)).ToList();
             lids=parts.Where(t=>t.name=="Eye_Left"||t.name=="Eye_Right").Select(eye=>{
                 var pivot=new GameObject("Blink pivot").transform;pivot.position=eye.position;pivot.rotation=frame.rotation;pivot.SetParent(eye.parent,true);
@@ -84,7 +85,9 @@ namespace TumbleCircuit
             var turn=Quaternion.Euler(blendTilt,0,blendRoll);transform.localRotation=turn*restRotation;
             Vector3 center=Vector3.up*.85f;transform.localPosition=restPosition+center-turn*center+Vector3.up*bob;
             float openness=Mathf.Clamp(blink,.04f,1);if(pose==CourierPose.Stunned)openness=Mathf.Min(openness,.35f);else if(pose==CourierPose.Out)openness=Mathf.Min(openness,.7f);
+            else if(pose==CourierPose.Celebrate)openness*=.86f;
             foreach(var lid in lids){lid.Pivot.localScale=Vector3.Scale(lid.Scale,new Vector3(1,openness,1));if(lid.Glint)lid.Glint.enabled=openness>.3f;}
+            RenderExpression(pose,time,pace,landing,reduced,smoothing);
         }
     }
 }

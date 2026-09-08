@@ -18,7 +18,7 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(parts.Any(t=>t.name=="Floor"||t.name=="Key"||t.name=="Camera"||t.name=="Pear_Body"||t.name=="Cream_Belly"));
             Assert.AreEqual(2,parts.Count(t=>t.name.StartsWith("MallowEar_")));Assert.AreEqual(2,parts.Count(t=>t.name.StartsWith("MallowInner_")));
             foreach(var ear in parts.Where(t=>t.name.StartsWith("MallowEar_"))) {
-                Assert.AreEqual("Head",ear.parent.name);var b=ear.GetComponent<Renderer>().bounds;Assert.Less(b.min.y,body.max.y);Assert.Less(b.max.y,2.2f);
+                Assert.AreEqual("Head",ear.parent.parent.name);var b=ear.GetComponent<Renderer>().bounds;Assert.Less(b.min.y,body.max.y);Assert.Less(b.max.y,2.2f);
             }
             var tail=parts.First(t=>t.name=="MallowTail").GetComponent<Renderer>().bounds;Assert.Less(tail.center.z,0);Assert.Less(tail.size.y,.5f);
             Assert.IsEmpty(model.GetComponentsInChildren<Collider>());Assert.IsEmpty(model.GetComponentsInChildren<Camera>());Assert.IsEmpty(model.GetComponentsInChildren<Light>());

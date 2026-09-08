@@ -8,7 +8,7 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Unity project installed on 1 TB drive | Unity 6000.0.83f1, URP project | Verified |
 | Blender installed and original editable assets | Blender 4.5.13 LTS, signature/checksum verified; original character/wearable assets plus three complete garden scene sets | Complete |
 | Movement, obstacle courses, complete match loop | Local rule/traversal tests pass; macOS race and touch-button smoke test completed | Local implementation verified in tests |
-| Eight original courses | Five races, two survival arenas and Bloom Hunt collection; traversal, terminal-state and collection authority tests pass | Implemented; balance/polish pending |
+| Nine original courses | Five races, two individual survival arenas, Bloom Hunt collection and Bloom Battle team survival; traversal, terminal-state and authority tests pass | Implemented; balance/polish pending |
 | Mobile touch, controller, keyboard | Implemented, motor tests pass; physical touch/controller QA pending | Partial verification |
 | Public online 32-player play | Local queue → dedicated server → three rounds → settlement passed with two clients and 30 bots | Local integration verified; hosting and 32 real-client load pending |
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
@@ -21,6 +21,8 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
 | Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
 | Production multiplayer and device performance QA | No evidence yet | Pending |
+
+Latest character expression evidence: `docs/release/character-expression-verification-2026-09-08.md`. Both playable bodies have state-based happy, surprised and disappointed faces; Mallow has restrained ear motion. The nine focused character checks and signed native build pass. This does not establish final art quality or store readiness.
 
 New art direction: `docs/design/cute-world-direction.md`; initial evidence: `docs/release/cute-world-verification-2026-09-08.md`. Wardrobe evidence and limits: `docs/release/wardrobe-verification-2026-09-08.md`. Network evidence and production gaps: `docs/release/network-verification-2026-09-08.md`. Client evidence and known limits: `docs/release/client-verification-2026-09-08.md`. Backend evidence and known limits: `docs/release/backend-verification-2026-09-08.md`. The user explicitly reaffirmed that proper lobby/backend, cosmetics, events and much better graphics are mandatory; the local prototype is not production-ready.
 
