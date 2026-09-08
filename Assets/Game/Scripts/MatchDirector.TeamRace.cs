@@ -6,7 +6,7 @@ namespace TumbleCircuit
     public sealed partial class MatchDirector
     {
         public bool IsTeamRace=>IsTeamMatch&&Course!=null&&Course.Kind==CourseKind.Race;
-        public static bool SupportsTeams(int course)=>course>=0&&course<GameCatalog.Courses.Length&&(course==4||GameCatalog.Courses[course].Kind==CourseKind.Race);
+        public static bool SupportsTeams(int course)=>course>=0&&course<GameCatalog.Courses.Length&&(course==4||course==8||GameCatalog.Courses[course].Kind==CourseKind.Race);
         // Finish order is replicated, so late clients derive exactly the same round points.
         public int TeamRacePoints(int team)=>Standings.FinishOrder.Select((id,index)=>TeamOf(id)==team?Runners.Count-index:0).Sum();
         public int[] TeamRaceOrder()=>Runners.Select(r=>TeamOf(r.Id)).Distinct()

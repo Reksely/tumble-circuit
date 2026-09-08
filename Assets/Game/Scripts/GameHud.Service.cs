@@ -74,6 +74,7 @@ namespace TumbleCircuit
                 case "TEAM_FULL": return "That team is full. The host can swap teammates.";
                 case "ENDLESS_SETUP_INVALID": return "Endless uses one Parcel Panic round.";
                 case "MORE_TEAMS_REQUIRED": return "Place couriers on at least two teams, or enable bot fill.";
+                case "BATTLE_SETUP_INVALID": return "Bloom Battle needs Teams, two teams and eight player slots.";
                 case "TEAM_SETUP_INVALID": return "Choose a race or Parcel Panic, and check your team count and slots.";
                 case "PLAYER_NOT_FOUND": return "That player isn't available.";
                 case "CANNOT_ADD_SELF": return "That's your own profile.";

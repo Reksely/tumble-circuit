@@ -6,6 +6,8 @@ Open `Assets/Game/Scenes/Circuit.unity`, then press Play. The game bootstraps it
 
 Controls: WASD/arrows or left stick to move, Space/controller A to jump and press again in air to dive, Shift/controller X to dash. Touch stick and jump/dash buttons are available. Race courses use ordered checkpoints and respawn; survival courses eliminate on falls. Bloom Hunt is a timed collection course with shared flower pickups, bonus stages, score qualification and a two-point fall penalty. Local play supports up to 31 labeled bots. Practice, knockout and Grand Prix have separate result behavior.
 
+Bloom Battle is the ninth course: two courts, teams of four, block waves, charge flowers, six attacks and team revival. Select it on page two of local course selection, or in a private Teams party with eight slots and two teams. It is not yet in public/event matchmaking. Protocol 8 requires matching client and dedicated-server builds.
+
 Current art direction: `docs/design/cute-world-direction.md`. Cloud and Mallow use a single rounded mass with direct facial features and tiny hands/feet. Original robot and pear-bodied drafts remain development history.
 
 Original Blender project: `ArtSource/courier_assets.blend`. Reproducible asset script and installation evidence are in `ArtSource/README.md`.

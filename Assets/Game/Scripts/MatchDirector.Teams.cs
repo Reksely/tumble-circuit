@@ -15,6 +15,7 @@ namespace TumbleCircuit
         public int WinningTeam=>IsTeamMatch&&Winner>=0?TeamOf(Winner):-1;
         public static readonly Color[] TeamColors={new Color(.2f,.68f,1),new Color(1,.35f,.52f),new Color(.5f,.88f,.3f),new Color(1,.73f,.18f),new Color(.72f,.44f,1),new Color(.35f,1,.85f)};
         public static string TeamName(int team)=>new[]{"SKY","CORAL","LEAF","SUN","LILAC","MINT"}[Mathf.Clamp(team,0,5)];
+        RunnerMotor AutoSpectatorTarget()=> (IsBattle?Runners.FirstOrDefault(r=>r.Active&&TeamOf(r.Id)==TeamOf(LocalPlayerId)):null)??Runners.FirstOrDefault(r=>r.Active)??Player;
         void AssignTeams(int count)
         {
             teamAssignments.Clear();teamLastAlive.Clear();
@@ -30,7 +31,7 @@ namespace TumbleCircuit
         }
         void StartTeamRound()
         {
-            Teams=null;if(!IsTeamMatch||Course.Kind!=CourseKind.Survival)return;
+            Teams=null;if(!IsTeamMatch||Course.Kind!=CourseKind.Survival||IsBattle)return;
             Teams=Course.Root.AddComponent<TeamSurvival>();Teams.Initialize(this);
         }
         public bool CanRevive(int id)=>IsTeamMatch&&Course.Kind==CourseKind.Survival&&!forfeited.Contains(id)&&Runners.Any(r=>r.Id==id&&r.Eliminated&&!r.Qualified);
@@ -43,14 +44,14 @@ namespace TumbleCircuit
         void TickTeams()
         {
             foreach(var runner in Runners.Where(r=>r.Active))teamLastAlive[TeamOf(runner.Id)]=RoundNumber*1000+Elapsed;
-            Teams.Tick(Elapsed);
+            if(IsBattle)Course.Battle.Tick(Elapsed);else Teams.Tick(Elapsed);
             int count=Runners.Select(r=>TeamOf(r.Id)).Distinct().Count();
             int target=RoundNumber==RoundCount?1:Mathf.Max(1,count/2);
-            if(Teams.ActiveTeams<=target)FinishTeamRound(target);
+            if(Runners.Where(r=>r.Active).Select(r=>TeamOf(r.Id)).Distinct().Count()<=target)FinishTeamRound(target);
         }
         void FinishTeamRound(int target=1)
         {
-            var winners=Runners.Where(r=>r.Active).GroupBy(r=>TeamOf(r.Id)).OrderByDescending(g=>g.Count()).ThenBy(g=>g.Key).Take(target).Select(g=>g.Key).ToHashSet();
+            var winners=Runners.Where(r=>r.Active).GroupBy(r=>TeamOf(r.Id)).OrderByDescending(g=>g.Count()).ThenByDescending(g=>IsBattle?Course.Battle.Side(g.Key).Total:0).ThenBy(g=>g.Key).Take(target).Select(g=>g.Key).ToHashSet();
             foreach(var runner in Runners.Where(r=>winners.Contains(TeamOf(r.Id))&&!forfeited.Contains(r.Id))) {
                 Standings.Revive(runner.Id);
                 if(Standings.Qualify(runner.Id)){runner.Eliminated=false;runner.Qualified=true;nextEntrants.Add(runner.Id);Scores[runner.Id]+=100;}

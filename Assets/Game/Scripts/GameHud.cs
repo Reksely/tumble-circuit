@@ -166,14 +166,16 @@ namespace TumbleCircuit
         {
             Clear();
             var a = Box(page, 35, 28, 550, 83, ink);
-            Label(a, game.IsCollection?"COLLECT BLOOMS":game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
+            Label(a, game.IsBattle?"CHARGE ATTACKS · SURVIVE":game.IsCollection?"COLLECT BLOOMS":game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
             Label(a, "ROUND " + game.RoundNumber + " / " + game.RoundCount + "   ·   " + GameCatalog.Courses[game.Course.Index].Name, 20, 50, 520, 26, 15, mint);
             var b = Box(page, 1165, 28, 400, 83, ink);
             counterText = Label(b, "", 18, 12, 362, 36, 27, cream, TextAnchor.MiddleCenter);
             clockText = Label(b, "", 18, 49, 362, 26, 17, mint, TextAnchor.MiddleCenter);
             countdownText = Label(page, "", 450, 270, 700, 180, 120, cream, TextAnchor.MiddleCenter);
             if(game.IsCollection){var info=Box(page,35,192,550,68,ink);raceLabel=Label(info,"",18,6,514,56,20,cream,TextAnchor.MiddleLeft);raceLabel.resizeTextForBestFit=true;raceLabel.resizeTextMinSize=16;raceLabel.resizeTextMaxSize=20;}
+            else if(game.IsBattle){var info=Box(page,35,289,720,42,ink);raceLabel=Label(info,"",16,3,688,36,18,cream,TextAnchor.MiddleLeft);}
             else raceLabel = Label(page, "", 500, 790, 600, 50, 22, cream, TextAnchor.MiddleCenter);
+            if(game.IsBattle)BattleMeters();
             var touch = Box(page, 55, 650, 170, 170, new Color(.08f, .18f, .27f, .55f)); touch.GetComponent<Image>().raycastTarget = true;
             touch.pivot = new Vector2(.5f, .5f); touch.anchoredPosition = new Vector2(140, -735);
             stick = touch.gameObject.AddComponent<TouchStick>();
@@ -260,6 +262,7 @@ namespace TumbleCircuit
             if(game.IsCollection){var order=game.Course.Collection.Order();raceLabel.text="TOP "+game.Standings.Capacity+" QUALIFY · "+(game.Course.Collection.BonusesOpen?"BONUSES OPEN":"BONUSES AFTER 12")+"\nLEADER: "+game.NameOf(order[0])+" · "+game.Course.Collection.Points(order[0])+" BLOOMS";}
             else if(game.IsTeamRace)raceLabel.text=game.TeamRaceSummary();
             else if(game.IsTeamMatch&&p)raceLabel.text="TEAM "+MatchDirector.TeamName(game.TeamOf(p.Id))+" · "+(p.Active?"COLLECT ORBS TO REVIVE YOUR TEAM":"WAITING FOR A TEAMMATE’S REVIVAL ORB");
+            if(game.IsBattle)RefreshBattleMeters();
             if (dashText && p) dashText.text = p.DashCooldown > 0 ? "DASH " + Mathf.CeilToInt(p.DashCooldown) + "s" : "DASH";
             if (tagRect && p)
             {

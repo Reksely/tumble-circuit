@@ -30,6 +30,7 @@ namespace TumbleCircuit
         public RunnerMotor CameraTarget { get; private set; }
         public float Elapsed { get; private set; }
         public float Countdown { get; private set; }
+        public bool IsBattle => Course?.Battle;
         public bool IsEndless => Mode==PlayMode.Endless;
         public float TimeLeft => Mathf.Max(0, RoundDuration - Elapsed);
         public int RoundNumber { get; private set; }
@@ -39,7 +40,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -115,6 +116,7 @@ namespace TumbleCircuit
         public void StartMatch(PlayMode mode, int courseIndex = 0, int bots = 15, int rounds = 3)
         {
             NetworkRace?.StopClient();ResetOnline();
+            if(courseIndex==8){mode=PlayMode.Teams;bots=7;rounds=1;}
             Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice || mode == PlayMode.Endless ? 1 : Mathf.Clamp(rounds, 1, 3);
             if(IsTeamMatch)bots=Mathf.Max(3,bots);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
@@ -138,7 +140,8 @@ namespace TumbleCircuit
             for (int i = 0; i < entrants.Count; i++)
             {
                 Vector3 spawn;
-                if (Course.Kind == CourseKind.Race) spawn = new Vector3((i % 6 - 2.5f) * 1.5f, .15f, 1 - i / 6 * 1.65f);
+                if(IsBattle)spawn=Course.Battle.Spawn(entrants[i]);
+                else if (Course.Kind == CourseKind.Race) spawn = new Vector3((i % 6 - 2.5f) * 1.5f, .15f, 1 - i / 6 * 1.65f);
                 else if(Course.BlockDash)spawn=new Vector3((i%8-3.5f)*1.7f,.2f,-1-i/8*1.6f);
                 else
                 {
@@ -192,27 +195,33 @@ namespace TumbleCircuit
                 if(IsEndless)foreach(var runner in Runners.Where(r=>r.Active))Scores[runner.Id]=Mathf.RoundToInt(Elapsed*100);
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
+                if(IsBattle)Course.Battle.AdvanceWaves(Elapsed,true);
                 if(Course.Rush)Course.Rush.Advance(Elapsed,true);
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
                 if(Course.Collection)Course.Collection.Tick();
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = Course.BlockDash?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
-                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.BlockDash?8:9 * size;
+                    float size = (Course.BlockDash||IsBattle)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = (Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
                     else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
                 if(IsTeamRace&&Phase==MatchPhase.Playing&&TeamRaceDecided())FinishTeamRace();
                 if(Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active)){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
-                if (!CameraTarget || !CameraTarget.Active) CameraTarget = Runners.FirstOrDefault(r => r.Active) ?? Player;
+                if (!CameraTarget || !CameraTarget.Active) CameraTarget = AutoSpectatorTarget();
             }
             else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
         }
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
+            if(IsBattle) {
+                int side=TeamOf(CameraTarget.Id);var origin=BloomBattle.Origin(side);
+                Camera.transform.position=Vector3.Lerp(Camera.transform.position,origin+new Vector3(0,17,-22),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
+                Camera.transform.LookAt(origin+new Vector3(0,0,1));cameraSnap=0;return;
+            }
             if((Course.BlockDash&&Course.Kind==CourseKind.Survival)||IsCollection) {
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
@@ -255,7 +264,7 @@ namespace TumbleCircuit
             else
             {
                 if (!Standings.Eliminate(runner.Id)) return;
-                runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);
+                runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);Course.Battle?.RecordElimination(runner.Id);
                 if (runner.IsLocalHuman) {
                     Sound.Play(SoundCue.Hit);Hud.Toast(IsEndless?"SURVIVED "+SurvivalTime(SurvivalTicks(runner.Id))+" · Spectating":"OUT THIS ROUND · Spectating",5);
                     if(IsEndless&&!IsOnline){Profile.endlessBestTicks=Mathf.Max(Profile.endlessBestTicks,SurvivalTicks(runner.Id));ProfileStore.Save(Profile);}

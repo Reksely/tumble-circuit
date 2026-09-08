@@ -44,10 +44,10 @@ namespace TumbleCircuit.Online
     }
     public sealed class RaceSnapshot {
         public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
-        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;public uint CollectedBlooms;public ushort BloomStage;
+        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;public uint CollectedBlooms;public ushort BloomStage;public BattleSideState[] Battle;
     }
-    public static class RaceProtocol {
-        public const ushort Version=7;
+    public static partial class RaceProtocol {
+        public const ushort Version=8;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -75,6 +75,7 @@ namespace TumbleCircuit.Online
                 if((s.CollectedBlooms&~BloomHunt.ValidMask)!=0||s.BloomStage<1)throw new FormatException("Invalid bloom stage");
                 w.WriteValueSafe(s.CollectedBlooms);w.WriteValueSafe(s.BloomStage);return;
             }
+            if(s.Course==8){WriteBattle(ref w,s);return;}
             var waves=s.BlockWaves??Array.Empty<BlockWaveState>();
             if(waves.Length>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves))throw new FormatException("Too many block waves");
             w.WriteValueSafe((byte)waves.Length);
@@ -113,6 +114,7 @@ namespace TumbleCircuit.Online
                 if((s.CollectedBlooms&~BloomHunt.ValidMask)!=0||s.BloomStage<1||r.Position!=r.Length)throw new FormatException("Invalid bloom stage");
                 s.BlockWaves=Array.Empty<BlockWaveState>();s.BridgeTimers=Array.Empty<float>();return s;
             }
+            if(s.Course==8){ReadBattle(ref r,s);return s;}
             r.ReadValueSafe(out byte waveCount);
             if(waveCount>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves)||(waveCount>0&&s.Course!=4&&s.Course!=6))throw new FormatException("Invalid block waves");
             s.BlockWaves=new BlockWaveState[waveCount];

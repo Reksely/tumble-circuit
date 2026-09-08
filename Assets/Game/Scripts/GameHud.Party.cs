@@ -109,6 +109,7 @@ namespace TumbleCircuit
         void SelectPartyMode(string mode)
         {
             draft.mode=mode;
+            if(mode!="teams")draft.playlist=draft.playlist.Select(i=>i==8?4:i).ToArray();
             if(mode=="endless")draft.playlist=new[]{4};
             if(mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}
             RouteDraftScreen();
@@ -120,11 +121,13 @@ namespace TumbleCircuit
             for(int i=0;i<modes.Length;i++){string mode=modes[i];LobbyButton(page,PartyModeName(mode),50+i*379,130,363,66,draft.mode==mode?lobbyYellow:lobbyBlue,()=>SelectPartyMode(mode),29);}
             LobbyText(page,PartyModeDescription(draft.mode),60,209,1470,45,25);
             var options=LobbyPlate(page,50,284,350,475,lobbyPurple,"Match options");
+            bool battle=draft.playlist.Contains(8);
             LobbyText(options,"MATCH SETUP",15,14,320,52,29);
-            LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24);
+            LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24).interactable=!battle;
             LobbyButton(options,"BOT FILL / "+(draft.botFill?"ON":"OFF"),20,171,310,63,draft.botFill?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},24);
             LobbyButton(options,"ABILITIES / "+(draft.abilities?"ON":"OFF"),20,257,310,63,draft.abilities?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.abilities=!draft.abilities;RouteDraftScreen();},24);
-            if(draft.mode=="teams")LobbyButton(options,"TEAMS / "+draft.teamCount,20,343,310,63,lobbyBlue,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},24);
+            if(draft.mode=="teams")LobbyButton(options,"TEAMS / "+draft.teamCount,20,343,310,63,lobbyBlue,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},24).interactable=!battle;
+            if(battle)LobbyText(options,"BLOOM BATTLE · 2 TEAMS OF 4",12,413,326,42,17,tint:mint);
             LobbyText(page,"YOUR ROUNDS",445,280,635,47,29,TextAnchor.MiddleLeft);
             LobbyText(page,draft.mode=="endless"?"ENDLESS USES PARCEL PANIC":"SELECT A ROUND TO CHOOSE ITS MAP",830,290,710,31,18,TextAnchor.MiddleRight,tint:mint);
             for(int i=0;i<draft.playlist.Length;i++){
@@ -140,10 +143,10 @@ namespace TumbleCircuit
         void PartyMapPicker(int round)
         {
             PartyHeader("CHOOSE MAP · ROUND "+(round+1),RouteDraftScreen);servicePage=ServicePage.Playlist;
-            var courses=Enumerable.Range(0,GameCatalog.Courses.Length).Where(i=>draft.mode!="teams"||MatchDirector.SupportsTeams(i)).ToArray();
+            var courses=Enumerable.Range(0,GameCatalog.Courses.Length).Where(i=>draft.mode=="teams"?MatchDirector.SupportsTeams(i):i!=8).ToArray();
             for(int n=0;n<courses.Length;n++){
                 int id=courses[n];var course=GameCatalog.Courses[id];bool selected=draft.playlist[round]==id;
-                var tile=CourseCard(page,id,50+n%4*379,170+n/4*291,360,263,()=>{draft.playlist[round]=id;RouteDraftScreen();},selected);tile.name="Choose map "+id;
+                var tile=CourseCard(page,id,50+n%4*379,170+n/4*291,360,263,()=>{draft.playlist[round]=id;if(id==8){draft.maxPlayers=8;draft.teamCount=2;}RouteDraftScreen();},selected);tile.name="Choose map "+id;
             }
             LobbyText(page,draft.mode=="teams"?"Maps that support team play are shown.":"Pick a map for this round. You can use a map more than once.",55,809,1470,57,24);
         }

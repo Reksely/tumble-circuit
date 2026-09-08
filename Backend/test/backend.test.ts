@@ -557,3 +557,17 @@ test('friendship capacity survives concurrent acceptances and removing a request
   assert.equal((await request('DELETE','/v1/social/friends/'+a.playerId,pending.accessToken)).status,200);
   assert.equal((await request('GET','/v1/social',pending.accessToken)).body.outgoing.length,0);
 });
+
+test('Bloom Battle is a two-team eight-slot course and its allocation keeps the playlist and team assignments',async()=>{
+  const a=await guest('Battle Host');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,playlist:[8]})).body.error,'BATTLE_SETUP_INVALID');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',teamCount:4,playlist:[8]})).body.error,'BATTLE_SETUP_INVALID');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',teamCount:2,maxPlayers:16,playlist:[8]})).body.error,'BATTLE_SETUP_INVALID');
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',teamCount:2,maxPlayers:8,playlist:[8]})).body;
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const started=await request('POST',`/v1/parties/${room.id}/start`,a.accessToken);
+  assert.equal(started.status,200);
+  const snapshot=(await request('GET','/v1/parties/'+room.id,a.accessToken)).body;
+  const allocation=(await request('POST',`/internal/matches/${snapshot.match.id}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7798'})).body;
+  assert.deepEqual(allocation.playlist,[8]);assert.equal(allocation.mode,'teams');assert.equal(allocation.teamCount,2);assert.equal(allocation.maxPlayers,8);
+});

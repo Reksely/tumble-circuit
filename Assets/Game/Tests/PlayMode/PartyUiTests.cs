@@ -12,6 +12,19 @@ namespace TumbleCircuit.Tests
     public sealed class PartyUiTests
     {
         static Button Button(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name==name);
+        [UnityTest] public IEnumerator NinthCourseIsReachableAndStartsTwoTeamsOfFour()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Course browser test").AddComponent<MatchDirector>();
+            yield return null;game.GoHome();game.Hud.CourseSelect();yield return null;
+            Button("›").onClick.Invoke();yield return null;Button("Local course 8").onClick.Invoke();yield return null;
+            Assert.IsFalse(Button("PRACTICE →").interactable);Assert.IsFalse(Button("GRAND PRIX →").interactable);
+            Assert.IsFalse(Button("BOTS: 7").interactable);Assert.IsFalse(Button("ROUNDS: 1").interactable);
+            Assert.IsNotNull(Object.FindObjectsByType<RawImage>(FindObjectsSortMode.None).Single(i=>i.name=="Course picture 8").texture);
+            Button("TEAM PRACTICE →").onClick.Invoke();yield return null;
+            Assert.IsTrue(game.IsBattle);Assert.AreEqual(8,game.Runners.Count);Assert.AreEqual(4,game.Runners.Count(r=>game.TeamOf(r.Id)==0));
+            foreach(var r in game.Runners)Assert.Less(Mathf.Abs(r.transform.position.x-BloomBattle.Origin(game.TeamOf(r.Id)).x),8);
+            game.GoHome();yield return null;
+        }
         [UnityTest] public IEnumerator RosterPagesExposeAll32MembersAndClampAfterDepartures()
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Roster UI game").AddComponent<MatchDirector>();
@@ -55,14 +68,17 @@ namespace TumbleCircuit.Tests
             typeof(GameHud).GetMethod("RouteDraftScreen",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hud,null);
             yield return null;
             Button("Round 2").onClick.Invoke();yield return null;
-            Assert.AreEqual(GameCatalog.Courses.Length,Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Count(b=>b.name.StartsWith("Choose map ")));
+            Assert.AreEqual(GameCatalog.Courses.Length-1,Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Count(b=>b.name.StartsWith("Choose map ")));
+            Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="Choose map 8"),"Battle requires team mode.");
             Button("Choose map 5").onClick.Invoke();yield return null;
             CollectionAssert.AreEqual(new[]{0,5},draft.playlist);
             Button("TEAMS").onClick.Invoke();yield return null;
             Assert.GreaterOrEqual(draft.maxPlayers,4);
             Button("Round 1").onClick.Invoke();yield return null;
             Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="Choose map 3"),"Orbital Sweep is not a team map.");
-            Button("Choose map 4").onClick.Invoke();yield return null;
+            Button("Choose map 8").onClick.Invoke();yield return null;
+            Assert.AreEqual(8,draft.maxPlayers);Assert.AreEqual(2,draft.teamCount);
+            Assert.IsFalse(Button("PLAYERS / 8").interactable);Assert.IsFalse(Button("TEAMS / 2").interactable);
             Button("ENDLESS").onClick.Invoke();yield return null;
             CollectionAssert.AreEqual(new[]{4},draft.playlist);
             Assert.IsFalse(Button("Round 1").interactable);Assert.IsFalse(Button("+ ROUND").interactable);Assert.IsFalse(Button("− ROUND").interactable);

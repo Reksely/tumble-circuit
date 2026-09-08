@@ -27,8 +27,9 @@ export class Lobbies {
     ensure(!(await db.query('SELECT 1 FROM lobby_members WHERE player_id=$1', [player])).rowCount, 409, 'ALREADY_IN_PARTY');
   }
   validateTeams(o: LobbyOptions) {
+    if(o.playlist.includes(8))ensure(o.mode==='teams'&&o.maxPlayers===8&&(o.teamCount??2)===2,400,'BATTLE_SETUP_INVALID');
     if(o.mode==='endless')ensure(o.playlist.length===1&&o.playlist[0]===4,400,'ENDLESS_SETUP_INVALID');
-    if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>[0,1,2,4,5,6].includes(i)),400,'TEAM_SETUP_INVALID');
+    if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>[0,1,2,4,5,6,8].includes(i)),400,'TEAM_SETUP_INVALID');
   }
   teamCapacity(max: number, teams: number, team: number) { return Math.floor(max/teams)+(team<max%teams?1:0); }
   async assignTeams(db: DB,id: string,max: number,teams: number) {
@@ -174,7 +175,7 @@ export class Lobbies {
       }
       ensure(rows.every(x => x.ready), 409, 'PLAYERS_NOT_READY');
       ensure(rows.length > 1 || room.bot_fill || room.mode==='endless', 409, 'MORE_PLAYERS_REQUIRED');
-      if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>[0,1,2,4,5,6].includes(i)),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
+      if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>[0,1,2,4,5,6,8].includes(i)),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
       const match = randomUUID();
       await db.query("INSERT INTO matches(id,lobby_id,state) VALUES($1,$2,'allocating')", [match, id]);
       await db.query('INSERT INTO match_players(match_id,player_id,team_id) SELECT $1,player_id,team_id FROM lobby_members WHERE lobby_id=$2', [match, id]);

@@ -15,6 +15,7 @@ namespace TumbleCircuit
         public const float CellWidth=2, CellHeight=1.3f, Front=15, Back=-12, HalfWidth=8, HalfDepth=9;
         public const int RushMaxActiveWaves=6;
         public bool IsRush {get;private set;}
+        public int TeamFilter {get;private set;}=-1;
         public const uint ValidMask=(1u<<(Columns*Rows))-1;
         sealed class Wave {
             public int Id; public float Start,Z; public uint Broken;
@@ -24,7 +25,7 @@ namespace TumbleCircuit
         MatchDirector match;
         public int WaveNumber {get;private set;}
         public IReadOnlyList<DashBlock> ActiveBlocks=>waves.SelectMany(w=>w.Cells).Where(b=>b&&b.gameObject.activeSelf).ToArray();
-        public void Initialize(MatchDirector director,bool rush=false) {match=director;IsRush=rush;}
+        public void Initialize(MatchDirector director,bool rush=false,int team=-1) {match=director;IsRush=rush;TeamFilter=team;}
         public static float RushStart(int id)=>2+(id/3)*5.5f+(id%3)*.7f;
         public static float RushSpeed(int id)=>4+(id%3)*.9f;
         public static float RushFront(int id)=>id%3==0?36:id%3==1?78:132;
@@ -106,7 +107,7 @@ namespace TumbleCircuit
                     if(collide&&match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing){Physics.SyncTransforms();ResolveSweptContacts(w,oldZ,z);}
                     if(id+1>WaveNumber) {
                         WaveNumber=id+1;
-                        if(!IsRush&&match.Phase==MatchPhase.Playing)match.Hud.Toast("WAVE "+WaveNumber+" · "+Instruction(id),3);
+                        if(!IsRush&&TeamFilter<0&&match.Phase==MatchPhase.Playing)match.Hud.Toast("WAVE "+WaveNumber+" · "+Instruction(id),3);
                     }
                 }
             }
@@ -116,7 +117,7 @@ namespace TumbleCircuit
         void ResolveSweptContacts(Wave w,float oldZ,float z)
         {
             foreach(var runner in match.Runners) {
-                if(!runner.Active)continue;
+                if(!runner.Active||(TeamFilter>=0&&match.TeamOf(runner.Id)!=TeamFilter))continue;
                 bool carried=false;
                 foreach(var cell in w.Cells) {
                     if(!cell||!cell.gameObject.activeSelf)continue;
@@ -136,7 +137,7 @@ namespace TumbleCircuit
         }
         public bool Touch(DashBlock cell,RunnerMotor runner)
         {
-            if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing||!runner.Active||!cell.gameObject.activeSelf)return false;
+            if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing||!runner.Active||!cell.gameObject.activeSelf||(TeamFilter>=0&&match.TeamOf(runner.Id)!=TeamFilter))return false;
             if(cell.Kind==DashBlockKind.Danger){match.Fall(runner);return true;}
             if(cell.Kind==DashBlockKind.Fragile&&runner.IsBreaking&&Vector3.Dot(runner.transform.forward,Vector3.forward)>.2f) {
                 var wave=waves.FirstOrDefault(w=>w.Id==cell.WaveId);if(wave==null)return false;
@@ -158,9 +159,9 @@ namespace TumbleCircuit
             }
         }
         void Update(){if(match&&!match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing)Advance(match.Elapsed,false);}
-        public RunnerCommand Assist(RunnerMotor runner)
+        public RunnerCommand Assist(RunnerMotor runner,Vector3? goal=null)
         {
-            var p=runner.transform.position;
+            var p=transform.InverseTransformPoint(runner.transform.position);
             var wave=waves.Where(w=>w.Z>p.z-1&&(!IsRush||w.Z-p.z<15)).OrderBy(w=>w.Z).FirstOrDefault();
             float targetX=Mathf.Sin(runner.Id*2.7f)*4;
             bool jump=false;
@@ -181,6 +182,7 @@ namespace TumbleCircuit
             }
             float targetZ=-2-runner.Id%3*.6f;
             if(match.Teams&&match.Teams.State.Active&&(wave==null||wave.Z-p.z>6)) {targetX=match.Teams.State.Position.x;targetZ=match.Teams.State.Position.z;}
+            if(goal.HasValue&&(wave==null||wave.Z-p.z>6)){var local=transform.InverseTransformPoint(goal.Value);targetX=local.x;targetZ=local.z;}
             return new RunnerCommand{Move=Vector2.ClampMagnitude(new Vector2((targetX-p.x)*1.4f,(targetZ-p.z)*.65f),1),Jump=jump&&runner.Grounded};
         }
     }

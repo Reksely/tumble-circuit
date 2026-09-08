@@ -8,13 +8,13 @@ namespace TumbleCircuit
     public struct RevivalOrbState {public bool Active;public Vector3 Position;public float NextSpawn;}
     public sealed class TeamSurvival : MonoBehaviour
     {
-        MatchDirector match;GameObject orb;
+        MatchDirector match;GameObject orb;int teamFilter=-1;Vector3 origin;
         readonly List<int> eliminated=new List<int>();
         public RevivalOrbState State {get;private set;}
         public int ActiveTeams=>match.Runners.Where(r=>r.Active).Select(r=>match.TeamOf(r.Id)).Distinct().Count();
-        public void Initialize(MatchDirector game)
+        public void Initialize(MatchDirector game,int team=-1,Vector3 offset=default)
         {
-            match=game;State=new RevivalOrbState{NextSpawn=8};
+            match=game;teamFilter=team;origin=offset;State=new RevivalOrbState{NextSpawn=8};
             var prefab=Resources.Load<GameObject>("RevivalOrb");
             orb=prefab?Instantiate(prefab,transform):WorldArt.Shape("Revival orb",PrimitiveType.Sphere,Vector3.zero,Vector3.one*.85f,GameCatalog.Mint,transform,false);
             orb.name="Revival orb";
@@ -31,14 +31,14 @@ namespace TumbleCircuit
         {
             if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing)return;
             if(!State.Active&&elapsed>=State.NextSpawn) {
-                Vector3 point=SafePoint(new Vector3(UnityEngine.Random.Range(-5.5f,5.5f),.1f,UnityEngine.Random.Range(-4,4)));
+                Vector3 point=SafePoint(origin+new Vector3(UnityEngine.Random.Range(-5.5f,5.5f),.1f,UnityEngine.Random.Range(-4,4)));
                 State=new RevivalOrbState{Active=true,Position=point+Vector3.up*.95f,NextSpawn=State.NextSpawn};
             }
             if(State.Active)foreach(var runner in match.Runners)if(TryCollect(runner))break;
         }
         public bool TryCollect(RunnerMotor runner)
         {
-            if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing||!State.Active||!runner.Active||Vector3.Distance(runner.transform.position+Vector3.up*.85f,State.Position)>1.1f)return false;
+            if(!match.HasSimulationAuthority||match.Phase!=MatchPhase.Playing||!State.Active||!runner.Active||(teamFilter>=0&&match.TeamOf(runner.Id)!=teamFilter)||Vector3.Distance(runner.transform.position+Vector3.up*.85f,State.Position)>1.1f)return false;
             State=new RevivalOrbState{NextSpawn=match.Elapsed+UnityEngine.Random.Range(6f,12f)};
             int id=eliminated.Where(i=>match.TeamOf(i)==match.TeamOf(runner.Id)&&match.CanRevive(i)).DefaultIfEmpty(-1).First();
             if(id>=0) {
@@ -50,8 +50,9 @@ namespace TumbleCircuit
         }
         Vector3 SafePoint(Vector3 preferred)
         {
-            var candidates=new List<Vector3>{new Vector3(Mathf.Clamp(preferred.x,-6.5f,6.5f),.1f,Mathf.Clamp(preferred.z,-6.5f,6.5f))};
-            for(int z=-6;z<=6;z+=2)for(int x=-6;x<=6;x+=2)candidates.Add(new Vector3(x,.1f,z));
+            var local=preferred-origin;
+            var candidates=new List<Vector3>{origin+new Vector3(Mathf.Clamp(local.x,-6.5f,6.5f),.1f,Mathf.Clamp(local.z,-6.5f,6.5f))};
+            for(int z=-6;z<=6;z+=2)for(int x=-6;x<=6;x+=2)candidates.Add(origin+new Vector3(x,.1f,z));
             foreach(var point in candidates.OrderBy(v=>(v-preferred).sqrMagnitude))
                 if(!Physics.OverlapBox(point+Vector3.up*.9f,new Vector3(.5f,.85f,.5f),Quaternion.identity,~0,QueryTriggerInteraction.Ignore).Any(c=>c.GetComponent<DashBlock>()||c.GetComponent<RunnerMotor>()))return point;
             return candidates[0];

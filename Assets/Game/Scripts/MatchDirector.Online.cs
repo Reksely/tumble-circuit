@@ -25,6 +25,7 @@ namespace TumbleCircuit
             if(allocation.mode!="knockout"&&allocation.mode!="grand_prix"&&allocation.mode!="teams"&&allocation.mode!="endless")throw new ArgumentException("Unsupported race mode");
             if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>!SupportsTeams(i))||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
             if(allocation.mode=="endless"&&(allocation.playlist.Length!=1||allocation.playlist[0]!=4))throw new ArgumentException("Invalid endless allocation");
+            if(allocation.playlist.Contains(8)&&(allocation.mode!="teams"||allocation.teamCount!=2||allocation.maxPlayers!=8||allocation.players.GroupBy(p=>p.team).Any(g=>g.Count()>4)))throw new ArgumentException("Invalid battle allocation");
             onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
             Mode=allocation.mode=="endless"?PlayMode.Endless:allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
             entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;
@@ -56,7 +57,7 @@ namespace TumbleCircuit
         {
             return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
                 Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
-                Orb=Teams?Teams.State:default,CollectedBlooms=Course.Collection?Course.Collection.Collected:0,BloomStage=(ushort)(Course.Collection?Course.Collection.Stage:0),
+                Battle=Course.Battle?Course.Battle.Capture():null,Orb=Teams?Teams.State:default,CollectedBlooms=Course.Collection?Course.Collection.Collected:0,BloomStage=(ushort)(Course.Collection?Course.Collection.Stage:0),
                 BridgeTimers=Course.Rush?Course.Rush.Capture(Elapsed):Array.Empty<float>(),
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
@@ -86,10 +87,11 @@ namespace TumbleCircuit
             }
             if(Teams)Teams.Apply(s.Orb);
             if(Course.Collection)Course.Collection.Apply(s.CollectedBlooms,s.BloomStage,s.Runners);
-            if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
+            if(IsBattle)Course.Battle.Apply(s.Elapsed,s.Battle);
+            else if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
             else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(Course.Rush)Course.Rush.Apply(s.Elapsed,s.BridgeTimers);
-            if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:Runners.FirstOrDefault(r=>r.Active)??Player??Runners.FirstOrDefault();
+            if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:AutoSpectatorTarget()??Runners.FirstOrDefault();
             if(newRound)Hud.Race();
             if(newRound||previous!=Phase) {
                 if(Phase==MatchPhase.RoundResults)Hud.RoundResults();
