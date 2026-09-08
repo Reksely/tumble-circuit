@@ -222,7 +222,7 @@ namespace TumbleCircuit
         static void Arch(float z, string words, Color color)
         {
             foreach (int side in new[] { -1, 1 })
-                WorldArt.Shape("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Ink, parent);
+                WorldArt.Shape("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Mint, parent);
             WorldArt.Shape("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
             WorldArt.Sign(words, new Vector3(0, 5.5f, z - .33f), .135f, parent, GameCatalog.Ink);
         }
@@ -236,8 +236,9 @@ namespace TumbleCircuit
                 WorldArt.Shape("Cloud", PrimitiveType.Sphere, new Vector3(x, -5 - random.Next(8), z), new Vector3(9 + random.Next(8), 3, 6 + random.Next(7)), new Color(.78f, .92f, .96f), parent, false);
                 if (i % 4 == 0)
                 {
-                    WorldArt.Shape("Transit float", PrimitiveType.Cube, new Vector3(x, -2, z), new Vector3(5, 1, 5), floor, parent, false);
-                    WorldArt.Shape("Parcel", PrimitiveType.Cube, new Vector3(x, 0, z), Vector3.one * 2.5f, GameCatalog.Cream, parent, false);
+                    FestivalPresentation.GardenIsland(parent,new Vector3(x,-2,z),3.5f,floor);
+                    FestivalPresentation.Tree(parent,new Vector3(x,-1.6f,z),2f,i%8==0?new Color(1,.72f,.80f):new Color(.69f,.84f,.54f));
+                    FestivalPresentation.Flower(parent,new Vector3(x-2,-1.7f,z-1),1.2f,GameCatalog.Orange);
                 }
             }
         }

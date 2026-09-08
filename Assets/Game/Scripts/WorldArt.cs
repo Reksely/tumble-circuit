@@ -22,7 +22,7 @@ namespace TumbleCircuit
         }
         public static Transform Robot(Transform parent, Color paint, TumbleCircuit.Services.EquippedSlots outfit=null)
         {
-            var prefab = Resources.Load<GameObject>("CourierRobot");
+            var prefab = Resources.Load<GameObject>("CourierBuddy");
             if (prefab)
             {
                 var instance = Object.Instantiate(prefab, parent).transform;
@@ -31,7 +31,7 @@ namespace TumbleCircuit
                 {
                     var materials = r.sharedMaterials;
                     for (int i = 0; i < materials.Length; i++)
-                        if (materials[i] && materials[i].name.Contains("Courier_Orange")) materials[i] = Material(paint);
+                        if (materials[i] && (materials[i].name.Contains("Courier_Orange")||materials[i].name.Contains("Buddy_Fur"))) materials[i] = Material(paint);
                     r.sharedMaterials = materials;
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);

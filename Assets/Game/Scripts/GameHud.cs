@@ -70,7 +70,7 @@ namespace TumbleCircuit
         }
         RectTransform Box(Transform parent, float x, float y, float w, float h, Color c)
         {
-            var r = Rect(parent, x, y, w, h, "Panel"); var image = r.gameObject.AddComponent<RoundedPanel>(); image.Radius=(w>=1500||h<=12)?0:12; image.color = c; image.raycastTarget = false; return r;
+            var r = Rect(parent, x, y, w, h, "Panel"); var image = r.gameObject.AddComponent<RoundedPanel>(); image.Radius=(w>=1500||h<=12)?0:20; image.color = c; image.raycastTarget = false; return r;
         }
         Text Label(Transform parent, string value, float x, float y, float w, float h, int size, Color c, TextAnchor align = TextAnchor.UpperLeft)
         {
@@ -109,11 +109,11 @@ namespace TumbleCircuit
         public void Home()
         {
             game.RefreshPaint();Clear(); Header("COURIER CLUB / SEASON 01");
-            Box(page, 0, 95, 770, 755, ink);
-            Label(page, "THE SKY IS YOUR PLAYGROUND", 62, 162, 650, 30, 18, mint);
-            Label(page, "DELIVER\nSOME CHAOS.", 58, 211, 720, 190, 76, cream);
-            Label(page, "Jump. Dive. Dash.\nOne wild route to the podium.", 65, 423, 620, 95, 29, new Color(.75f, .83f, .88f));
-            Button(page, "ONLINE COURIER CLUB   →", 65, 561, 630, 92, mint, OpenClub);
+            Box(page, 25, 120, 735, 700, new Color(1,.96f,.90f,.97f));
+            Label(page, "A LITTLE WORLD OF WONDER", 62, 162, 650, 30, 18, ink);
+            Label(page, "TINY FEET.\nBIG ADVENTURES.", 58, 211, 690, 190, 61, ink);
+            Label(page, "A happy hop. A silly tumble.\nBring your friends along!", 65, 423, 620, 95, 29, ink);
+            Button(page, "LET’S PLAY TOGETHER   →", 65, 561, 630, 92, mint, OpenClub);
             Button(page, "PRACTICE & CUSTOM", 65, 673, 304, 64, cream, () => CourseSelect());
             Button(page, "GARAGE", 389, 673, 306, 64, orange, OpenOnlineGarage);
             Button(page, "HOW TO PLAY", 65, 766, 210, 45, ink, Tutorial, 18);

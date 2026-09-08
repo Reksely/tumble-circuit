@@ -39,3 +39,9 @@ Installer and checksum retained on the external drive under `/Volumes/HermesData
 The captain's cap is a free starter unlock. Other items use server catalog prices and earned bolts; previewing does not grant ownership. Antenna/battery entries restore the original look through the same equipment slots.
 
 `render_wardrobe.py` renders the original models together into `wardrobe_preview.png`. This is an off-screen Blender art preview, not a gameplay screenshot.
+
+## Current character direction: cloud courier
+
+The owner requested a very cute, rounded Kirby-adventure-inspired world on 8 September. `create_buddy.py` generates our original petal-eared, pear-bodied `CourierBuddy.fbx`, its editable `courier_buddy.blend` and `buddy_preview.png`. It uses the existing Head/Body/limb pivots and stat-neutral wearable slots. The earlier robot source is retained as development history; the runtime now loads CourierBuddy. No Nintendo models, textures, maps, icons or audio are used.
+
+`DevelopmentArtCapture` can render the actual Unity home scene in a separate batch editor with `TC_ART_CAPTURE` set to a local PNG path and `-executeMethod TumbleCircuit.Editor.GameBuild.Play` (omit `-nographics`). It renders into a texture without operating the owner's game window. Its UI is temporarily moved onto the render camera for the capture, so native screen-overlay sharpness should be checked separately.

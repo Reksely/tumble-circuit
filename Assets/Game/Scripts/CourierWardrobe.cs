@@ -18,7 +18,7 @@ namespace TumbleCircuit
             Attach(robot,"Head",outfit.head);
             Attach(robot,"Body",outfit.back);
             if(!string.IsNullOrEmpty(outfit.head)&&outfit.head!="head_none")
-                foreach(var part in robot.GetComponentsInChildren<Transform>())if(part.name.StartsWith("Antenna_",StringComparison.Ordinal))part.gameObject.SetActive(false);
+                foreach(var part in robot.GetComponentsInChildren<Transform>())if((part.name.StartsWith("Antenna_",StringComparison.Ordinal)||part.name.StartsWith("EarPetal_",StringComparison.Ordinal)))part.gameObject.SetActive(false);
             if(!string.IsNullOrEmpty(outfit.back)&&outfit.back!="back_none")
                 foreach(var part in robot.GetComponentsInChildren<Transform>())if(part.name=="Courier_Backpack"||part.name=="Backpack_Seal")part.gameObject.SetActive(false);
         }

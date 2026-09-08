@@ -164,7 +164,7 @@ namespace TumbleCircuit
             hitCooldown = .7f; Stun = .5f; knockback = impulse; vertical = Mathf.Max(vertical, 5.6f);
             if (IsLocalHuman) { match.Sound.Play(SoundCue.Hit); match.Hud.Toast("BUMP! Shake it off"); }
         }
-        public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; if (IsLocalHuman) match.Hud.Toast("BATTERY FULL · Dash ready"); }
+        public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; if (IsLocalHuman) match.Hud.Toast("A LITTLE BOOST · Dash ready"); }
         public void Teleport(Vector3 point)
         {
             controller.enabled = false; transform.position = point; controller.enabled = true;

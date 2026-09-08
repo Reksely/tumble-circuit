@@ -65,7 +65,7 @@ namespace TumbleCircuit
             Camera.backgroundColor = GameCatalog.Hex("88BCCB"); Camera.nearClipPlane = .15f; Camera.farClipPlane = 270; Camera.fieldOfView = 53;
             RenderSettings.fog = true; RenderSettings.fogColor = Camera.backgroundColor; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 85; RenderSettings.fogEndDistance = 220;
             RenderSettings.ambientLight = new Color(.68f, .78f, .87f); RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 2.1f; sun.color=new Color(1,.94f,.84f);
+            var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.65f; sun.color=new Color(1,.94f,.84f);
             sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(40, -35, 0);
             FestivalPresentation.Lighting(Camera,transform);
             Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);

@@ -8,7 +8,7 @@ Build in the installed Unity 6.0 LTS + URP, original Blender assets, data-driven
 
 ## Identity
 
-Toy robot couriers compete in an airborne delivery festival. Persimmon orange, mint, midnight ink and cream form the interface; courses use violet, turquoise and hazard yellow. Robots have segmented boots, screen faces, antennae, and backpack batteries. Map architecture is an airy transit network with giant route signs and hovering platforms. No Stumble Guys branding, characters, copied maps, audio, or textures.
+Per the owner’s 8 September steering, very cute petal-eared cloud couriers compete in a floating garden festival. Apricot, mint, lavender, cream and soft plum form the palette. Characters have rounded pear bodies, expressive cream faces, rosy cheeks, mitten hands and soft shoes. Floating meadows, candy-colored trees, flowers, cloud clusters and pastel arches establish a warm storybook platformer world. See `cute-world-direction.md` for the Kirby-inspired visual qualities and original character distinctions. No Stumble Guys branding, characters, copied maps, audio, or textures.
 
 Distinct mechanic: route charge. Clean traversal and charge pads provide a short dash/shield choice; hazard placement creates visible risk/reward routes. Race placement still depends on movement skill. Cosmetics never change movement stats.
 
