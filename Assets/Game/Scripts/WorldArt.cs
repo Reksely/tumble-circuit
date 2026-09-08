@@ -30,14 +30,15 @@ namespace TumbleCircuit
         }
         public static Transform Robot(Transform parent, Color paint, TumbleCircuit.Services.EquippedSlots outfit=null)
         {
-            var prefab = Resources.Load<GameObject>("CourierBuddy");
+            var prefab = Resources.Load<GameObject>(outfit?.body=="body_mallow"?"CourierMallowRound":"CourierBuddy");
+            if(!prefab)prefab=Resources.Load<GameObject>("CourierBuddy");
             if (prefab)
             {
                 var instance = Object.Instantiate(prefab, parent).transform;
                 instance.localPosition = Vector3.zero;
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())
                 {
-                    if(r.name.StartsWith("Eye_")||r.name.StartsWith("Rosy_")||r.name=="Smile")
+                    if(r.name.StartsWith("Eye_")||r.name.StartsWith("Rosy_")||r.name.StartsWith("MallowInner_")||r.name=="Smile")
                         r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                     var materials = r.sharedMaterials;
                     for (int i = 0; i < materials.Length; i++)

@@ -23,7 +23,7 @@ namespace TumbleCircuit.Online
         void Update() {
             if(!game)return;
             if(game.IsOnline&&game.Player&&game.Phase==MatchPhase.Playing)game.Player.SetCommand(game.Player.RouteAssistCommand());
-            if(game.IsOnline&&game.Player&&Time.unscaledTime>=nextProgress){nextProgress=Time.unscaledTime+5;Debug.Log("TC_SMOKE_PROGRESS slot="+game.LocalPlayerId+" z="+game.Player.Progress.ToString("F1")+" checkpoint="+game.Player.Checkpoint+" grounded="+game.Player.Grounded);}
+            if(game.IsOnline&&game.Player&&Time.unscaledTime>=nextProgress){nextProgress=Time.unscaledTime+5;Debug.Log("TC_SMOKE_PROGRESS slot="+game.LocalPlayerId+" z="+game.Player.Progress.ToString("F1")+" checkpoint="+game.Player.Checkpoint+" grounded="+game.Player.Grounded+" model="+game.Player.Visual.name);}
             if(game.IsOnline&&game.RoundNumber!=round){round=game.RoundNumber;Debug.Log("TC_SMOKE_ROUND "+round+" slot="+game.LocalPlayerId);}
             if(game.IsOnline&&game.Phase==MatchPhase.Podium&&!reported){reported=true;Debug.Log("TC_SMOKE_PODIUM winner="+game.Winner+" slot="+game.LocalPlayerId+" finishers="+game.Standings.FinishOrder.Count);}
             if(Time.unscaledTime-started>480){Debug.LogError("TC_SMOKE_TIMEOUT");Application.Quit(3);}

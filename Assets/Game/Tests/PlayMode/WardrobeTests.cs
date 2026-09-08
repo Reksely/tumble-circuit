@@ -12,9 +12,9 @@ namespace TumbleCircuit.Tests
         [UnityTest]public IEnumerator WearablesFollowNativePivotsAndKeepGameplayCollisionUnchanged()
         {
             string[] heads={"head_captain","head_crown","head_orbit"};
-            foreach(string head in heads) {
+            foreach(string body in new[]{"body_cloud","body_mallow"})foreach(string head in heads) {
                 var owner=new GameObject("Wardrobe fit test");
-                var robot=WorldArt.Robot(owner.transform,GameCatalog.Orange,new EquippedSlots{head=head,back="back_jets"});
+                var robot=WorldArt.Robot(owner.transform,GameCatalog.Orange,new EquippedSlots{body=body,head=head,back="back_jets"});
                 yield return null;
                 var transforms=robot.GetComponentsInChildren<Transform>();
                 var hat=transforms.First(t=>t.parent&&t.parent.name=="Head"&&(t.name.Contains("Cap")||t.name.Contains("Crown")||t.name.Contains("Headphones")));

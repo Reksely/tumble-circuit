@@ -35,3 +35,7 @@ Our implementation should combine soft character shading and contact shadows wit
 Visually inspected the home and Let's Play Hub screenshots in the official [Stumble Guys Events guide](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/102-what-are-events-let-s-play-hub/). Use a central large character on a quiet backdrop; profile and currencies across the top; compact Shop, Customize, Friends/Clubs buttons on the left; Missions and Party on the right; event cards lower right; pass progression lower left; Events/Ranked/Tournaments along the bottom; and a prominent yellow Play button at bottom right. Replace the large cream marketing panel. Wire controls to actual game behavior.
 
 All meshes, textures, branding, and UI artwork remain created for this game. This document records the visual target; it does not claim the redesign, mode parity, or production release is complete.
+
+### Second playable silhouette — Mallow
+
+`docs/design/mallow-character-2026-09-08.md` records the new GUI-authored orb creature with short soft ears and a tucked tail. The new `CourierMallowRound` prefab is distinct from the rejected pear draft, which remains unused. A separate persistent character slot selects Cloud or Mallow without changing paint or gameplay collision.

@@ -86,8 +86,8 @@ namespace TumbleCircuit
         public void FrameShowcase(bool centered)
         {
             if(Phase!=MatchPhase.Home)return;
-            Camera.transform.position=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(0,3.8f,-10.5f);
-            Camera.transform.LookAt(new Vector3(centered?2.3f:0,1.5f,0));Camera.fieldOfView=centered?45:48;
+            Camera.transform.position=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(-2.4f,3.8f,-10.5f);
+            Camera.transform.LookAt(new Vector3(centered?2.3f:-2.4f,centered?1.5f:1.25f,0));Camera.fieldOfView=centered?45:48;
         }
         public void PreviewCosmetic(TumbleCircuit.Services.CosmeticItem item)
         {
@@ -95,7 +95,7 @@ namespace TumbleCircuit
             var outfit=OutfitFor(LocalPlayerId)??new TumbleCircuit.Services.EquippedSlots();
             Color paint=GameCatalog.Paints[AppearancePaint];
             if(item.slot=="paint"){int index=Array.IndexOf(GameCatalog.PaintIds,item.id);if(index>=0)paint=GameCatalog.Paints[index];}
-            else if(item.slot=="head")outfit.head=item.id;else if(item.slot=="back")outfit.back=item.id;
+            else if(item.slot=="body")outfit.body=item.id;else if(item.slot=="head")outfit.head=item.id;else if(item.slot=="back")outfit.back=item.id;
             var root=homeRobot.parent;Destroy(homeRobot.gameObject);homeRobot=WorldArt.Robot(root,paint,outfit);
         }
         public void TurnShowcase(float degrees){if(homeRobot)homeRobot.parent.Rotate(0,degrees,0);}

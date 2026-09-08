@@ -42,6 +42,7 @@ namespace TumbleCircuit
             bool character=Environment.GetEnvironmentVariable("TC_ART_CHARACTER")=="1";
             if(character)
             {
+                if(Environment.GetEnvironmentVariable("TC_ART_BODY")=="body_mallow")game.PreviewCosmetic(new TumbleCircuit.Services.CosmeticItem{id="body_mallow",slot="body"});
                 game.Camera.transform.position=new Vector3(2.3f,2.5f,-6);
                 game.Camera.transform.LookAt(new Vector3(2.3f,1.65f,0));
                 game.enabled=false;

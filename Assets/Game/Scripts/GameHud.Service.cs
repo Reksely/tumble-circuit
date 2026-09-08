@@ -205,16 +205,16 @@ namespace TumbleCircuit
         bool wardrobeShop;
         void OpenOnlineGarage() {wardrobeShop=false;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
         void OpenShop() {wardrobeShop=true;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
-        string wardrobeSlot="head",previewCosmetic;
+        string wardrobeSlot="body",previewCosmetic;
         void OnlineGarageScreen()
         {
             game.FrameShowcase(false);Clear();Header(wardrobeShop?"SHOP":"CUSTOMIZE");servicePage=ServicePage.Garage;
             Box(page,30,118,880,692,ink);
             Label(page,"MAKE IT YOURS",65,145,810,65,45,cream);
             Label(page,"Try a look. Keep your skills.",67,213,805,40,23,mint);
-            string[] slots={"paint","head","back"},names={"PAINT","HEADWEAR","BACKPACKS"};
+            string[] slots={"body","paint","head","back"},names={"CHARACTER","PAINT","HEADWEAR","BACKPACKS"};
             for(int i=0;i<slots.Length;i++) {
-                string slot=slots[i];Button(page,names[i],65+i*270,275,250,54,wardrobeSlot==slot?mint:cream,()=>{wardrobeSlot=slot;previewCosmetic=null;OnlineGarageScreen();},21);
+                string slot=slots[i];Button(page,names[i],65+i*205,275,193,54,wardrobeSlot==slot?mint:cream,()=>{wardrobeSlot=slot;previewCosmetic=null;OnlineGarageScreen();},21);
             }
             var catalog=(serviceCatalog?.cosmetics??Array.Empty<CosmeticItem>()).Where(c=>c.slot==wardrobeSlot&&(wardrobeShop||service.Profile.inventory.Contains(c.id))).ToArray();
             var selected=catalog.FirstOrDefault(c=>c.id==previewCosmetic)??catalog.FirstOrDefault(c=>service.Profile.equipment.Any(e=>e.cosmetic_id==c.id))??catalog.FirstOrDefault();

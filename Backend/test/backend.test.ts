@@ -321,3 +321,23 @@ test('Petal Rush is selectable in private playlists and unknown course IDs are r
   assert.equal(room.status,200); assert.deepEqual(room.body.playlist,[6]);
   assert.equal((await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,playlist:[6,4,6],revision:room.body.revision})).status,200);
 });
+
+test('starter characters persist independently of paint and reach party and race equipment', async () => {
+  const [a,b]=await Promise.all([guest('Mallow'),guest('Cloud')]);
+  let profile=(await request('GET','/v1/me',a.accessToken)).body;
+  assert.ok(profile.inventory.includes('body_cloud'));assert.ok(profile.inventory.includes('body_mallow'));
+  assert.equal(profile.equipment.find((e:{slot:string})=>e.slot==='body').cosmetic_id,'body_cloud');
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'body_unknown'})).status,403);
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'body_mallow'})).status,200);
+  profile=(await request('GET','/v1/me',a.accessToken)).body;
+  assert.equal(profile.bolts,0);assert.equal(profile.equipment.find((e:{slot:string})=>e.slot==='paint').cosmetic_id,'paint_tangerine');
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,maxPlayers:2,playlist:[6]})).body;
+  assert.equal(room.members.find((p:{id:string})=>p.id===a.playerId).equipment.body,'body_mallow');
+  await request('POST','/v1/parties/join',b.accessToken,{code:room.code});
+  for(const p of [a,b])await request('POST',`/v1/parties/${room.id}/ready`,p.accessToken,{ready:true});
+  const started=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body;
+  const allocation=await request('POST',`/internal/matches/${started.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
+  assert.equal(allocation.status,200);
+  assert.equal(allocation.body.players.find((p:{id:string})=>p.id===a.playerId).equipment.body,'body_mallow');
+  assert.equal(allocation.body.players.find((p:{id:string})=>p.id===b.playerId).equipment.body,'body_cloud');
+});

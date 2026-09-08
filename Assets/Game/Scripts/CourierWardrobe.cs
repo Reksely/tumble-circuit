@@ -8,6 +8,7 @@ namespace TumbleCircuit
     public static class CourierWardrobe
     {
         public static EquippedSlots FromProfile(ServiceProfile profile) => new EquippedSlots {
+            body=profile?.equipment?.FirstOrDefault(e=>e.slot=="body")?.cosmetic_id,
             paint=profile?.equipment?.FirstOrDefault(e=>e.slot=="paint")?.cosmetic_id,
             head=profile?.equipment?.FirstOrDefault(e=>e.slot=="head")?.cosmetic_id,
             back=profile?.equipment?.FirstOrDefault(e=>e.slot=="back")?.cosmetic_id
@@ -20,7 +21,7 @@ namespace TumbleCircuit
             if(!string.IsNullOrEmpty(outfit.head)&&outfit.head!="head_none")
                 foreach(var part in robot.GetComponentsInChildren<Transform>())if((part.name.StartsWith("Antenna_",StringComparison.Ordinal)||part.name.StartsWith("EarPetal_",StringComparison.Ordinal)))part.gameObject.SetActive(false);
             if(!string.IsNullOrEmpty(outfit.back)&&outfit.back!="back_none")
-                foreach(var part in robot.GetComponentsInChildren<Transform>())if(part.name=="Courier_Backpack"||part.name=="Backpack_Seal")part.gameObject.SetActive(false);
+                foreach(var part in robot.GetComponentsInChildren<Transform>())if(part.name=="Courier_Backpack"||part.name=="Backpack_Seal"||part.name=="MallowTail")part.gameObject.SetActive(false);
         }
         static void Attach(Transform robot,string pivot,string id)
         {

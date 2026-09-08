@@ -50,3 +50,7 @@ Course 4's floating-disk backdrop is replaced by GUI-authored Blender terrain an
 ### Moving-block race — 8 September, 08:58 UTC
 
 Petal Rush is selectable in practice, Grand Prix and private playlists. Authoritative wall destruction, bridge collapse/recovery, low lasers, checkpoints and late-client state are implemented. The final full integration suite passed 40/40, with all eight test couriers finishing; native practice reached its podium with fifteen bots qualified. Backend tests passed 18/18. A two-client dedicated race with reconnect settled correctly. Final signed Mac rendering and native route selection were inspected. Evidence: `docs/release/petal-rush-verification-2026-09-08.md`. Remaining mode breadth, production art/hosting and App Store requirements are still outstanding.
+
+### Second round character — 8 September, 09:21 UTC
+
+Mallow adds a second Blender GUI-authored round silhouette, free starter ownership and a persistent Character slot independent of paint and wearables. Existing and new players receive both bodies. All 43 Unity and 19 backend checks passed; a real two-client race with reconnect carried the distinct bodies and settled correctly. The final signed Mac build was inspected for saved selection, garage placement and three headwear previews. Evidence: `docs/release/mallow-verification-2026-09-08.md`. The game is left open with Mallow equipped. Full cast, graphics, mode breadth, production hosting and App Store requirements remain unfinished.

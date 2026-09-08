@@ -107,7 +107,7 @@ namespace TumbleCircuit
             }
             LobbyText(eventCard.transform,eventTime,17,202,326,36,18,tint:new Color(1,.88f,.33f));
 
-            LobbyText(page,GameCatalog.PaintNames[game.AppearancePaint],552,663,496,38,24);
+            LobbyText(page,(game.OutfitFor(game.LocalPlayerId)?.body=="body_mallow"?"MALLOW":"CLOUD")+" · "+GameCatalog.PaintNames[game.AppearancePaint],552,663,496,38,24);
             var progress=LobbyButton(page,"",30,749,393,117,lobbyPurple,OpenLobbyProfile);progress.name="Progress";
             LobbyIcon(progress.transform,7,7,6,110);LobbyText(progress.transform,"COURIER ROAD",116,12,260,35,25);
             LobbyText(progress.transform,account!=null?"LEVEL "+(1+account.xp/250)+"  ·  "+(account.xp%250)+" / 250 XP":"YOUR ADVENTURE STARTS HERE",119,52,252,24,15);
