@@ -104,7 +104,18 @@ export class Lobbies {
   }
   async queue(player: string, mode: PublicMode | 'event' = 'knockout', eventId?: string) {
     return transaction(this.pool, async db => {
-      await this.available(db, player);
+      // Play is resumable across Home navigation, retries and client restarts.
+      // Keep live/private rooms intact; only retire this player's completed public seat.
+      await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [player]);
+      const existing=(await db.query(`SELECT l.* FROM lobbies l JOIN lobby_members m ON m.lobby_id=l.id
+        WHERE m.player_id=$1 FOR UPDATE OF l`,[player])).rows[0];
+      if(existing) {
+        if(existing.visibility==='private'||!['finished','closed'].includes(existing.state)) {
+          await db.query('UPDATE lobby_members SET last_seen=now() WHERE player_id=$1',[player]);
+          return this.view(db,existing.id,player);
+        }
+        await this.removeMember(db,player,existing);
+      }
       let eventOptions: LobbyOptions | undefined;
       if(mode==='event') {
         const event=(await db.query('SELECT playlist FROM events WHERE id=$1 AND starts_at<=now() AND ends_at>now()',[eventId])).rows[0];
@@ -165,12 +176,16 @@ export class Lobbies {
     return transaction(this.pool, async db => {
       const room = await this.lock(db, id, player);
       ensure(!['allocating','playing'].includes(room.state), 409, 'MATCH_IN_PROGRESS');
-      await db.query('DELETE FROM lobby_members WHERE player_id=$1', [player]);
-      const next = await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id LIMIT 1', [id]);
-      if (!next.rows[0]) await db.query("UPDATE lobbies SET state='closed' WHERE id=$1", [id]);
-      else if (room.host_id === player) await db.query('UPDATE lobbies SET host_id=$2 WHERE id=$1', [id, next.rows[0].player_id]);
-      await this.bump(db, id); return { left: true };
+      await this.removeMember(db,player,room); return { left: true };
     });
+  }
+  // Caller holds the room lock, so host transfer and closing share the same transaction.
+  private async removeMember(db: DB, player: string, room: pg.QueryResultRow) {
+    await db.query('DELETE FROM lobby_members WHERE player_id=$1 AND lobby_id=$2',[player,room.id]);
+    const next=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id LIMIT 1',[room.id])).rows[0];
+    if(!next)await db.query("UPDATE lobbies SET state='closed' WHERE id=$1",[room.id]);
+    else if(room.host_id===player)await db.query('UPDATE lobbies SET host_id=$2 WHERE id=$1',[room.id,next.player_id]);
+    await this.bump(db,room.id);
   }
   async start(player: string, id: string, automatic = false) {
     return transaction(this.pool, async db => {

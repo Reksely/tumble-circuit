@@ -406,7 +406,7 @@ test('public mode selection is validated and concurrent Classic and Teams entran
   const team=rooms[1].body;
   assert.equal(team.mode,'teams');assert.equal(team.max_players,16);assert.equal(team.team_count,4);
   assert.ok([0,1,2,5,6].includes(team.playlist[0]));assert.equal(team.playlist[1],4);assert.equal(team.bot_fill,true);
-  assert.equal((await request('POST','/v1/queue',players[1].accessToken)).body.error,'ALREADY_IN_PARTY');
+  assert.equal((await request('POST','/v1/queue',players[1].accessToken)).body.id,team.id);
 });
 
 test('concurrent squad queues enforce sixteen slots and four balanced human teams',async()=>{
@@ -738,4 +738,28 @@ test('maintenance safely reduces a legacy public queue before allocation',async(
   await service.lobbies.maintain();
   const current=(await request('GET','/v1/parties/'+room.id,a.accessToken)).body;
   assert.equal(current.max_players,12);assert.equal(current.members.length,1);assert.equal(current.state,'allocating');
+});
+
+
+test('Play resumes existing rooms and queues again after a public finish',async()=>{
+  const {a,b,room,match}=await publicMatch();
+  const host=room.host_id===a.playerId?a:b,other=host===a?b:a;
+  const resume=()=>request('POST','/v1/queue',host.accessToken,{mode:'survival'});
+  assert.equal((await resume()).body.id,room.id); // Allocation cannot be abandoned by another Play.
+  await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
+  assert.equal((await resume()).body.id,room.id);
+  await service.matches.settle(match,'alpha',[
+    {playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:true}]);
+  const attempts=await Promise.all([resume(),resume()]);
+  assert.ok(attempts.every(r=>r.status===200&&r.body.state==='waiting'&&r.body.queue_key==='survival'));
+  assert.equal(attempts[0].body.id,attempts[1].body.id);
+  assert.notEqual(attempts[0].body.id,room.id);
+  const previous=(await request('GET','/v1/parties/'+room.id,other.accessToken)).body;
+  assert.equal(previous.host_id,other.playerId);assert.equal(previous.members.length,1);
+  await request('POST','/v1/queue',other.accessToken,{mode:'survival'});
+  assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[room.id])).rows[0].state,'closed');
+  const friend=await guest('Private Friend');
+  const privateRoom=(await request('POST','/v1/parties',friend.accessToken,options)).body;
+  assert.equal((await request('POST','/v1/queue',friend.accessToken)).body.id,privateRoom.id);
+  assert.equal((await request('GET','/v1/party',friend.accessToken)).body.party.visibility,'private');
 });
