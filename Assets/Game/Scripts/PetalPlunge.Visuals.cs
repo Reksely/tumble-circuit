@@ -53,7 +53,7 @@ namespace TumbleCircuit
         {
             ViewLayer=Mathf.Clamp(layer,0,Layers-1);
             for(int i=0;i<TileCount;i++)visuals[i].gameObject.SetActive(i/TilesPerLayer>=ViewLayer&&!Gone(i,clock));
-            foreach(var runner in match.Runners)runner.Visual.gameObject.SetActive(LayerAt(runner.transform.position.y)>=ViewLayer);
+            foreach(var runner in match.Runners)runner.SetArenaVisible(LayerAt(runner.transform.position.y)>=ViewLayer);
         }
     }
 }

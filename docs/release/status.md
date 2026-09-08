@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Courier departure checkpoint: eliminated visuals and colliders now leave play, revival and replica authority remain correct, and Petal tier changes cannot restore departed bodies. Focused tests and signed native Prism spectator captures are recorded in `docs/release/runner-participation-verification-2026-09-08.md`. Bot policy and floor balance are next.
+
 Gameplay readability checkpoint: shared HUD, spectator/touch states, settings overlap and Orbital framing are updated; 43 focused checks and the signed native walkthrough pass. Evidence and remaining limitations: `docs/release/gameplay-hud-verification-2026-09-08.md`. Bot behavior, floor balance, world art and broader release scope remain active.
 
 Hands-on audit completed before further implementation, 8 September: every course was entered, representative rounds and menu/session flows captured, and input/online coverage limits recorded in `docs/release/hands-on-audit-2026-09-08.md`. It confirms extreme Petal pacing, bot formations, HUD clutter, camera obstruction and inconsistent pages/results. This is evidence of outstanding work, not a production readiness pass.

@@ -62,6 +62,7 @@ namespace TumbleCircuit
         {
             if(!IsTeamMatch)return;
             var marker=WorldArt.Shape("Team color",PrimitiveType.Cylinder,new Vector3(0,.055f,0),new Vector3(1.7f,.025f,1.7f),TeamColors[TeamOf(runner.Id)],runner.transform,false);
+            runner.TeamMarker=marker.transform;marker.SetActive(!runner.Eliminated);
             marker.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
     }

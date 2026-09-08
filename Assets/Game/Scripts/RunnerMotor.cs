@@ -13,10 +13,22 @@ namespace TumbleCircuit
     {
         public int Id;
         public string DisplayName;
-        public bool IsBot, Qualified, Eliminated;
+        public bool IsBot;
+        bool qualified, eliminated, restoringReplica, arenaVisible=true;
+        public bool Qualified { get=>qualified; set { qualified=value; RefreshParticipation(); } }
+        public bool Eliminated {
+            get=>eliminated;
+            set {
+                bool departing=value&&!eliminated&&Visual&&!restoringReplica&&match&&match.Phase==MatchPhase.Playing;
+                eliminated=value;
+                if(departing)RunnerDepartureEffect.Show(transform.position,match.Course.Root.transform);
+                RefreshParticipation();
+            }
+        }
         public int Checkpoint;
         public float Furthest;
         public Transform Visual;
+        public Transform TeamMarker;
         public Vector3 RespawnPoint;
         public Vector3 Velocity { get; private set; }
         public float DashCooldown { get; private set; }
@@ -43,7 +55,17 @@ namespace TumbleCircuit
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;
             Visual = WorldArt.Robot(transform, paint, game.OutfitFor(id));
+            RefreshParticipation();
         }
+        void RefreshParticipation()
+        {
+            // Departed runners keep their replicated state, but no body can block survivors.
+            if(controller)controller.enabled=!replica&&Active;
+            if(Visual)Visual.gameObject.SetActive(!Eliminated&&arenaVisible);
+            if(TeamMarker)TeamMarker.gameObject.SetActive(!Eliminated&&arenaVisible);
+            if(!Active){command=default;Velocity=Vector3.zero;}
+        }
+        public void SetArenaVisible(bool visible){arenaVisible=visible;RefreshParticipation();}
         static string BotName(int id)
         {
             string[] names = { "Noodle", "Zippy", "Rivet", "Pixel", "Boop", "Mochi", "Sprocket", "Pebble", "Comet", "Waffle", "Orbit", "Pogo", "Toast", "Biscuit", "Copper", "Bleep" };
@@ -135,9 +157,11 @@ namespace TumbleCircuit
             }
             return result;
         }
-        public void SetReplica(bool value) {replica=value;controller.enabled=!value;replicaPosition=transform.position;replicaRotation=transform.rotation;}
+        public void SetReplica(bool value) {replica=value;RefreshParticipation();replicaPosition=transform.position;replicaRotation=transform.rotation;}
         public void ApplyReplica(Online.RaceRunnerState state,bool snap) {
+            restoringReplica=snap;
             replicaGrounded=(state.Flags&8)!=0;replicaDiving=(state.Flags&16)!=0;Qualified=(state.Flags&1)!=0;Eliminated=(state.Flags&2)!=0;Checkpoint=state.Checkpoint;Velocity=state.Velocity;
+            restoringReplica=false;
             DashCooldown=state.Dash;Stun=state.Stun;replicaPosition=state.Position;replicaRotation=Quaternion.Euler(0,state.Yaw,0);
             if(snap||Vector3.Distance(transform.position,state.Position)>4) {transform.position=replicaPosition;transform.rotation=replicaRotation;}
         }
@@ -150,7 +174,7 @@ namespace TumbleCircuit
         public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; if (IsLocalHuman) match.Hud.Toast("A LITTLE BOOST · Dash ready"); }
         public void Teleport(Vector3 point)
         {
-            controller.enabled = false; transform.position = point; controller.enabled = true;
+            controller.enabled = false; transform.position = point; controller.enabled = !replica&&Active;
             vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; dashBurst=0; hasDived = false;
         }
         public void MoveWithObstacle(Vector3 movement)
