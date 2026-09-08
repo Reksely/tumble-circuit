@@ -118,6 +118,11 @@ namespace TumbleCircuit.Editor
         {
             Prepare(); Build("Builds/macOS/Tumble Circuit.app", BuildTarget.StandaloneOSX, BuildOptions.Development);
         }
+        // Stage a review build without replacing an owner's running playtest.
+        public static void BuildMacCandidate()
+        {
+            Prepare(); Build("Builds/candidate/Tumble Circuit.app", BuildTarget.StandaloneOSX, BuildOptions.Development);
+        }
         [MenuItem("Tumble Circuit/Export iOS")]
         public static void BuildIOS()
         {

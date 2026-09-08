@@ -136,7 +136,7 @@ namespace TumbleCircuit
         void StartRound()
         {
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
-            RoundNumber++; Elapsed = 0; Countdown = 3.5f; Phase = MatchPhase.Countdown;
+            RoundNumber++; Elapsed = 0; Countdown = IsOnline?5.5f:3.5f; Phase = MatchPhase.Countdown;
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : Mathf.Max(1, entrants.Count / 2);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;

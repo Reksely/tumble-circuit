@@ -143,6 +143,27 @@ namespace TumbleCircuit
             }
             return courts[team].Assist(runner,target);
         }
+        public RunnerCommand Opponent(RunnerMotor runner)
+        {
+            int team=match.TeamOf(runner.Id);Vector3? target=null;
+            var teammates=match.Runners.Where(r=>r.Active&&match.TeamOf(r.Id)==team).ToArray();
+            if(revival[team].State.Active) {
+                var point=revival[team].State.Position;
+                if(teammates.OrderBy(r=>(r.transform.position-point).sqrMagnitude).ThenBy(r=>r.Id).FirstOrDefault()==runner)target=point;
+            }
+            if(!target.HasValue) {
+                float best=float.PositiveInfinity;
+                for(int id=0;id<4;id++)if(Available(team,id)) {
+                    var point=PickupPosition(team,id,sides[team].Cycle);
+                    float distance=Vector3.Distance(point,runner.transform.position),cost=distance;
+                    // Prefer a pickup for which this courier is the nearest contender.
+                    foreach(var other in teammates)if(other!=runner&&Vector3.Distance(point,other.transform.position)<distance)cost+=5;
+                    cost+=(id+runner.Id)%4*.6f;
+                    if(cost<best){best=cost;target=point;}
+                }
+            }
+            return courts[team].Opponent(runner,target);
+        }
         public BattleSideState[] Capture()
         {
             var result=(BattleSideState[])sides.Clone();

@@ -12,7 +12,7 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class CosmeticItem { public string id, name, slot, asset_key, rarity; public int price; public bool available; }
     [Serializable] public sealed class CatalogResponse { public CosmeticItem[] cosmetics; }
     [Serializable] public sealed class PartySnapshot {
-        public string id, code, host_id, visibility, mode, state; public int max_players, revision,team_count=2;
+        public string id, code, host_id, visibility, mode, state, queue_key, created_at; public int max_players, revision,team_count=2;
         public int[] playlist; public bool bot_fill, abilities; public PartyMember[] members; public MatchSummary match;
     }
     [Serializable] public sealed class PartyMember { public string id, name; public bool ready;public int team_id; public EquippedSlots equipment; }
@@ -33,12 +33,20 @@ namespace TumbleCircuit.Services
         public int target, reward_bolts, progress; public int[] playlist;
     }
     [Serializable] public sealed class EventsResponse { public string serverTime; public EventItem[] events; }
+    [Serializable] public sealed class PassResponse { public string season,title,endsAt,serverTime;public int xp,level,cost;public bool premium;public PassTier[] tiers; }
+    [Serializable] public sealed class PassTier { public int tier,xp,freeBolts,premiumBolts;public string cosmetic;public bool freeClaimed,premiumClaimed; }
+    [Serializable] public sealed class MissionsResponse { public string serverTime;public MissionItem[] missions; }
+    [Serializable] public sealed class MissionItem { public string id,key,period,title,metric,endsAt;public int target,progress,bolts,xp;public bool claimed; }
+    [Serializable] public sealed class SeasonRequest { public string season;public SeasonRequest(string s){season=s;} }
+    [Serializable] public sealed class PassClaimRequest { public string season,track;public int tier;public PassClaimRequest(string s,int t,string k){season=s;tier=t;track=k;} }
+    [Serializable] public sealed class MissionClaimRequest { public string key;public MissionClaimRequest(string k){key=k;} }
     [Serializable] public sealed class ApiError { public string error; }
     [Serializable] public sealed class EmptyResponse { }
     [Serializable] public sealed class NameRequest { public string name; public NameRequest(string value) { name=value; } }
     [Serializable] public sealed class RefreshRequest { public string refreshToken; public RefreshRequest(string value) { refreshToken=value; } }
     [Serializable] public sealed class JoinRequest { public string code; public JoinRequest(string value) { code=value; } }
     [Serializable] public sealed class QueueRequest { public string mode; public QueueRequest(string value) { mode=value; } }
+    [Serializable] public sealed class EventQueueRequest { public string mode="event",eventId; public EventQueueRequest(string value) { eventId=value; } }
     [Serializable] public sealed class TeamRequest {public string playerId;public int team,revision;public TeamRequest(string id,int t,int r){playerId=id;team=t;revision=r;}}
     [Serializable] public sealed class ReadyRequest { public bool ready; public ReadyRequest(bool value) { ready=value; } }
     [Serializable] public sealed class CosmeticRequest { public string cosmeticId; public CosmeticRequest(string value) { cosmeticId=value; } }

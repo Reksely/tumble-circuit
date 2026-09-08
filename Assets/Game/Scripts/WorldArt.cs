@@ -36,6 +36,7 @@ namespace TumbleCircuit
             {
                 var instance = Object.Instantiate(prefab, parent).transform;
                 instance.localPosition = Vector3.zero;
+                instance.localScale=Vector3.Scale(instance.localScale,new Vector3(.92f,1,1));
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())
                 {
                     if(r.name.StartsWith("Eye_")||r.name.StartsWith("Rosy_")||r.name.StartsWith("MallowInner_")||r.name=="Smile")

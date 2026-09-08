@@ -9,6 +9,7 @@ import { Progression } from './progression.js';
 import { Lobbies } from './lobbies.js';
 import { Social } from './social.js';
 import { Matches } from './matches.js';
+import { Rewards } from './rewards.js';
 
 export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean }
 const uuid = z.string().uuid().transform(value=>value.toLowerCase());
@@ -24,6 +25,7 @@ export async function createApp(c: Config) {
     bodyLimit: 32768, requestTimeout: 15000, trustProxy: false });
   const auth = new Auth(c.pool, c.signingKey, c.ticketKey), progression = new Progression(c.pool), lobbies = new Lobbies(c.pool), matches = new Matches(c.pool, auth);
   const social = new Social(c.pool,lobbies);
+  const rewards = new Rewards(c.pool);
   const identities = new WeakMap<FastifyRequest,ReturnType<Auth['verify']>>();
   const identity = (r: FastifyRequest) => {
     let value = identities.get(r);
@@ -71,6 +73,14 @@ export async function createApp(c: Config) {
   app.post('/v1/cosmetics/buy', async r => progression.buy(await actor(r), z.object({ cosmeticId: id }).strict().parse(r.body).cosmeticId));
   app.post('/v1/cosmetics/equip', async r => progression.equip(await actor(r), z.object({ cosmeticId: id }).strict().parse(r.body).cosmeticId));
   app.get('/v1/events', async r => progression.events(await actor(r)));
+  app.get('/v1/pass',async r=>rewards.pass(await actor(r)));
+  app.get('/v1/missions',async r=>rewards.missions(await actor(r)));
+  app.post('/v1/missions/claim',async r=>rewards.claimMission(await actor(r),z.object({key:z.string().regex(/^(daily|weekly)_(play|finish|win):\d{4}-\d{2}-\d{2}$/)}).strict().parse(r.body).key));
+  app.post('/v1/pass/unlock',async r=>rewards.unlock(await actor(r),z.object({season:z.string().regex(/^\d{4}-\d{2}$/)}).strict().parse(r.body).season));
+  app.post('/v1/pass/claim',async r=>{
+    const player=await actor(r),b=z.object({season:z.string().regex(/^\d{4}-\d{2}$/),tier:z.number().int().min(1).max(12),track:z.enum(['free','premium'])}).strict().parse(r.body);
+    return rewards.claimPass(player,b.season,b.tier,b.track);
+  });
   app.post('/v1/events/claim', async r => progression.claim(await actor(r), z.object({ eventId: id }).strict().parse(r.body).eventId));
   app.get('/v1/social',async r=>social.snapshot(await actor(r)));
   app.post('/v1/social/presence',async r=>social.presence(await actor(r)));
@@ -91,8 +101,9 @@ export async function createApp(c: Config) {
   app.post('/v1/parties/join', async r => lobbies.join(await actor(r), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z2-9]{6}$/) }).strict().parse(r.body).code));
   app.post('/v1/queue', async r => {
     const player=await actor(r);
-    const options=z.object({mode:z.enum(['knockout','teams']).default('knockout')}).strict().parse(r.body??{});
-    return lobbies.queue(player,options.mode);
+    const options=z.object({mode:z.enum(['knockout','teams','grand_prix','endless','survival','battle','event']).default('knockout'),eventId:z.string().min(1).max(40).optional()}).strict()
+      .refine(o=>o.mode==='event'?!!o.eventId:o.eventId===undefined).parse(r.body??{});
+    return lobbies.queue(player,options.mode,options.eventId);
   });
   app.get('/v1/parties/:id', async r => lobbies.view(c.pool, roomId(r), await actor(r)));
   app.patch('/v1/parties/:id', async r => {

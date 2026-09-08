@@ -9,7 +9,7 @@ namespace TumbleCircuit
     public struct BlockWaveState { public int Id; public uint Broken; }
 
     // A fixed floor and deterministic wave schedule. Only the authority changes broken masks.
-    public sealed class BlockDashArena : MonoBehaviour
+    public sealed partial class BlockDashArena : MonoBehaviour
     {
         public const int Columns=8, Rows=3, MaxActiveWaves=3;
         public const float CellWidth=2, CellHeight=1.3f, Front=15, Back=-12, HalfWidth=8, HalfDepth=9;

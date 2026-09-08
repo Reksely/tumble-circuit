@@ -76,12 +76,14 @@ namespace TumbleCircuit
             tagRect=Rect(page,0,0,34,30,"Player marker");
             Symbol(tagRect,"Marker shadow",HudSymbol.Shape.Marker,0,0,34,hudBackground);
             Symbol(tagRect,"Marker",HudSymbol.Shape.Marker,3,1,28,lobbyYellow);
+            CreateRoundSelection();
             UpdateRace();
         }
 
         void UpdateRace()
         {
             if(!clockText || game.Course==null)return;
+            UpdateRoundSelection();
             var p=game.Player;
             bool live=game.Phase==MatchPhase.Playing;
             bool active=p&&p.Active;
@@ -107,7 +109,7 @@ namespace TumbleCircuit
                 seconds/60+":"+(seconds%60).ToString("00");
             clockText.color=game.TimeLeft<=10&&!game.IsEndless?new Color(1,.65f,.58f):Color.white;
             raceIntro.gameObject.SetActive(game.Phase==MatchPhase.Countdown);
-            countdownText.text=game.Phase==MatchPhase.Countdown?Mathf.CeilToInt(game.Countdown).ToString():live&&game.Elapsed<.7f?"GO!":"";
+            countdownText.text=game.Phase==MatchPhase.Countdown?Mathf.Min(3,Mathf.CeilToInt(game.Countdown)).ToString():live&&game.Elapsed<.7f?"GO!":"";
             if(game.IsBattle)RefreshBattleMeters();
             matchDetail.text=spectating?"":game.IsTeamRace?game.TeamRaceSummary():game.IsCollection?
                 "LEADER  "+game.NameOf(game.Course.Collection.Order()[0])+"  "+game.Course.Collection.Points(game.Course.Collection.Order()[0]):"";

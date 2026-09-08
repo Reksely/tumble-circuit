@@ -73,14 +73,14 @@ namespace TumbleCircuit
             leftHand?.Pose(hand,spread);rightHand?.Pose(-hand,-spread);
             if(pose==CourierPose.Idle&&!reduced&&time%9<1.25f)rightHand?.Pose(Mathf.Sin(time*20)*18,-58);
             float squash=pose==CourierPose.Jump?1.055f:pose==CourierPose.Dive?.93f:pose==CourierPose.Run?1-Mathf.Abs(stride)*.035f:1+Mathf.Sin(time*2)*.009f;
-            squash-=Mathf.Clamp01(landing)*.12f;
+            squash-=Mathf.Clamp01(landing)*.07f;
             float tilt=pose==CourierPose.Dive?30:pose==CourierPose.Run?7*pace:pose==CourierPose.Stunned?-15:0;
             float roll=pose==CourierPose.Stunned?Mathf.Sin(time*24)*14:pose==CourierPose.Celebrate?Mathf.Sin(time*5)*5:pose==CourierPose.Out?5:0;
             float bob=pose==CourierPose.Run?Mathf.Abs(stride)*.065f:pose==CourierPose.Celebrate?Mathf.Abs(Mathf.Sin(time*5))*.13f:pose==CourierPose.Idle?Mathf.Sin(time*2)*.012f:0;
             if(reduced){squash=1;tilt=0;roll=0;bob=0;}
             float blend=1-Mathf.Exp(-Mathf.Max(0,smoothing)*16);
             blendTilt=Mathf.Lerp(blendTilt,tilt,blend);blendRoll=Mathf.Lerp(blendRoll,roll,blend);
-            float wide=1/Mathf.Sqrt(squash);
+            float wide=Mathf.Min(1.035f,1/Mathf.Sqrt(squash));
             transform.localScale=Vector3.Scale(restScale,new Vector3(Mathf.Lerp(wide,squash,verticalAxis.x),Mathf.Lerp(wide,squash,verticalAxis.y),Mathf.Lerp(wide,squash,verticalAxis.z)));
             var turn=Quaternion.Euler(blendTilt,0,blendRoll);transform.localRotation=turn*restRotation;
             Vector3 center=Vector3.up*.85f;transform.localPosition=restPosition+center-turn*center+Vector3.up*bob;

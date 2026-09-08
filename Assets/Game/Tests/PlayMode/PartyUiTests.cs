@@ -53,8 +53,8 @@ namespace TumbleCircuit.Tests
                     room.visibility="public";room.host_id=client.PlayerId;room.max_players=16;room.team_count=4;
                     typeof(GameHud).GetMethod("PartyScreen",flags).Invoke(hud,null);yield return null;
                     Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name.StartsWith("Change team ")||b.name=="READY UP"||b.name=="START RACE"||b.name=="EDIT RULES & MAPS"));
-                    Assert.IsNotNull(Button("CANCEL SEARCH"));
-                    Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="Waiting for more players"));
+                    Assert.IsNotNull(Button("CANCEL"));
+                    Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="SEARCHING…"));
                 }finally{serviceField.SetValue(hud,previous);busyField.SetValue(hud,false);game.GoHome();}
             }
             yield return null;

@@ -105,3 +105,10 @@ Acceptance: one native walkthrough covering lobby → modes → match → result
 - [ ] Complete one focused regression pass on changed systems, a signed native build and dedicated reconnect/settlement where authority or replication changed. Judge art and enjoyment from native play, separately from test counts.
 
 The next playable checkpoint comprises the approved character, a clean shared HUD, believable Prism opponents, a balanced Petal Plunge and coherent core pages. Remaining mode families, production hosting, ranked/tournaments, account recovery, real-device QA and App Store preparation stay in the larger backlog. New mode expansion resumes after this quality checkpoint has been playtested.
+
+
+## Owner steering after the improved HUD — 2026-09-08
+
+The owner approved the improved UI direction, asked for slightly narrower versions of the same cute characters, and prioritized online availability, random map selection, automatic bot filling without labels, independent bot behavior, purchasable shop inventory, a real pass, and separate polished missions/events. This supersedes the earlier no-proportion-change note. The owner was actively playing; preserve the running build while preparing an isolated candidate.
+
+Implementation checkpoint and verification: `docs/release/public-play-and-rewards-2026-09-08.md`. Remaining visual work includes authored environment composition and more expressive event/key art, followed by native playtesting and release work. Menu functionality and simulation passes alone do not establish production-ready art or an App Store-ready game.

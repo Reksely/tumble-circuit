@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Current candidate checkpoint: all main modes have public queue routes with random compatible playlists and single-human bot filling; the shop opens purchasable items; the Garden Pass and daily/weekly missions have persisted server-authoritative rewards; events have online Play routes; characters are 8% narrower and every course family now has an opponent policy separate from the traversal fixture. 39 backend and 52 distinct focused Unity checks pass, and a signed candidate is built separately from the owner's running app. Dedicated verification and deployment state: `docs/release/public-play-and-rewards-2026-09-08.md`. Native candidate playtesting, visual/world production work and release scope remain active.
+
 Petal balance checkpoint: arena size now follows entrant count, bots conserve tiles, and a 30-round sample gives median durations of 75/56/49 seconds for 8/16/32 runners. Protocol 11 fits the expanded floor within 1,149 bytes, and a 32-slot two-client reconnect/settlement passed. Evidence, exact precision limits and the pending final close-camera native check: `docs/release/petal-balance-verification-2026-09-08.md`.
 
 Survival opponent checkpoint: Prism and Orbital use individual spatial/hazard decisions; a native-discovered Orbital capsule-floor defect is corrected. Seeded simulations, physical floor checks and signed native full-round evidence are in `docs/release/survival-bots-verification-2026-09-08.md`. Remaining course planners and Petal balance are still active.
@@ -14,7 +16,7 @@ Hands-on audit completed before further implementation, 8 September: every cours
 
 Owner playtest correction, 8 September: the current character is approved as cute; preserve its design. Next work prioritizes HUD clutter, scripted bot formations, disappearing-floor density/pacing, environment presentation and consistent secondary pages before adding modes. The analysis-only checkpoint and revised work order are in `docs/superpowers/plans/2026-09-08-playtest-quality-reset.md`; no gameplay fixes are claimed by that audit.
 
-Latest checkpoint: Petal Plunge adds the disappearing-floor family. The signed native build, 107 distinct Unity checks, 35 backend tests and a final dedicated two-client match with reconnect pass. The new native full-crowd check exposed and resolved an invalid bot destination; crowded-round pacing still needs balancing. Evidence: `docs/release/petal-plunge-verification-2026-09-08.md`.
+Earlier checkpoint: Petal Plunge adds the disappearing-floor family. The signed native build, 107 distinct Unity checks, 35 backend tests and a final dedicated two-client match with reconnect pass. The new native full-crowd check exposed and resolved an invalid bot destination; crowded-round pacing still needs balancing. Evidence: `docs/release/petal-plunge-verification-2026-09-08.md`.
 
 | Requirement | Current evidence | State |
 |---|---|---|

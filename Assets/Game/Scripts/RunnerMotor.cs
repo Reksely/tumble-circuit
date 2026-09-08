@@ -52,7 +52,7 @@ namespace TumbleCircuit
 
         public void Initialize(MatchDirector game, int id, bool bot, Color paint, Vector3 spawn)
         {
-            match = game; Id = id; IsBot = bot; DisplayName = bot ? BotName(id) + " · BOT" : game.NameOf(id);
+            match = game; Id = id; IsBot = bot; DisplayName = bot ? BotName(id) : game.NameOf(id);
             controller = GetComponent<CharacterController>(); controller.height = 1.75f; controller.radius = .36f;
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;

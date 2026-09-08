@@ -9,7 +9,7 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby, Friends }
+        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby, Friends, Missions, Pass }
         ServicePage servicePage;
         GameServiceClient service;
         CatalogResponse serviceCatalog;
@@ -92,6 +92,10 @@ namespace TumbleCircuit
                 case "PLAYERS_NOT_READY": return "Every courier needs to be ready first.";
                 case "HOST_REQUIRED": return "Only the party host can do that.";
                 case "INSUFFICIENT_BOLTS": return "You need more bolts for that cosmetic.";
+                case "EVENT_NOT_AVAILABLE": return "That event has ended. Choose another event.";
+                case "REWARD_LOCKED": return "Keep playing to unlock this reward.";
+                case "PASS_REQUIRED": return "Unlock the premium pass to claim this reward.";
+                case "SEASON_CHANGED": case "MISSION_EXPIRED": return "The rewards have refreshed. Open this page again.";
                 case "EVENT_INCOMPLETE": return "Complete the event goal to claim this reward.";
                 case "EVENT_NOT_CLAIMABLE": return "That event reward isn't available.";
                 case "MATCH_IN_PROGRESS": return "Wait for this match to finish before leaving the party.";
@@ -130,8 +134,8 @@ namespace TumbleCircuit
             int index=Array.IndexOf(GameCatalog.PaintIds,id); return GameCatalog.Paints[Mathf.Max(0,index)];
         }
         bool wardrobeShop;
-        void OpenOnlineGarage() {wardrobeShop=false;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
-        void OpenShop() {wardrobeShop=true;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
+        void OpenOnlineGarage() {wardrobeShop=false;wardrobeSlot="body";wardrobePage=0;previewCosmetic=null;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
+        void OpenShop() {wardrobeShop=true;wardrobeSlot="featured";wardrobePage=0;previewCosmetic=null;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
         string wardrobeSlot="body",previewCosmetic;
         async Task LoadEvents()
         {
@@ -140,39 +144,10 @@ namespace TumbleCircuit
                 throw new ServiceException("INVALID_SERVICE_RESPONSE",0);
             eventServerTime=eventServerTime.ToUniversalTime(); eventsReceivedAt=Time.realtimeSinceStartupAsDouble;
         }
-        void OpenEvents() => ServiceAction(LoadEvents,EventsScreen);
-        void EventsScreen()
-        {
-            ServiceHeader("THE EVENT BOARD","Fresh routes and delivery goals. Check the board for the next drop."); servicePage=ServicePage.Events;
-            var events=serviceEvents?.events ?? Array.Empty<EventItem>();
-            var now=eventServerTime.AddSeconds(Time.realtimeSinceStartupAsDouble-eventsReceivedAt);
-            nextEventBoundary=double.PositiveInfinity;
-            if(events.Length==0) {
-                Label(page,"THE NEXT DROP IS ON ITS WAY",65,335,1400,80,43,cream);
-                Label(page,"No events are scheduled right now. Check back for new delivery goals.",67,440,1300,70,26,mint);
-            }
-            for(int i=0;i<Math.Min(3,events.Length);i++) {
-                var e=events[i]; float x=65+i*493; var tile=Box(page,x,298,468,405,new Color(.13f,.23f,.33f));
-                DateTime.TryParse(e.starts_at,null,System.Globalization.DateTimeStyles.RoundtripKind,out var start);
-                DateTime.TryParse(e.ends_at,null,System.Globalization.DateTimeStyles.RoundtripKind,out var end);
-                foreach(var boundary in new[]{start,end}) if(boundary>now)
-                    nextEventBoundary=Math.Min(nextEventBoundary,Time.realtimeSinceStartupAsDouble+(boundary-now).TotalSeconds);
-                bool upcoming=start>now,claimed=!string.IsNullOrEmpty(e.claimed_at);
-                Label(tile,upcoming?"UP NEXT":"FEATURED DELIVERY",25,22,420,34,17,mint);
-                Label(tile,e.title,23,70,420,80,35,cream);
-                Label(tile,e.description,25,162,416,93,22,cream);
-                int rewardPaint=Array.IndexOf(GameCatalog.PaintIds,e.reward_cosmetic);
-                string reward=e.reward_bolts+" BOLTS"+(rewardPaint>=0?" + "+GameCatalog.PaintNames[rewardPaint]:"");
-                Label(tile,upcoming?"STARTS "+start.ToString("MMM d HH:mm")+" UTC":Math.Min(e.progress,e.target)+" / "+e.target+"  ·  "+reward,25,265,416,55,18,orange);
-                var claim=Button(tile,claimed?"CLAIMED":upcoming?"COMING SOON":end<=now?"EVENT ENDED":"CLAIM REWARD",25,335,416,56,mint,()=>ServiceAction(async()=>{await service.Claim(e.id);await LoadEvents();},EventsScreen),21);
-                claim.interactable=!claimed&&!upcoming&&e.progress>=e.target&&end>now;
-            }
-            Button(page,"BACK TO CLUB",1160,728,360,58,mint,ClubScreen,22);
-            Footer("EVENT REWARDS  /  Progress comes from verified online match results. Private practice does not award event progress.");
-        }
+        void OpenEvents() => ServiceAction(async()=>{await LoadEvents();serviceCatalog=await service.Catalog();},EventsScreen);
         async void TickServices()
         {
-            TickSocial();
+            TickSocial();TickPublicQueue();
             if(servicePage==ServicePage.Lobby)RefreshLobbyData();
             if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) EventsScreen();
             if(service==null||service.Party==null||serviceBusy||polling||Time.unscaledTime<nextPoll) return;

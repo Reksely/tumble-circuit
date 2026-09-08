@@ -137,6 +137,11 @@ namespace TumbleCircuit.Services
         public async Task Rename(string name) { Profile=await Send<ServiceProfile>("PATCH","/v1/me",new NameRequest(name)); }
         public Task<CatalogResponse> Catalog() => Send<CatalogResponse>("GET","/v1/catalog");
         public Task<EventsResponse> Events() => Send<EventsResponse>("GET","/v1/events");
+        public Task<PassResponse> Pass() => Send<PassResponse>("GET","/v1/pass");
+        public Task<MissionsResponse> Missions() => Send<MissionsResponse>("GET","/v1/missions");
+        public async Task UnlockPass(string season) {await Send<EmptyResponse>("POST","/v1/pass/unlock",new SeasonRequest(season));await RefreshProfile();}
+        public async Task ClaimPass(string season,int tier,string track) {await Send<EmptyResponse>("POST","/v1/pass/claim",new PassClaimRequest(season,tier,track));await RefreshProfile();}
+        public async Task ClaimMission(string key) {await Send<EmptyResponse>("POST","/v1/missions/claim",new MissionClaimRequest(key));await RefreshProfile();}
         public async Task Buy(string id) { await Send<EmptyResponse>("POST","/v1/cosmetics/buy",new CosmeticRequest(id)); await RefreshProfile(); }
         public async Task Equip(string id) { await Send<EmptyResponse>("POST","/v1/cosmetics/equip",new CosmeticRequest(id)); await RefreshProfile(); }
         public async Task Claim(string id) { await Send<EmptyResponse>("POST","/v1/events/claim",new ClaimRequest(id)); await RefreshProfile(); }
@@ -154,6 +159,7 @@ namespace TumbleCircuit.Services
         public Task<PartySnapshot> CreateParty(PartyOptions options) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties",options));
         public Task<PartySnapshot> JoinParty(string code) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties/join",new JoinRequest(code.Trim().ToUpperInvariant())));
         public Task<PartySnapshot> Queue(string mode="knockout") => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/queue",new QueueRequest(mode)));
+        public Task<PartySnapshot> QueueEvent(string id) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/queue",new EventQueueRequest(id)));
         public Task<PartySnapshot> PollParty() => PartyOperation(async () => Party==null ? null : Party=await Send<PartySnapshot>("GET","/v1/parties/"+RequireParty()));
         public Task<PartySnapshot> SelectTeam(string player,int team)=>PartyOperation(async()=>Party=await Send<PartySnapshot>("POST","/v1/parties/"+RequireParty()+"/team",new TeamRequest(player,team,Party.revision)));
         public Task<PartySnapshot> Ready(bool ready) => PartyOperation(async () => Party=await Send<PartySnapshot>("POST","/v1/parties/"+RequireParty()+"/ready",new ReadyRequest(ready)));

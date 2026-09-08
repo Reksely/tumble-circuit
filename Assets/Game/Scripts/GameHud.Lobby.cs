@@ -7,7 +7,7 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless, Teams }
+        enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless, Teams, Survival, Battle }
         LobbyMode lobbyMode;
         Font lobbyFont;
         Sprite[] lobbyIcons;
@@ -91,7 +91,7 @@ namespace TumbleCircuit
             LobbyNav("Friends",2,32,537,OpenFriends);
             friendsBadge=LobbyText(page,"",131,534,44,37,22,tint:lobbyYellow);
             friendsBadge.text=(socialSnapshot?.Notifications??0)>0?socialSnapshot.Notifications.ToString():"";
-            LobbyNav("Missions",6,1268,153,OpenEvents);
+            LobbyNav("Missions",6,1268,153,OpenMissions);
             LobbyNav("Party",3,1428,153,OpenClub);
 
             var now=eventServerTime.AddSeconds(Time.realtimeSinceStartupAsDouble-eventsReceivedAt);
@@ -110,15 +110,15 @@ namespace TumbleCircuit
             LobbyText(eventCard.transform,eventTime,17,202,326,36,18,tint:new Color(1,.88f,.33f));
 
             LobbyText(page,(game.OutfitFor(game.LocalPlayerId)?.body=="body_mallow"?"MALLOW":"CLOUD")+" · "+GameCatalog.PaintNames[game.AppearancePaint],552,663,496,38,24);
-            var progress=LobbyButton(page,"",30,749,393,117,lobbyPurple,OpenLobbyProfile);progress.name="Progress";
-            LobbyIcon(progress.transform,7,7,6,110);LobbyText(progress.transform,"COURIER ROAD",116,12,260,35,25);
-            LobbyText(progress.transform,account!=null?"LEVEL "+(1+account.xp/250)+"  ·  "+(account.xp%250)+" / 250 XP":"YOUR ADVENTURE STARTS HERE",119,52,252,24,15);
+            var progress=LobbyButton(page,"",30,749,393,117,lobbyPurple,OpenPass);progress.name="Progress";
+            LobbyIcon(progress.transform,7,7,6,110);LobbyText(progress.transform,"GARDEN PASS",116,12,260,35,25);
+            LobbyText(progress.transform,seasonPass!=null?"LEVEL "+seasonPass.level+"  ·  "+seasonPass.xp+" / 1800 XP":"PLAY TO UNLOCK REWARDS",119,52,252,24,15);
             Box(progress.transform,123,89,244,10,new Color(.19f,.11f,.40f));
-            if(account!=null)Box(progress.transform,123,89,Mathf.Max(3,244*(account.xp%250/250f)),10,lobbyYellow);
+            if(seasonPass!=null)Box(progress.transform,123,89,Mathf.Max(3,244*Mathf.Clamp01(seasonPass.xp/1800f)),10,lobbyYellow);
             LobbyBottom("EVENTS",5,455,OpenEvents);
-            LobbyBottom("GRAND PRIX",4,694,()=>{lobbyMode=LobbyMode.GrandPrix;CourseSelect();});
+            LobbyBottom("GRAND PRIX",4,694,()=>{lobbyMode=LobbyMode.GrandPrix;Home();});
             LobbyBottom("CUSTOM",3,933,OpenClub);
-            string mode=lobbyMode==LobbyMode.Teams?"TEAMS · ONLINE":lobbyMode==LobbyMode.Endless?"ENDLESS BLOCKS":lobbyMode==LobbyMode.Classic?"CLASSIC · ONLINE":lobbyMode==LobbyMode.Practice?"PRACTICE":lobbyMode==LobbyMode.GrandPrix?"GRAND PRIX":"PRIVATE PARTY";
+            string mode=ModeTitle(lobbyMode)+(lobbyMode==LobbyMode.Practice||lobbyMode==LobbyMode.Party?"":" · ONLINE");
             LobbyButton(page,mode+"  ›",1193,686,374,53,lobbyBlue,ModeHub,22);
             LobbyButton(page,"PLAY",1193,755,374,112,lobbyYellow,PlayLobbyMode,60);
             RefreshLobbyData();
@@ -128,33 +128,28 @@ namespace TumbleCircuit
             var button=LobbyButton(page,"",x,776,215,89,lobbyBlue,action);button.name=title;
             LobbyIcon(button.transform,icon,69,-49,83);LobbyText(button.transform,title,7,35,201,43,25);
         }
+        static string ModeTitle(LobbyMode mode)=>mode==LobbyMode.Teams?"TEAMS":mode==LobbyMode.Endless?"ENDLESS BLOCKS":mode==LobbyMode.GrandPrix?"GRAND PRIX":mode==LobbyMode.Practice?"PRACTICE":mode==LobbyMode.Party?"PRIVATE PARTY":mode==LobbyMode.Survival?"SURVIVAL":mode==LobbyMode.Battle?"BLOOM BATTLE":"CLASSIC";
         void PlayLobbyMode()
         {
-            if(lobbyMode==LobbyMode.Endless)EndlessSetup();
-            else if(lobbyMode==LobbyMode.Classic||lobbyMode==LobbyMode.Teams)ServiceAction(async()=>{await service.Queue(lobbyMode==LobbyMode.Teams?"teams":"knockout");},PartyScreen);
-            else if(lobbyMode==LobbyMode.Party)OpenClub();
-            else if(lobbyMode==LobbyMode.GrandPrix)game.StartMatch(PlayMode.GrandPrix,selectedCourse,selectedBots,selectedRounds);
-            else game.StartMatch(PlayMode.Practice,selectedCourse,selectedBots);
+            if(lobbyMode==LobbyMode.Party){OpenClub();return;}
+            if(lobbyMode==LobbyMode.Practice){CourseSelect();return;}
+            string queue=lobbyMode==LobbyMode.Teams?"teams":lobbyMode==LobbyMode.GrandPrix?"grand_prix":lobbyMode==LobbyMode.Endless?"endless":lobbyMode==LobbyMode.Survival?"survival":lobbyMode==LobbyMode.Battle?"battle":"knockout";
+            ServiceAction(async()=>{await service.Queue(queue);},PartyScreen);
         }
         void ModeHub()
         {
-            Clear();Box(page,0,0,1600,900,new Color(.06f,.23f,.45f));
-            LobbyButton(page,"‹ BACK",35,30,175,65,lobbyBlue,Home,25);LobbyText(page,"LET’S PLAY!",455,38,690,72,52);
-            string[] titles={"CLASSIC","TEAMS","PRIVATE PARTY","PRACTICE","GRAND PRIX","ENDLESS BLOCKS"};
-            string[] details={"Online knockout rounds.\nRace, qualify, and be the last one standing.","Online · 4 squads of 4.\nQualify in a team race, then survive the blocks together.","Create or join with a party code.\nChoose maps, abilities, and bot fill.","Pick a course and learn every shortcut.\nPlay solo or add bots.","Score points across a playlist.\nChoose rounds and bot opponents.","Keep dodging waves until you fall.\nBeat your survival time."};
-            var modes=new[]{LobbyMode.Classic,LobbyMode.Teams,LobbyMode.Party,LobbyMode.Practice,LobbyMode.GrandPrix,LobbyMode.Endless};
-            int[] icons={4,2,3,1,7,5};
+            PartyHeader("LET’S PLAY!",Home);
+            var modes=new[]{LobbyMode.Classic,LobbyMode.Teams,LobbyMode.Survival,LobbyMode.GrandPrix,LobbyMode.Endless,LobbyMode.Battle,LobbyMode.Party,LobbyMode.Practice};
+            int[] maps={0,6,10,2,4,8,5,9};
+            string[] badges={"32 PLAYERS","4 TEAMS","SURVIVAL","3 ROUNDS","ENDLESS","2 TEAMS","WITH FRIENDS","PRACTICE"};
             for(int i=0;i<modes.Length;i++) {
-                var choice=modes[i];float x=50+(i%3)*505,y=156+(i/3)*347;
-                var card=LobbyButton(page,"",x,y,485,315,i<2?lobbyPurple:lobbyBlue,()=>{
-                    lobbyMode=choice;
-                    if(choice==LobbyMode.Practice||choice==LobbyMode.GrandPrix)CourseSelect();
-                    else if(choice==LobbyMode.Endless)EndlessSetup();else Home();
-                });
-                card.name=titles[i];LobbyIcon(card.transform,icons[i],17,18,100);
-                LobbyText(card.transform,titles[i],125,32,340,61,32,TextAnchor.MiddleLeft);
-                var detail=Label(card.transform,details[i],28,136,429,108,25,Color.white);detail.alignment=TextAnchor.UpperLeft;
-                LobbyText(card.transform,lobbyMode==choice?"SELECTED":"SELECT  ›",28,261,429,39,24,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                var choice=modes[i];
+                var card=CourseCard(page,maps[i],50+i%4*379,148+i/4*332,360,304,()=>{
+                    lobbyMode=choice;if(choice==LobbyMode.Practice)CourseSelect();else if(choice==LobbyMode.Party)OpenClub();else Home();
+                },lobbyMode==choice,badges[i]);
+                card.name=ModeTitle(choice);
+                var texts=card.GetComponentsInChildren<Text>();
+                texts[texts.Length-1].text=ModeTitle(choice);
             }
         }
 
@@ -188,7 +183,7 @@ namespace TumbleCircuit
             if(Application.isBatchMode&&Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")!="1")return;
             if(serviceBusy||Time.unscaledTime<nextLobbyRefresh)return;
             nextLobbyRefresh=Time.unscaledTime+60;serviceBusy=true;int view=navigationVersion;
-            try { await ConnectService();await LoadEvents();lobbyStatus="CONNECTED"; }
+            try { await ConnectService();await LoadEvents();seasonPass=await service.Pass();lobbyStatus="CONNECTED"; }
             catch(OperationCanceledException) { }
             catch(Exception) {lobbyStatus=service?.NeedsSessionRecovery==true?"SIGN IN TO CONTINUE":"TAP TO CONNECT";}
             finally {

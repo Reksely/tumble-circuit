@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
+import { publicPlaylist, publicWaitMs, type PublicMode } from './playlists.js';
 
 export interface LobbyOptions {
   mode: 'knockout' | 'grand_prix' | 'teams' | 'endless'; maxPlayers: number;
@@ -100,22 +101,29 @@ export class Lobbies {
     const members=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id',[id])).rows;
     for(let i=0;i<members.length;i++)await db.query('UPDATE lobby_members SET team_id=$2 WHERE player_id=$1',[members[i].player_id,i%teams]);
   }
-  async queue(player: string, mode: 'knockout' | 'teams' = 'knockout') {
+  async queue(player: string, mode: PublicMode | 'event' = 'knockout', eventId?: string) {
     return transaction(this.pool, async db => {
       await this.available(db, player);
+      let eventOptions: LobbyOptions | undefined;
+      if(mode==='event') {
+        const event=(await db.query('SELECT playlist FROM events WHERE id=$1 AND starts_at<=now() AND ends_at>now()',[eventId])).rows[0];
+        ensure(event,409,'EVENT_NOT_AVAILABLE');
+        const battle=event.playlist.includes(8);
+        eventOptions={mode:battle?'teams':'knockout',maxPlayers:battle?8:16,teamCount:2,playlist:event.playlist,botFill:true,abilities:true};
+      }
+      const queueKey=mode==='event'?'event:'+eventId:mode;
       // A transaction advisory lock avoids splitting concurrent entrants into duplicate empty queues.
-      await db.query('SELECT pg_advisory_xact_lock($1)',[mode==='teams'?714011:714010]);
-      const { rows } = await db.query(`SELECT l.id FROM lobbies l WHERE visibility='public' AND state='waiting'
-        AND mode=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at LIMIT 1 FOR UPDATE`,[mode]);
+      await db.query('SELECT pg_advisory_xact_lock(714100,hashtext($1))',[queueKey]);
+      const { rows } = await db.query(`SELECT l.id,l.mode,l.team_count FROM lobbies l WHERE visibility='public' AND state='waiting'
+        AND queue_key=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at LIMIT 1 FOR UPDATE`,[queueKey]);
       if (!rows[0]) {
-        const options: LobbyOptions=mode==='teams'
-          ?{mode,maxPlayers:16,teamCount:4,playlist:[6,4],botFill:true,abilities:true}
-          :{mode,maxPlayers:32,playlist:[0,1,3],botFill:true,abilities:true};
+        const options=eventOptions??publicPlaylist(mode as PublicMode);
         const id = await this.createRow(db, player, options, 'public');
+        await db.query('UPDATE lobbies SET queue_key=$2 WHERE id=$1',[id,queueKey]);
         return this.view(db, id, player);
       }
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,true)', [player, rows[0].id]);
-      if(mode==='teams')await this.balancePublicTeams(db,rows[0].id,4);
+      if(rows[0].mode==='teams')await this.balancePublicTeams(db,rows[0].id,rows[0].team_count);
       await this.bump(db, rows[0].id); return this.view(db, rows[0].id, player);
     });
   }
@@ -168,7 +176,7 @@ export class Lobbies {
       const { rows } = await db.query('SELECT player_id,ready,team_id FROM lobby_members WHERE lobby_id=$1', [id]);
       if (room.visibility === 'public') {
         ensure(automatic, 403, 'PUBLIC_QUEUE_MANAGED');
-        ensure(rows.length >= 2 && (rows.length === room.max_players || Date.now()-new Date(room.created_at).getTime() >= 30000), 409, 'QUEUE_NOT_READY');
+        ensure(rows.length >= (room.bot_fill?1:2) && (rows.length === room.max_players || Date.now()-new Date(room.created_at).getTime() >= publicWaitMs), 409, 'QUEUE_NOT_READY');
         // Departures can unbalance a waiting roster. Freeze balanced human assignments
         // into match_players; the dedicated server fills the remaining slots with bots.
         if(room.mode==='teams')await this.balancePublicTeams(db,id,room.team_count);
@@ -212,7 +220,7 @@ export class Lobbies {
         }
         if (removed.rowCount) await this.bump(db, room.id);
         if (room.visibility === 'public' && members.rows.every(x => x.ready) &&
-          (members.rowCount === room.max_players || (members.rowCount >= 2 && Date.now()-new Date(room.created_at).getTime() >= 30000)))
+          (members.rowCount === room.max_players || (members.rowCount >= (room.bot_fill?1:2) && Date.now()-new Date(room.created_at).getTime() >= publicWaitMs)))
           return { id: room.id, host };
         return null;
       });

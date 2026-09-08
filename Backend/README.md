@@ -6,7 +6,7 @@ Persistent game services for the Unity client. TypeScript/Fastify, PostgreSQL 16
 
 - Guest accounts, 15-minute access tokens, rotating 30-day refresh tokens stored as hashes, and revocation. Access and game-ticket signing keys are separate. Account data persists across API instances.
 - Real private parties with cryptographically random codes, 2–32 participant capacity, authenticated rosters, host transfer, per-player readiness, playlist/configuration revision checks, and heartbeat expiration. Editing configuration clears ready states.
-- Separate public Classic (32 couriers) and Teams (four squads of four) queues, with automatic start after at least two human entrants wait 30 seconds, or when full. Teams plays Petal Rush then Parcel Panic; the backend balances humans before allocation. Bots fill remaining squad slots on the game server and are never fabricated human members in a roster.
+- Public Classic, Teams, Grand Prix, Survival, Endless and Bloom Battle queues, plus scheduled event queues. Server-owned playlists vary between matches and are frozen before allocation. A full room starts on the next maintenance tick; otherwise one or more humans launch after a 20-second search threshold (maintenance runs every 10 seconds), with server bots filling vacancies. Team queues balance human assignments before allocation. Human identity records remain distinct from bots.
 - Match allocation requests, bounded allocation timeout, authenticated server assignment, participant-scoped 60-second join tickets, and server-only result settlement. A submitted result must cover every real participant once. Duplicate results are idempotent; conflicting replays fail.
 - Server-priced cosmetic catalog, persistent inventory and equipment. Concurrent purchases cannot double-charge or spend below zero. Only owned cosmetics can be equipped. Current catalog has the six implemented paints; wearable models/catalog expansion remain outstanding.
 - Scheduled, immutable event definitions with matching featured playlists, server-derived progress and transactional claims. Match results and event claims credit a unique wallet ledger entry. Private matches grant no progression. Clients have no score, progress or wallet mutation endpoint.
@@ -35,10 +35,15 @@ Every `/v1` route except auth registration/refresh requires `Authorization: Bear
 | POST `/v1/cosmetics/buy` or `/equip` | `{cosmeticId}` |
 | GET `/v1/events` | Current/upcoming definitions, progress, claim state, server time |
 | POST `/v1/events/claim` | `{eventId}` |
+| GET `/v1/pass` | UTC monthly season, verified XP, 12 tiers, claim flags and premium price |
+| POST `/v1/pass/unlock` | `{season}` spends 800 earned bolts once for that season |
+| POST `/v1/pass/claim` | `{season,tier,track:"free"\|"premium"}`; server checks XP and entitlement |
+| GET `/v1/missions` | Three daily and three weekly goals, server time and period keys |
+| POST `/v1/missions/claim` | `{key}`; settled public results are counted and the reward is credited once |
 | GET `/v1/party` | Current party or null |
 | POST `/v1/parties` | `{mode,maxPlayers,playlist,botFill,abilities}` |
 | POST `/v1/parties/join` | `{code}` |
-| POST `/v1/queue` | `{mode:"knockout"}` or `{mode:"teams"}`; omitted body/mode defaults to Classic. Queue rules are server-owned. |
+| POST `/v1/queue` | `{mode}` accepts `knockout`, `teams`, `grand_prix`, `survival`, `endless`, `battle`; `{mode:"event",eventId}` joins an active scheduled playlist. Default is Classic. Client playlist/capacity overrides are rejected. |
 | GET/PATCH `/v1/parties/:id` | Snapshot / same configuration plus expected `{revision}` |
 | POST `/v1/parties/:id/ready` | `{ready}` |
 | POST `/v1/parties/:id/heartbeat` | Keep membership alive |
@@ -68,3 +73,6 @@ Authenticated rate limits use verified player IDs; unauthenticated endpoints ret
 The Unity process starts its listener, claims `/internal/matches/:id/allocate`, then validates connection tickets through `POST /internal/matches/:id/verify-ticket` with `{ticket}`. That endpoint requires the assigned server credential and checks the JWT's match, audience, expiry and original roster membership; it returns `{playerId,ticketId}`. The Unity process rejects reused ticket IDs and simultaneous connections for the same roster slot. Only that process simulates checkpoint/finish state and submits complete-roster results.
 
 This worker is a local integration implementation, not a production deployment: durable settlement replay, worker crash recovery, public transport encryption, capacity/region management and operational monitoring remain required. Each match is attempted once per worker process; an unclaimed allocation expires through existing maintenance. Claimed-process failures require operational recovery work before production use.
+
+
+The Garden Pass resets at UTC month boundaries. Each of 12 tiers requires another 150 verified XP. Match and mission XP earned during the season count; pass currency claims cannot advance themselves. Premium is an earned-bolt unlock, not an implemented real-money product. Duplicate premium cosmetics return 80 additional bolts. Daily goals reset at midnight UTC and weekly goals on Monday UTC. Claims lock the player wallet and use unique ledger reasons, including their period/season. Private matches do not advance missions or the pass.

@@ -90,9 +90,9 @@ async function event(id='delivery_day') {
     metric:'finishes',target:1,rewardBolts:100,rewardCosmetic:null,playlist:[0,1,3]});
   assert.equal(response.status,200); return id;
 }
-async function publicMatch() {
+async function publicMatch(eventId?: string) {
   const [a,b] = await Promise.all([guest('First'),guest('Second')]);
-  const r = await Promise.all([a,b].map(p=>request('POST','/v1/queue',p.accessToken)));
+  const r = await Promise.all([a,b].map(p=>request('POST','/v1/queue',p.accessToken,eventId?{mode:'event',eventId}:undefined)));
   assert.equal(r[0].body.id,r[1].body.id);
   const room = (await request('GET','/v1/parties/'+r[0].body.id,a.accessToken)).body;
   const host = room.host_id===a.playerId ? a:b;
@@ -104,7 +104,7 @@ async function publicMatch() {
 }
 
 test('trusted result settlement and event claims are atomic, authenticated and idempotent', async () => {
-  const e = await event(); const {a,b,room,match} = await publicMatch();
+  const e = await event(); const {a,b,room,match} = await publicMatch(e);
   const placements = [{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:true}];
   assert.equal((await request('POST',`/internal/matches/${match}/results`,a.accessToken,{placements})).status,401);
   assert.equal((await request('GET',`/v1/matches/${match}`,a.accessToken)).body.ticket,null);
@@ -215,7 +215,7 @@ test('HTTP listener and a second service instance read persistent accounts from 
   } finally { await second.app.close(); }
 });
 
-test('public queues reject private controls and cannot start solo or before the threshold', async () => {
+test('public queues reject private controls and cannot start before the search threshold', async () => {
   const [a,b]=await Promise.all([guest('Host'),guest('Second')]);
   const room=(await request('POST','/v1/queue',a.accessToken)).body;
   assert.equal((await request('POST','/v1/parties/join',b.accessToken,{code:room.code})).status,404);
@@ -400,10 +400,10 @@ test('public mode selection is validated and concurrent Classic and Teams entran
   assert.equal(new Set(rooms.filter((_,i)=>i%2===0).map(r=>r.body.id)).size,1);
   assert.equal(new Set(rooms.filter((_,i)=>i%2===1).map(r=>r.body.id)).size,1);
   assert.notEqual(rooms[0].body.id,rooms[1].body.id);
-  assert.equal(rooms[0].body.mode,'knockout');assert.deepEqual(rooms[0].body.playlist,[0,1,3]);
+  assert.equal(rooms[0].body.mode,'knockout');assert.equal(rooms[0].body.playlist.length,3);assert.equal(new Set(rooms[0].body.playlist).size,3);
   const team=rooms[1].body;
   assert.equal(team.mode,'teams');assert.equal(team.max_players,16);assert.equal(team.team_count,4);
-  assert.deepEqual(team.playlist,[6,4]);assert.equal(team.bot_fill,true);
+  assert.ok([0,1,2,5,6].includes(team.playlist[0]));assert.equal(team.playlist[1],4);assert.equal(team.bot_fill,true);
   assert.equal((await request('POST','/v1/queue',players[1].accessToken)).body.error,'ALREADY_IN_PARTY');
 });
 
@@ -609,4 +609,78 @@ test('Petal Plunge supports private individual routes and rejects unsupported te
   const room=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[10]});assert.equal(room.status,200);assert.deepEqual(room.body.playlist,[10]);
   const edited=await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,mode:'grand_prix',playlist:[10,9,10],revision:room.body.revision});
   assert.equal(edited.status,200);assert.deepEqual(edited.body.playlist,[10,9,10]);
+});
+
+
+test('every public mode fills a lone player after search and keeps compatible frozen rules',async()=>{
+  const keys=['knockout','teams','grand_prix','endless','survival','battle'];
+  const rooms=[];
+  for(const mode of keys) {
+    const a=await guest(mode);
+    const result=await request('POST','/v1/queue',a.accessToken,{mode});assert.equal(result.status,200);
+    const room=result.body;rooms.push(room);assert.equal(room.queue_key,mode);assert.equal(room.bot_fill,true);
+    await assert.rejects(service.lobbies.start(a.playerId,room.id,true),{message:'QUEUE_NOT_READY'});
+    await pool.query("UPDATE lobbies SET created_at=now()-interval '21 seconds' WHERE id=$1",[room.id]);
+    await service.lobbies.start(a.playerId,room.id,true);
+    const started=(await request('GET','/v1/parties/'+room.id,a.accessToken)).body;
+    assert.equal(started.state,'allocating');assert.deepEqual(started.playlist,room.playlist);
+    const allocated=await request('POST',`/internal/matches/${started.match.id}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
+    assert.equal(allocated.status,200);assert.equal(allocated.body.players.length,1);assert.equal(allocated.body.botFill,true);
+  }
+  assert.equal(new Set(rooms.map(r=>r.id)).size,6);
+  assert.deepEqual(rooms[3].playlist,[4]);assert.equal(rooms[3].mode,'endless');
+  assert.ok(rooms[4].playlist.every((i:number)=>[3,4,9,10].includes(i)));
+  assert.deepEqual(rooms[5].playlist,[8]);assert.equal(rooms[5].team_count,2);assert.equal(rooms[5].max_players,8);
+});
+
+test('solo queue maintenance launches without a second human and expired events cannot be queued',async()=>{
+  const a=await guest();const room=(await request('POST','/v1/queue',a.accessToken)).body;
+  await pool.query("UPDATE lobbies SET created_at=now()-interval '21 seconds' WHERE id=$1",[room.id]);
+  await service.lobbies.maintain();
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'allocating');
+  const b=await guest();const id=await event();
+  for(const body of [{mode:'event'},{mode:'knockout',eventId:id}])assert.equal((await request('POST','/v1/queue',b.accessToken,body)).status,400);
+  await pool.query("UPDATE events SET ends_at=now()-interval '1 second',starts_at=now()-interval '2 seconds' WHERE id=$1",[id]);
+  assert.equal((await request('POST','/v1/queue',b.accessToken,{mode:'event',eventId:id})).status,409);
+});
+
+test('pass rewards use verified seasonal XP, reject stale seasons and charge premium once',async()=>{
+  const {a,b,match}=await publicMatch();
+  await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
+  await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}]});
+  let pass=(await request('GET','/v1/pass',a.accessToken)).body;
+  assert.equal(pass.xp,230);assert.equal(pass.level,1);assert.equal(pass.tiers.length,12);assert.equal(pass.premium,false);
+  const claim={season:pass.season,tier:1,track:'free'};
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,tier:12})).body.error,'REWARD_LOCKED');
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,track:'premium'})).body.error,'PASS_REQUIRED');
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,season:'2000-01'})).body.error,'SEASON_CHANGED');
+  const before=(await service.progression.profile(a.playerId)).bolts;
+  const claims=await Promise.all([1,2,3].map(()=>request('POST','/v1/pass/claim',a.accessToken,claim)));
+  assert.equal(claims.filter(r=>r.body.awarded).length,1);assert.equal((await service.progression.profile(a.playerId)).bolts,before+40);
+  assert.equal((await request('POST','/v1/pass/unlock',a.accessToken,{season:pass.season})).body.error,'INSUFFICIENT_BOLTS');
+  await pool.query('UPDATE players SET bolts=1000 WHERE id=$1',[a.playerId]);
+  const unlocks=await Promise.all([1,2].map(()=>request('POST','/v1/pass/unlock',a.accessToken,{season:pass.season})));
+  assert.equal(unlocks.filter(r=>r.body.purchased).length,1);assert.equal((await service.progression.profile(a.playerId)).bolts,200);
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,track:'premium'})).status,200);
+  pass=(await request('GET','/v1/pass',a.accessToken)).body;
+  assert.equal(pass.xp,230,'Claiming pass currency cannot generate more pass XP.');assert.equal(pass.tiers[0].freeClaimed,true);assert.equal(pass.tiers[0].premiumClaimed,true);
+});
+
+test('mission claims count online settled matches, persist once and contribute pass XP',async()=>{
+  const {a,b,match}=await publicMatch();
+  await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
+  const results={placements:[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}]};
+  await request('POST',`/internal/matches/${match}/results`,serverKey,results);
+  await request('POST',`/internal/matches/${match}/results`,serverKey,results);
+  let missions=(await request('GET','/v1/missions',a.accessToken)).body.missions;
+  assert.equal(missions.length,6);assert.equal(missions.find((m:any)=>m.id==='daily_play').progress,1);
+  const win=missions.find((m:any)=>m.id==='daily_win');
+  const claims=await Promise.all([1,2].map(()=>request('POST','/v1/missions/claim',a.accessToken,{key:win.key})));
+  assert.equal(claims.filter(r=>r.body.awarded).length,1);
+  assert.equal((await request('GET','/v1/pass',a.accessToken)).body.xp,330);
+  missions=(await request('GET','/v1/missions',a.accessToken)).body.missions;assert.equal(missions.find((m:any)=>m.id==='daily_win').claimed,true);
+  assert.equal((await request('POST','/v1/missions/claim',a.accessToken,{key:missions[0].key})).body.error,'REWARD_LOCKED');
+  assert.equal((await request('POST','/v1/missions/claim',a.accessToken,{key:'daily_win:2000-01-01'})).body.error,'MISSION_EXPIRED');
+  assert.equal((await request('GET','/v1/pass')).status,401);
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{season:'2026-09',tier:1,track:'free',xp:999})).status,400);
 });

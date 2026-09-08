@@ -5,7 +5,7 @@ namespace TumbleCircuit
 {
     // Opponent decisions use the ordinary motor. RouteAssistCommand remains a separate
     // traversal fixture: its flawless timing and formations are not opponent behavior.
-    public sealed class BotBrain
+    public sealed partial class BotBrain
     {
         readonly MatchDirector game;
         readonly RunnerMotor runner;
@@ -28,7 +28,8 @@ namespace TumbleCircuit
         {
             // Course-specific objective planners are migrated independently.
             if(game.Course.Petal)return game.Course.Petal.Opponent(runner);
-            if(!game.Course.Prism&&game.Course.Index!=3)return runner.RouteAssistCommand();
+            if(game.IsBattle)return game.Course.Battle.Opponent(runner);
+            if(game.Course.BlockDash)return game.Course.BlockDash.Opponent(runner);
             command.Jump=false;command.Dash=false;
             float time=game.Elapsed;if(time<nextThink)return command;
             nextThink=time+reaction*Range(.85f,1.15f);
@@ -37,7 +38,10 @@ namespace TumbleCircuit
                 if((p-lastPosition).sqrMagnitude<.12f&&(destination-p).sqrMagnitude>1)destinationUntil=0;
                 lastPosition=p;progressAt=time;
             }
-            if(game.Course.Prism)ThinkPrism(p,time);else ThinkSweeper(p,time);
+            if(game.Course.Prism)ThinkPrism(p,time);
+            else if(game.Course.Collection)ThinkCollection(p,time);
+            else if(game.Course.Kind==CourseKind.Race)ThinkRace(p,time);
+            else ThinkSweeper(p,time);
             return command;
         }
         float CrowdCost(Vector2 candidate)
