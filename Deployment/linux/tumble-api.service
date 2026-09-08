@@ -1,0 +1,22 @@
+[Unit]
+Description=Tumble Circuit API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tumble
+Group=tumble
+WorkingDirectory=/opt/tumble/current/Backend
+ExecStart=/usr/bin/node /opt/tumble/current/Deployment/service.mjs api /etc/tumble/api.env
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

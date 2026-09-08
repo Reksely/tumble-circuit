@@ -61,12 +61,30 @@ namespace TumbleCircuit
                 while(game.Hud.IsLobbyLoading&&Time.realtimeSinceStartupAsDouble<deadline)yield return null;
                 game.Hud.Home();
             }
+            bool effects=Environment.GetEnvironmentVariable("TC_ART_EFFECTS")=="1";
+            if(effects&&game.Course!=null) {
+                // A staged close-up makes the three cue silhouettes reviewable.
+                for(int i=3;i<game.Runners.Count;i++)game.Runners[i].gameObject.SetActive(false);
+                var focus=new Vector3(0,.1f,15);
+                game.Camera.transform.position=focus+new Vector3(0,3,-8);game.Camera.transform.LookAt(focus+Vector3.up*.65f);
+                var kinds=new[]{FeedbackBurst.Land,FeedbackBurst.Impact,FeedbackBurst.Pickup};
+                for(int i=0;i<3;i++) {
+                    game.Runners[i].Teleport(focus+Vector3.right*(i-1)*2.5f);game.Runners[i].transform.rotation=Quaternion.Euler(0,180,0);
+                    WorldFeedback.Show(kinds[i],game.Runners[i].transform.position,i==1?GameCatalog.Orange:GameCatalog.Mint,1.3f,true);
+                }
+                foreach(var particles in game.Course.Root.GetComponentsInChildren<ParticleSystem>())particles.Simulate(.18f,false,false);
+            }
             bool character=Environment.GetEnvironmentVariable("TC_ART_CHARACTER")=="1";
+            bool icon=Environment.GetEnvironmentVariable("TC_ART_ICON")=="1";
             if(character)
             {
                 if(Environment.GetEnvironmentVariable("TC_ART_BODY")=="body_mallow")game.PreviewCosmetic(new TumbleCircuit.Services.CosmeticItem{id="body_mallow",slot="body"});
                 game.Camera.transform.position=new Vector3(2.3f,2.5f,-6);
                 game.Camera.transform.LookAt(new Vector3(2.3f,1.65f,0));
+                if(icon) {
+                    game.Camera.transform.position=new Vector3(2.3f,2.3f,-3.8f);
+                    game.Camera.transform.LookAt(new Vector3(2.3f,1.65f,0));
+                }
                 game.enabled=false;
             }
             yield return null;
@@ -76,10 +94,11 @@ namespace TumbleCircuit
                     float blink=Environment.GetEnvironmentVariable("TC_ART_BLINK")=="1"?.04f:1;
                     animation.RenderPose(pose,8.6f,1.4f,blink);
                 }
-            var target=new RenderTexture(1600,900,24,RenderTextureFormat.ARGB32);target.Create();
-            var camera=game.Camera;camera.targetTexture=target;camera.aspect=1600f/900;
+            int width=icon?1024:1600,height=icon?1024:900;
+            var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);target.Create();
+            var camera=game.Camera;camera.targetTexture=target;camera.aspect=(float)width/height;
             foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
-                if(character){canvas.gameObject.SetActive(false);continue;}
+                if(character||effects){canvas.gameObject.SetActive(false);continue;}
                 canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;
                 var scaler=canvas.GetComponent<UnityEngine.UI.CanvasScaler>();if(scaler)scaler.enabled=false;
                 canvas.scaleFactor=1;
@@ -90,7 +109,7 @@ namespace TumbleCircuit
             string framesPath=Path.Combine(Path.GetDirectoryName(path),Path.GetFileNameWithoutExtension(path)+"-frames");
             if(animate)Directory.CreateDirectory(framesPath);
             var previous=RenderTexture.active;
-            var picture=new Texture2D(1600,900,TextureFormat.RGB24,false);
+            var picture=new Texture2D(width,height,TextureFormat.RGB24,false);
             var animations=FindObjectsByType<CourierAnimation>(FindObjectsSortMode.None);
             CourierPose[] sequence={CourierPose.Idle,CourierPose.Run,CourierPose.Jump,CourierPose.Dive,CourierPose.Fall,CourierPose.Celebrate,CourierPose.Stunned,CourierPose.Out};
             for(int frame=0;frame<(animate?sequence.Length*30:1);frame++) {
@@ -106,7 +125,7 @@ namespace TumbleCircuit
                     if(portrait!=camera&&portrait.enabled&&portrait.targetTexture)
                         RenderPipeline.SubmitRenderRequest(portrait,new UniversalRenderPipeline.SingleCameraRequest{destination=portrait.targetTexture});
                 RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
-                RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,1600,900),0,0);picture.Apply();
+                RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,width,height),0,0);picture.Apply();
                 File.WriteAllBytes(animate?Path.Combine(framesPath,"frame-"+frame.ToString("000")+".png"):path,picture.EncodeToPNG());
                 if(animate&&frame==0)File.WriteAllBytes(path,picture.EncodeToPNG());
             }

@@ -66,7 +66,7 @@ namespace TumbleCircuit
             {
                 runner.Checkpoint++;
                 runner.RespawnPoint = new Vector3(Mathf.Clamp(runner.transform.position.x, -4, 4), .2f, transform.position.z + 1.5f);
-                if (runner.IsLocalHuman) { Match.Sound.Play(SoundCue.Checkpoint); Match.Hud.Toast("CHECKPOINT · Delivery secured"); }
+                if (runner.IsLocalHuman) { Match.Sound.Play(SoundCue.Checkpoint); }
             }
         }
     }

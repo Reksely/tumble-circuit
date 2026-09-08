@@ -32,6 +32,7 @@ namespace TumbleCircuit
         public float Countdown { get; private set; }
         public bool IsBattle => Course?.Battle;
         public bool IsEndless => Mode==PlayMode.Endless;
+        public static float SurvivalArenaScale(float elapsed)=>Mathf.Lerp(1,.37f,Mathf.Clamp01((elapsed-22)/68));
         public float TimeLeft => Mathf.Max(0, RoundDuration - Elapsed);
         public int RoundNumber { get; private set; }
         public int RoundCount { get; private set; }
@@ -215,7 +216,7 @@ namespace TumbleCircuit
                 if(Course.Prism)Course.Prism.Advance(Elapsed,true);
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 22) / 68));
+                    float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:SurvivalArenaScale(Elapsed);
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Petal?10:Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
                     else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();

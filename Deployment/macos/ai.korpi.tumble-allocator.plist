@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>ai.korpi.tumble-allocator</string>
+  <key>ProgramArguments</key><array>
+    <string>/opt/homebrew/opt/node@22/bin/node</string>
+    <string>/Volumes/HermesData/Unity/Projects/stumble_game/Deployment/service.mjs</string>
+    <string>allocator</string>
+    <string>/Users/alex/Library/Application Support/Tumble Circuit/allocator.env</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>ExitTimeOut</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/Users/alex/Library/Logs/Tumble Circuit/allocator.log</string>
+  <key>StandardErrorPath</key><string>/Users/alex/Library/Logs/Tumble Circuit/allocator.error.log</string>
+</dict></plist>

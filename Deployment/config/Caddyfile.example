@@ -1,0 +1,11 @@
+# Replace the domain; DNS must resolve to this host's public ingress.
+api.example.com {
+    @public path /health /v1/*
+    handle @public {
+        reverse_proxy 127.0.0.1:59435
+    }
+    # Allocator/administrative routes stay on the local API listener.
+    handle {
+        respond 404
+    }
+}

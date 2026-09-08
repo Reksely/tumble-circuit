@@ -93,7 +93,7 @@ namespace TumbleCircuit
             else if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
             else if(Course.Prism)Course.Prism.Advance(s.Elapsed,false);
             else if(Course.Petal)Course.Petal.Apply(s.Elapsed,s.PetalCells);
-            else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
+            else if(Course.Kind==CourseKind.Survival) {float size=SurvivalArenaScale(Elapsed);Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(Course.Rush)Course.Rush.Apply(s.Elapsed,s.BridgeTimers);
             if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:AutoSpectatorTarget()??Runners.FirstOrDefault();
             if(newRound)Hud.Race();

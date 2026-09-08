@@ -52,7 +52,9 @@ namespace TumbleCircuit
             float speed=motor?new Vector2(motor.Velocity.x,motor.Velocity.z).magnitude:0;
             var pose=CourierPose.Idle;
             if(motor) {
-                if(!wasGrounded&&motor.Grounded&&lastVertical<-3)impact=Mathf.Clamp01(-lastVertical/15);
+                bool landed=!wasGrounded&&motor.Grounded&&lastVertical<-3;
+                if(landed)impact=Mathf.Clamp01(-lastVertical/15);
+                UpdateFeedback(landed);
                 wasGrounded=motor.Grounded;lastVertical=motor.Velocity.y;
                 pose=motor.Qualified?CourierPose.Celebrate:motor.Eliminated?CourierPose.Out:motor.Stun>0?CourierPose.Stunned:
                     motor.IsDiving?CourierPose.Dive:!motor.Grounded&&MatchDirector.Instance.Phase==MatchPhase.Playing?(motor.Velocity.y>0?CourierPose.Jump:CourierPose.Fall):speed>.3f?CourierPose.Run:CourierPose.Idle;

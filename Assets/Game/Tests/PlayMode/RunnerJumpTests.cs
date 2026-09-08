@@ -1,0 +1,57 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace TumbleCircuit.Tests
+{
+    public sealed class RunnerJumpTests
+    {
+        MatchDirector game;
+        bool wasEnabled;
+        [UnitySetUp] public IEnumerator Setup()
+        {
+            game=MatchDirector.Instance;
+            if(!game)game=new GameObject("Jump regression").AddComponent<MatchDirector>();
+            yield return null;
+            wasEnabled=game.enabled;game.enabled=false;
+            game.StartMatch(PlayMode.Practice,0,0);
+            typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);
+            Physics.SyncTransforms();
+            for(int i=0;i<30;i++)game.Player.Simulate(1f/60);
+            Assert.IsTrue(game.Player.Grounded);
+        }
+        [UnityTearDown] public IEnumerator Cleanup()
+        {
+            game.GoHome();game.enabled=wasEnabled;yield return null;
+        }
+        [UnityTest] public IEnumerator RepeatedPressesCannotRelaunchDuringAnAirborneDive()
+        {
+            var runner=game.Player;
+            runner.SetCommand(new RunnerCommand{Jump=true});runner.Simulate(1f/60);
+            float launch=runner.Velocity.y;int dives=0;bool diving=false,landed=false;
+            for(int i=0;i<180;i++) {
+                // Moving block walls can move a controller before the motor's next tick.
+                runner.MoveWithObstacle(Vector3.right*.005f);
+                runner.SetCommand(new RunnerCommand{Jump=i%3==0});runner.Simulate(1f/60);
+                if(runner.IsDiving&&!diving)dives++;
+                diving=runner.IsDiving;
+                if(runner.Grounded){landed=true;break;}
+                Assert.Less(runner.Velocity.y,launch,"A repeated press must not reset airborne jump velocity.");
+            }
+            Assert.IsTrue(landed,"Spamming must still return the runner to the floor.");
+            Assert.AreEqual(1,dives,"Only one dive is available until landing.");
+            yield return null;
+        }
+        [UnityTest] public IEnumerator RespawnDiscardsInputQueuedBeforeTeleport()
+        {
+            var runner=game.Player;
+            runner.SetCommand(new RunnerCommand{Jump=true,Move=Vector2.up});
+            runner.Teleport(new Vector3(0,3,0));Physics.SyncTransforms();runner.Simulate(1f/60);
+            Assert.Less(runner.Velocity.y,0,"Pre-respawn input cannot launch or dive after teleport.");
+            Assert.Less(new Vector2(runner.Velocity.x,runner.Velocity.z).magnitude,.01f);
+            Assert.IsFalse(runner.IsDiving);
+            yield return null;
+        }
+    }
+}

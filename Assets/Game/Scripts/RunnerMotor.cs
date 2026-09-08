@@ -171,19 +171,23 @@ namespace TumbleCircuit
             replicaGrounded=(state.Flags&8)!=0;replicaDiving=(state.Flags&16)!=0;Qualified=(state.Flags&1)!=0;Eliminated=(state.Flags&2)!=0;Checkpoint=state.Checkpoint;Velocity=state.Velocity;
             restoringReplica=false;
             DashCooldown=state.Dash;Stun=state.Stun;replicaPosition=state.Position;replicaRotation=Quaternion.Euler(0,state.Yaw,0);
-            if(snap||Vector3.Distance(transform.position,state.Position)>4) {transform.position=replicaPosition;transform.rotation=replicaRotation;}
+            if(snap||Vector3.Distance(transform.position,state.Position)>4) {transform.position=replicaPosition;transform.rotation=replicaRotation;Visual?.GetComponent<CourierAnimation>()?.ResetFeedback();}
         }
         public void Knock(Vector3 impulse)
         {
             if (!match.HasSimulationAuthority || hitCooldown > 0 || !Active) return;
             hitCooldown = .7f; Stun = .5f; knockback = impulse; vertical = Mathf.Max(vertical, 5.6f);
-            if (IsLocalHuman) { match.Sound.Play(SoundCue.Hit); match.Hud.Toast("BUMP! Shake it off"); }
+            if (IsLocalHuman) match.Sound.Play(SoundCue.Hit);
         }
-        public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; if (IsLocalHuman) match.Hud.Toast("A LITTLE BOOST · Dash ready"); }
+        public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; }
         public void Teleport(Vector3 point)
         {
+            Visual?.GetComponent<CourierAnimation>()?.ResetFeedback();
             controller.enabled = false; transform.position = point; controller.enabled = !replica&&Active;
             vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; dashBurst=0; hasDived = false;
+            // A respawn starts a new contact/input sequence. Coyote time and queued
+            // presses from the old position must not create a midair jump or dive.
+            groundedTime = jumpBuffer = 0; command = default; Velocity = Vector3.zero;
         }
         public void MoveWithObstacle(Vector3 movement)
         {

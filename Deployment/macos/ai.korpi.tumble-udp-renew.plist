@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ai.korpi.tumble-udp-renew</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/python3.11</string>
+		<string>/Volumes/HermesData/Unity/Projects/stumble_game/Deployment/renew-udp.py</string>
+		<string>--gateway</string>
+		<string>192.168.2.1</string>
+		<string>--client</string>
+		<string>192.168.2.21</string>
+		<string>--public-ip</string>
+		<string>70.49.32.47</string>
+		<string>--capacity</string>
+		<string>2</string>
+		<string>--renew</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/alex/Library/Logs/Tumble Circuit/udp-renew.error.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/alex/Library/Logs/Tumble Circuit/udp-renew.log</string>
+	<key>StartInterval</key>
+	<integer>14400</integer>
+</dict>
+</plist>

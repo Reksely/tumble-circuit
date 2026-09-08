@@ -128,12 +128,36 @@ namespace TumbleCircuit.Editor
         [MenuItem("Tumble Circuit/Export iOS")]
         public static void BuildIOS()
         {
-            Prepare(); Build("Builds/iOS", BuildTarget.iOS);
+            Prepare();
+            PlayerSettings.iOS.appleEnableAutomaticSigning = true;
+            PlayerSettings.iOS.appleDeveloperTeamID = Environment.GetEnvironmentVariable("TC_APPLE_TEAM") ?? "T5AFCHT6YV";
+            PlayerSettings.iOS.buildNumber = Environment.GetEnvironmentVariable("TC_BUILD_NUMBER") ?? "1";
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
+            Build("Builds/iOS", BuildTarget.iOS);
+        }
+        [MenuItem("Tumble Circuit/Build Linux Dedicated Server")]
+        public static void BuildLinuxServer()
+        {
+            Prepare();
+            Directory.CreateDirectory("Builds/LinuxServer");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = new[] { Scene }, locationPathName = "Builds/LinuxServer/TumbleCircuitServer",
+                target = BuildTarget.StandaloneLinux64, subtarget = (int)StandaloneBuildSubtarget.Server,
+                options = BuildOptions.None
+            });
+            Directory.CreateDirectory("Verification");
+            File.WriteAllText("Verification/build-LinuxServer.txt", DateTime.UtcNow.ToString("O") + "\n" + report.summary.result + "\nErrors: " + report.summary.totalErrors);
+            if (report.summary.result != BuildResult.Succeeded) throw new Exception("Linux server build failed");
         }
         static void Build(string output, BuildTarget target, BuildOptions options=BuildOptions.None)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output));
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = output, target = target, options = options });
+            // A prior Linux dedicated-server export leaves Unity's standalone
+            // subtarget at Server. Desktop clients must explicitly select Player.
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = new[] { Scene }, locationPathName = output, target = target, options = options,
+                subtarget = target == BuildTarget.StandaloneOSX ? (int)StandaloneBuildSubtarget.Player : 0
+            });
             Directory.CreateDirectory("Verification");
             File.WriteAllText("Verification/build-" + target + ".txt", DateTime.UtcNow.ToString("O") + "\n" + report.summary.result + "\nErrors: " + report.summary.totalErrors + "\nWarnings: " + report.summary.totalWarnings + "\nSize: " + report.summary.totalSize);
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed for " + target);

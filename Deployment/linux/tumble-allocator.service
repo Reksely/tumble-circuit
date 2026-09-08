@@ -1,0 +1,27 @@
+[Unit]
+Description=Tumble Circuit Unity match allocator
+After=network-online.target tumble-api.service
+Wants=network-online.target tumble-api.service
+
+[Service]
+Type=simple
+User=tumble
+Group=tumble
+WorkingDirectory=/opt/tumble/current/Backend
+ExecStart=/usr/bin/node /opt/tumble/current/Deployment/service.mjs allocator /etc/tumble/allocator.env
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+# Unity children must stop with the allocator; never leave orphan listeners.
+KillMode=control-group
+UMask=0077
+StateDirectory=tumble
+LogsDirectory=tumble
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tumble /var/log/tumble
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,9 @@
 # Release evidence ledger
 
+### Private TestFlight and temporary public host — 8 September, 22:38 UTC
+
+Tumble Circuit `0.1.0 (1)` is signed, archived, uploaded and processed by Apple. The private external Friends Beta group contains the requested tester and the build; it now shows **Waiting for Review**, with automatic tester notification enabled. The Mac mini runs the API, allocator and HTTPS tunnel under LaunchAgents, with automatic UDP lease renewal. A Linux x86_64 dedicated server cross-build also succeeded. Seven deployment checks pass; actual cellular play and Linux runtime validation remain pending. See [private beta evidence](testflight-beta-2026-09-08.md) and [hosting/migration](../../Deployment/README.md).
+
 ### Shared course surfaces and previews — 8 September 2026
 
 The signed `20260908-course-surfaces` client and matching local server worker are deployed. The older race sets now share soft textured materials, moving gates/sweepers use rounded Blender geometry, Orbital has a marked circular court and clearer bar colors, and all eleven course previews match the current art. Five focused geometry/collision checks passed, the final build has zero errors, and the installed mode chooser and connected profile were inspected. Details: [course surfaces and previews](course-surfaces-2026-09-08.md). The full production objective remains open.
@@ -56,9 +60,9 @@ Earlier checkpoint: Petal Plunge adds the disappearing-floor family. The signed 
 | Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Five original wearables and 3D garage preview implemented; ownership/allocation and attachment checks pass; new garage UI interaction QA pending |
 | Events and tournament feature breadth | Backend schedules, server-derived progress and transactional event rewards; native event-board flow inspected | Two local schedules implemented; live event operations and tournaments pending. Official Workshop sunset is documented in research. |
 | Original art/audio/interface | Owner-directed single round character rebuilt and proportion-corrected through Blender GUI; soft body shader; centered illustrated lobby with service data | Signed macOS build, native lobby/gameplay and focused wearable fit verified. Environment, secondary screens, animation, audio and final polish pending. |
-| Privacy/support/store metadata/icon/screenshots | Not yet prepared | Pending |
-| iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
-| Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
+| Privacy/support/store metadata/icon/screenshots | Original app icon and private beta metadata prepared; public listing/privacy/support assets incomplete | Pending public release work |
+| iOS export and native build | Current 0.1.0 (1) export, signed Xcode 26.6 archive and upload succeeded; assigned to private beta | Waiting for Apple beta review; installable invitation pending |
+| Signing and real device validation | Automatic signing and upload succeeded for Korpi AI Inc.; physical-device play not yet verified | Device validation pending |
 | Production multiplayer and device performance QA | No evidence yet | Pending |
 
 Latest character expression evidence: `docs/release/character-expression-verification-2026-09-08.md`. Both playable bodies have state-based happy, surprised and disappointed faces; Mallow has restrained ear motion. The nine focused character checks and signed native build pass. This does not establish final art quality or store readiness.
