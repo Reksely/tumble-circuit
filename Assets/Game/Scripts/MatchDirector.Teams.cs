@@ -30,10 +30,10 @@ namespace TumbleCircuit
         }
         void StartTeamRound()
         {
-            Teams=null;if(!IsTeamMatch)return;
+            Teams=null;if(!IsTeamMatch||Course.Kind!=CourseKind.Survival)return;
             Teams=Course.Root.AddComponent<TeamSurvival>();Teams.Initialize(this);
         }
-        public bool CanRevive(int id)=>IsTeamMatch&&!forfeited.Contains(id)&&Runners.Any(r=>r.Id==id&&r.Eliminated&&!r.Qualified);
+        public bool CanRevive(int id)=>IsTeamMatch&&Course.Kind==CourseKind.Survival&&!forfeited.Contains(id)&&Runners.Any(r=>r.Id==id&&r.Eliminated&&!r.Qualified);
         public bool ReviveTeammate(int id,Vector3 position)
         {
             if(!HasSimulationAuthority||Phase!=MatchPhase.Playing||!CanRevive(id)||!Standings.Revive(id))return false;

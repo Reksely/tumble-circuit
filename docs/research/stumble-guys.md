@@ -41,3 +41,7 @@ Research establishes public features and screenshot-level visual traits. It does
 ### Current-status correction — browser verification, 8 September 2026
 
 The official [Stumble Workshop notice](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/133-stumble-workshop---important-update-april-2026/?hpn=1&p=Web), titled “Important Update (April 2026),” now announces that Workshop is being sunset and removed across all platforms. Older instructions and screenshots remain below the notice on the same page. Those historical instructions must not be treated as evidence that Workshop is currently available. A level editor is therefore historical feature parity / optional expansion, rather than a blocker for parity with the current game.
+
+### Team-race rules — browser verification, 8 September 2026
+
+The official [0.80 update notes](https://live.web.stumbleguys.com/news/update80), dated 19 November 2024 and inspected in the in-app browser, describe Block Dash Rush Teams with finish-position points, whole-team qualification for the top half, no revival orbs and automatic round ending once opponents cannot catch the qualifying teams. This is evidence for the rule family, not exact unpublished numeric scoring values. `docs/design/team-races-2026-09-08.md` defines our explicit scoring and tie rules.

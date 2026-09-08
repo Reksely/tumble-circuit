@@ -23,7 +23,7 @@ namespace TumbleCircuit
             if(allocation?.players==null||allocation.players.Length<1||allocation.players.Length>32||allocation.playlist==null||allocation.playlist.Length<1||allocation.playlist.Length>10||allocation.playlist.Any(i=>i<0||i>=GameCatalog.Courses.Length)||allocation.maxPlayers<allocation.players.Length||allocation.maxPlayers>32||allocation.players.Select(p=>p.id).Distinct().Count()!=allocation.players.Length)
                 throw new ArgumentException("Invalid race allocation");
             if(allocation.mode!="knockout"&&allocation.mode!="grand_prix"&&allocation.mode!="teams")throw new ArgumentException("Unsupported race mode");
-            if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>i!=4)||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
+            if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>!SupportsTeams(i))||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
             onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
             Mode=allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
             entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;
@@ -104,7 +104,7 @@ namespace TumbleCircuit
         {
             if(!IsOnline||!HasSimulationAuthority||Phase!=MatchPhase.Podium)throw new InvalidOperationException();
             if(IsTeamMatch) {
-                var teams=teamAssignments.Values.Distinct().OrderByDescending(t=>t==WinningTeam).ThenByDescending(t=>teamAssignments.Where(p=>p.Value==t).Max(p=>reachedRound[p.Key])).ThenByDescending(t=>teamLastAlive[t]).ThenBy(t=>t).ToList();
+                var teams=teamAssignments.Values.Distinct().OrderByDescending(t=>t==WinningTeam).ThenByDescending(t=>teamAssignments.Where(p=>p.Value==t).Max(p=>reachedRound[p.Key])).ThenBy(t=>IsTeamRace?Array.IndexOf(TeamRaceOrder(),t):0).ThenByDescending(t=>teamLastAlive[t]).ThenBy(t=>t).ToList();
                 return new MatchResults{placements=onlineAllocation.players.Select((p,id)=>new Placement{playerId=p.id,place=teams.IndexOf(TeamOf(id))+1,finished=!forfeited.Contains(id)&&TeamOf(id)==WinningTeam}).ToArray()};
             }
             var ranked=Scores.Keys.OrderByDescending(id=>id==Winner).ThenByDescending(id=>Mode==PlayMode.GrandPrix?Scores[id]:reachedRound[id])

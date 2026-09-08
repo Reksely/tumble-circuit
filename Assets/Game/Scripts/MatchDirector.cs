@@ -116,7 +116,7 @@ namespace TumbleCircuit
             if(IsTeamMatch)bots=Mathf.Max(3,bots);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
-            if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(4);StartRound();return;}
+            if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(SupportsTeams(courseIndex)?courseIndex:4);StartRound();return;}
             playlist.Add(Mathf.Clamp(courseIndex, 0, GameCatalog.Courses.Length-1));
             playlist.Add(courseIndex == 1 ? 2 : 1);
             playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
@@ -199,7 +199,8 @@ namespace TumbleCircuit
                     else if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
-                if(IsOnline&&Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active))EndRound();
+                if(IsTeamRace&&Phase==MatchPhase.Playing&&TeamRaceDecided())FinishTeamRace();
+                if(Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active)){if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
                 if (!CameraTarget || !CameraTarget.Active) CameraTarget = Runners.FirstOrDefault(r => r.Active) ?? Player;
             }
             else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
@@ -235,12 +236,12 @@ namespace TumbleCircuit
             {
                 Sound.Play(SoundCue.Finish); Hud.Toast("DELIVERED! · Place " + Standings.FinishOrder.Count, 5);
             }
-            if (Standings.FinishOrder.Count >= Standings.Capacity) EndRound();
+            if (Standings.FinishOrder.Count >= Standings.Capacity) {if(IsTeamRace)FinishTeamRace();else EndRound();}
         }
         public void Fall(RunnerMotor runner)
         {
             if (!HasSimulationAuthority || !runner.Active) return;
-            if (Course.Kind == CourseKind.Race)
+            if (Course.Kind == CourseKind.Race&&!IsTeamRace)
             {
                 runner.Teleport(runner.RespawnPoint);
                 if (runner.IsLocalHuman) Hud.Toast("BACK ON ROUTE · Keep going");
@@ -263,6 +264,7 @@ namespace TumbleCircuit
         }
         void TimeoutRound()
         {
+            if(IsTeamRace){FinishTeamRace();return;}
             if(IsTeamMatch){FinishTeamRound(RoundNumber==RoundCount?1:Mathf.Max(1,Runners.Select(r=>TeamOf(r.Id)).Distinct().Count()/2));return;}
             if (Course.Kind == CourseKind.Survival) { FinishSurvival(); return; }
             // A timeout never qualifies somebody who skipped the ordered finish gates.

@@ -47,7 +47,7 @@ namespace TumbleCircuit.Online
         public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;
     }
     public static class RaceProtocol {
-        public const ushort Version=4;
+        public const ushort Version=5;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);

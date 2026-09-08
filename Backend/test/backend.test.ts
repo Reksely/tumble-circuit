@@ -275,7 +275,7 @@ test('wearable catalog uses owned slot equipment and snapshots it into the race 
 test('team selection is authorized, capacity-bound and snapshots shared placements at match start', async()=>{
   const players=await Promise.all(['Host','Birch','Clover','Daisy','Outsider'].map(n=>guest(n)));
   const [a,b,c,d,outsider]=players;
-  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[0]})).status,400);
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[3]})).status,400);
   let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[4],maxPlayers:8,teamCount:2})).body;
   for(const member of [b,c,d])room=(await request('POST','/v1/parties/join',member.accessToken,{code:room.code})).body;
   assert.equal((await request('POST',`/v1/parties/${room.id}/team`,outsider.accessToken,{playerId:a.playerId,team:1,revision:room.revision})).status,403);
@@ -340,4 +340,15 @@ test('starter characters persist independently of paint and reach party and race
   assert.equal(allocation.status,200);
   assert.equal(allocation.body.players.find((p:{id:string})=>p.id===a.playerId).equipment.body,'body_mallow');
   assert.equal(allocation.body.players.find((p:{id:string})=>p.id===b.playerId).equipment.body,'body_cloud');
+});
+
+test('team playlists preserve race and survival rounds through editing and allocation', async () => {
+  const a=await guest('Team routes');
+  let room=(await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',teamCount:2,playlist:[0,4,6]})).body;
+  const edited=await request('PATCH',`/v1/parties/${room.id}`,a.accessToken,{...options,mode:'teams',teamCount:2,playlist:[5,4,2],revision:room.revision});
+  assert.equal(edited.status,200);room=edited.body;assert.deepEqual(room.playlist,[5,4,2]);
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const started=await request('POST',`/v1/parties/${room.id}/start`,a.accessToken);assert.equal(started.status,200);
+  const allocation=await request('POST',`/internal/matches/${started.body.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'});
+  assert.equal(allocation.status,200);assert.deepEqual(allocation.body.playlist,[5,4,2]);assert.equal(allocation.body.mode,'teams');
 });

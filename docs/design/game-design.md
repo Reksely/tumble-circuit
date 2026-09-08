@@ -8,7 +8,7 @@ Build in the installed Unity 6.0 LTS + URP, original Blender assets, data-driven
 
 ## Identity
 
-Per the owner’s 8 September steering, very cute petal-eared cloud couriers compete in a floating garden festival. Apricot, mint, lavender, cream and soft plum form the palette. Characters have rounded pear bodies, expressive cream faces, rosy cheeks, mitten hands and soft shoes. Floating meadows, candy-colored trees, flowers, cloud clusters and pastel arches establish a warm storybook platformer world. See `cute-world-direction.md` for the Kirby-inspired visual qualities and original character distinctions. No Stumble Guys branding, characters, copied maps, audio, or textures.
+Per the owner’s 8 September steering, very cute petal-eared cloud couriers compete in a floating garden festival. Apricot, mint, lavender, cream and soft plum form the palette. Characters have one round body with facial features directly on it, rosy cheeks, tiny attached hands and oval feet. Cloud and Mallow follow this silhouette without separate human torsos or necks. Floating meadows, candy-colored trees, flowers, cloud clusters and pastel arches establish a warm storybook platformer world. See `cute-world-direction.md` for the Kirby-inspired visual qualities and original character distinctions. No Stumble Guys branding, characters, copied maps, audio, or textures.
 
 Distinct mechanic: route charge. Clean traversal and charge pads provide a short dash/shield choice; hazard placement creates visible risk/reward routes. Race placement still depends on movement skill. Cosmetics never change movement stats.
 
