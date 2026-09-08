@@ -27,18 +27,20 @@ export class Matches {
   async verifyTicket(id: string, server: string, ticket: string) {
     const identity = await this.auth.verifyTicket(ticket, id, server);
     const result = await this.pool.query(`SELECT 1 FROM matches m JOIN match_players p ON p.match_id=m.id
-      WHERE m.id=$1 AND m.server_id=$2 AND m.state='playing' AND p.player_id=$3`, [id,server,identity.playerId]);
+      WHERE m.id=$1 AND m.server_id=$2 AND m.state='playing' AND p.player_id=$3
+      AND EXISTS(SELECT 1 FROM lobby_members lm WHERE lm.lobby_id=m.lobby_id AND lm.player_id=p.player_id)`, [id,server,identity.playerId]);
     ensure(result.rowCount, 403, 'MATCH_ENTRY_DENIED');
     return identity;
   }
   async get(player: string, id: string) {
     const { rows } = await this.pool.query(`SELECT m.id,m.state,m.endpoint,m.server_id,m.finished_at,p.place,p.finished,l.visibility,
-      coalesce(w.bolts,0) AS reward_bolts,coalesce(w.xp,0) AS reward_xp,(w.id IS NOT NULL) AS awarded
+      coalesce(w.bolts,0) AS reward_bolts,coalesce(w.xp,0) AS reward_xp,(w.id IS NOT NULL) AS awarded,
+      EXISTS(SELECT 1 FROM lobby_members lm WHERE lm.lobby_id=m.lobby_id AND lm.player_id=p.player_id) AS can_rejoin
       FROM matches m JOIN match_players p ON p.match_id=m.id JOIN lobbies l ON l.id=m.lobby_id
       LEFT JOIN wallet_ledger w ON w.player_id=p.player_id AND w.reason='match:'||m.id::text
       WHERE m.id=$1 AND p.player_id=$2`, [id, player]);
     ensure(rows[0], 404, 'MATCH_NOT_FOUND'); const m = rows[0];
-    return { ...m, ticket: m.state === 'playing' ? await this.auth.ticket(player, id, m.server_id) : null };
+    return { ...m, ticket: m.state === 'playing' && m.can_rejoin ? await this.auth.ticket(player, id, m.server_id) : null };
   }
   async settle(id: string, server: string, placements: Placement[]) {
     const ordered = [...placements].sort((a,b) => a.playerId.localeCompare(b.playerId));
@@ -77,7 +79,7 @@ export class Matches {
           [p.playerId, p.finished ? 1 : 0, p.place === 1 && p.finished ? 1 : 0, match.started_at, JSON.stringify(match.playlist)]);
       }
       await db.query("UPDATE matches SET state='finished',finished_at=now(),result_hash=$2 WHERE id=$1", [id, resultHash]);
-      await db.query("UPDATE lobbies SET state='finished',revision=revision+1,updated_at=now() WHERE id=$1", [match.lobby_id]);
+      await db.query("UPDATE lobbies SET state=CASE WHEN EXISTS(SELECT 1 FROM lobby_members WHERE lobby_id=$1) THEN 'finished' ELSE 'closed' END,revision=revision+1,updated_at=now() WHERE id=$1", [match.lobby_id]);
       return { settled: true, awarded: match.visibility === 'public' };
     });
   }

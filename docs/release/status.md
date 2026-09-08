@@ -1,5 +1,10 @@
 # Release evidence ledger
 
+### Bot decisions and leaving spectate — 8 September, 20:40 UTC
+
+Public Play now leaves an existing playing public room and starts a fresh queue, correcting the owner-reported spectate loop. Explicit Leave Match releases membership; old match receipts remain available and departed entry tickets are denied. Bot destination awareness, collection reservations, tall-gate routing and floor probes are improved. Two focused Unity checks and three targeted backend checks passed; the signed combined build passed. The backend is live, a second local server slot runs on UDP 57772, and the owner's player was relaunched from `Builds/releases/20260908-bot-and-leave/Tumble Circuit.app` with the existing profile. Details and verification limits: `docs/release/bot-intent-and-leaving-2026-09-08.md`.
+
+
 ### Party recovery and Unity menu pass — 8 September, 20:25 UTC
 
 The local backend now resumes existing rooms when Play is pressed and releases completed public membership before queueing again. Unity adds stale-party recovery, direct public Play Again, sharper cached character previews, larger pass rewards, clearer shop price/rarity displays, and character artwork in events. TypeScript compiled and both targeted backend checks passed. The new Mac candidate built with zero errors and one existing Unity Services association warning; it is staged at `Builds/candidate/Tumble Circuit.app`. The owner's running main player has not been replaced. This batch uses a focused build check rather than another full gameplay suite, following the owner's request. Details: `docs/release/party-resume-and-menu-pass-2026-09-08.md`.

@@ -747,7 +747,7 @@ test('Play resumes existing rooms and queues again after a public finish',async(
   const resume=()=>request('POST','/v1/queue',host.accessToken,{mode:'survival'});
   assert.equal((await resume()).body.id,room.id); // Allocation cannot be abandoned by another Play.
   await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
-  assert.equal((await resume()).body.id,room.id);
+  assert.ok((await request('GET','/v1/matches/'+match,host.accessToken)).body.ticket);
   await service.matches.settle(match,'alpha',[
     {playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:true}]);
   const attempts=await Promise.all([resume(),resume()]);
@@ -762,4 +762,28 @@ test('Play resumes existing rooms and queues again after a public finish',async(
   const privateRoom=(await request('POST','/v1/parties',friend.accessToken,options)).body;
   assert.equal((await request('POST','/v1/queue',friend.accessToken)).body.id,privateRoom.id);
   assert.equal((await request('GET','/v1/party',friend.accessToken)).body.party.visibility,'private');
+});
+
+
+test('leaving a live public match releases matchmaking and preserves its eventual receipt',async()=>{
+  const {a,b,room,match}=await publicMatch();
+  await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
+  const ticket=(await request('GET','/v1/matches/'+match,a.accessToken)).body.ticket;
+  assert.ok(ticket);
+  assert.equal((await request('DELETE',`/v1/parties/${room.id}/membership`,a.accessToken)).status,200);
+  assert.equal((await request('GET','/v1/party',a.accessToken)).body.party,null);
+  assert.equal((await request('GET','/v1/matches/'+match,a.accessToken)).body.ticket,null);
+  await assert.rejects(service.matches.verifyTicket(match,'alpha',ticket),/MATCH_ENTRY_DENIED/);
+  const next=(await request('POST','/v1/queue',a.accessToken,{mode:'survival'})).body;
+  assert.notEqual(next.id,room.id);assert.equal(next.state,'waiting');
+  // Older installed clients only return Home. Their explicit Play request must also escape spectating.
+  const other=(await request('POST','/v1/queue',b.accessToken,{mode:'survival'})).body;
+  assert.equal(other.id,next.id);
+  assert.equal((await request('GET','/v1/matches/'+match,b.accessToken)).body.ticket,null);
+  await service.matches.settle(match,'alpha',[
+    {playerId:a.playerId,place:2,finished:false},{playerId:b.playerId,place:1,finished:true}]);
+  const receipt=(await request('GET','/v1/matches/'+match,a.accessToken)).body;
+  assert.equal(receipt.state,'finished');assert.equal(receipt.reward_bolts,20);
+  assert.equal((await request('GET','/v1/party',a.accessToken)).body.party.id,next.id);
+  assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[room.id])).rows[0].state,'closed');
 });

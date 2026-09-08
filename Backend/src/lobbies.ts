@@ -105,12 +105,12 @@ export class Lobbies {
   async queue(player: string, mode: PublicMode | 'event' = 'knockout', eventId?: string) {
     return transaction(this.pool, async db => {
       // Play is resumable across Home navigation, retries and client restarts.
-      // Keep live/private rooms intact; only retire this player's completed public seat.
+      // A new Play request leaves an old public match; reconnect uses the party/match GET routes.
       await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [player]);
       const existing=(await db.query(`SELECT l.* FROM lobbies l JOIN lobby_members m ON m.lobby_id=l.id
         WHERE m.player_id=$1 FOR UPDATE OF l`,[player])).rows[0];
       if(existing) {
-        if(existing.visibility==='private'||!['finished','closed'].includes(existing.state)) {
+        if(existing.visibility==='private'||['waiting','allocating'].includes(existing.state)) {
           await db.query('UPDATE lobby_members SET last_seen=now() WHERE player_id=$1',[player]);
           return this.view(db,existing.id,player);
         }
@@ -175,7 +175,7 @@ export class Lobbies {
   async leave(player: string, id: string) {
     return transaction(this.pool, async db => {
       const room = await this.lock(db, id, player);
-      ensure(!['allocating','playing'].includes(room.state), 409, 'MATCH_IN_PROGRESS');
+      ensure(room.visibility==='public'||!['allocating','playing'].includes(room.state), 409, 'MATCH_IN_PROGRESS');
       await this.removeMember(db,player,room); return { left: true };
     });
   }
@@ -183,8 +183,8 @@ export class Lobbies {
   private async removeMember(db: DB, player: string, room: pg.QueryResultRow) {
     await db.query('DELETE FROM lobby_members WHERE player_id=$1 AND lobby_id=$2',[player,room.id]);
     const next=(await db.query('SELECT player_id FROM lobby_members WHERE lobby_id=$1 ORDER BY joined_at,player_id LIMIT 1',[room.id])).rows[0];
-    if(!next)await db.query("UPDATE lobbies SET state='closed' WHERE id=$1",[room.id]);
-    else if(room.host_id===player)await db.query('UPDATE lobbies SET host_id=$2 WHERE id=$1',[room.id,next.player_id]);
+    if(!next&&!['allocating','playing'].includes(room.state))await db.query("UPDATE lobbies SET state='closed' WHERE id=$1",[room.id]);
+    else if(next&&room.host_id===player)await db.query('UPDATE lobbies SET host_id=$2 WHERE id=$1',[room.id,next.player_id]);
     await this.bump(db,room.id);
   }
   async start(player: string, id: string, automatic = false) {

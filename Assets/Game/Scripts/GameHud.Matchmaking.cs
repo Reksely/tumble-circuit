@@ -42,10 +42,8 @@ namespace TumbleCircuit
         void PublicQueueScreen()
         {
             var room=service.Party;
-            PartyHeader(room.state=="finished"?"MATCH COMPLETE":"FINDING A MATCH",()=>{
-                if(room.state=="waiting"||room.state=="finished")ServiceAction(async()=>{await service.LeaveParty();},Home);
-                else Home();
-            });
+            PartyHeader(room.state=="finished"?"MATCH COMPLETE":room.state=="playing"?"MATCH IN PROGRESS":"FINDING A MATCH",
+                ()=>ServiceAction(async()=>{await service.LeaveParty();},Home));
             servicePage=ServicePage.Party;
             var stage=LobbyPlate(page,296,151,1008,568,lobbyPurple,"Match preview");
             queuePicture=Rect(stage,14,14,980,460,"Map roulette").gameObject.AddComponent<RawImage>();
@@ -56,7 +54,13 @@ namespace TumbleCircuit
             if(room.state=="waiting"||room.state=="finished")
                 LobbyButton(page,room.state=="waiting"?"CANCEL":"HOME",590,819,420,60,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},Home),27);
             if(room.state=="finished")LobbyButton(page,"PLAY AGAIN",1070,819,430,60,lobbyYellow,ReplayPublicMatch,27);
-            if(room.state=="playing")LobbyButton(page,"JOIN",590,819,420,60,lobbyYellow,()=>JoinAllocatedRace(true),27);
+            if(room.state=="playing") {
+                LobbyButton(page,"REJOIN",360,819,420,60,lobbyBlue,()=>JoinAllocatedRace(true),27);
+                LobbyButton(page,"NEW MATCH",815,819,420,60,lobbyYellow,()=>ServiceAction(async()=> {
+                    string queue=room.queue_key??"knockout";
+                    if(queue.StartsWith("event:"))await service.QueueEvent(queue.Substring(6));else await service.Queue(queue);
+                },PartyScreen),27);
+            }
         }
         void TickPublicQueue()
         {

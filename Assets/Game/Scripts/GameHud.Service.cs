@@ -182,6 +182,14 @@ namespace TumbleCircuit
             }
             finally {polling=false;if(connectionLabel)connectionLabel.text=connectionStatus;}
         }
+        void LeaveCurrentMatch()
+        {
+            if(!game.IsOnline){game.GoHome();return;}
+            ServiceAction(async()=> {
+                await service.CurrentParty();
+                if(service.Party?.visibility=="public")await service.LeaveParty();
+            },game.GoHome);
+        }
         async void JoinAllocatedRace(bool manual=false)
         {
             string id=service?.Party?.match?.id;

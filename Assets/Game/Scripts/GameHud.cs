@@ -175,7 +175,7 @@ namespace TumbleCircuit
             Label(modal, "TAKE A BREATHER", 45, 40, 730, 65, 44, cream);
             Label(modal, "The match keeps running while this menu is open.", 45, 125, 730, 70, 23, mint);
             Button(modal, "KEEP PLAYING", 45, 245, 350, 80, mint, () => Destroy(modal.gameObject));
-            Button(modal, "LEAVE MATCH", 425, 245, 350, 80, cream, game.GoHome);
+            Button(modal, "LEAVE MATCH", 425, 245, 350, 80, cream, LeaveCurrentMatch);
         }
         public void Toast(string text, float seconds = 2.6f)
         {
