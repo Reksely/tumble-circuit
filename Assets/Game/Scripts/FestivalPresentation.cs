@@ -30,7 +30,7 @@ namespace TumbleCircuit
         }
         public static void Showcase(Transform root)
         {
-            if (!TryGardenSet("MeadowLobby",root)) PrimitiveShowcase(root);
+            LobbyStage.Build(root);
             var key=new GameObject("Garden soft fill").AddComponent<Light>();key.transform.SetParent(root);key.type=LightType.Point;
             key.transform.localPosition=new Vector3(3,4,-3);key.color=new Color(.80f,.90f,1);key.intensity=18;key.range=9;
         }

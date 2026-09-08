@@ -8,7 +8,7 @@ namespace TumbleCircuit.Tests
 {
     public sealed class GardenPresentationTests
     {
-        [Test] public void LobbyArchIsCenteredBehindTheActualShowcaseCharacter()
+        [Test] public void RetainedGardenArchPreservesItsAuthoredCoordinates()
         {
             var prefab=Resources.Load<GameObject>("MeadowLobby");Assert.IsNotNull(prefab);
             var arch=prefab.GetComponentsInChildren<MeshFilter>()

@@ -30,6 +30,12 @@ namespace TumbleCircuit
                 game.enabled=false;
             }
             else game.GoHome();
+            if(Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")=="1")
+            {
+                double deadline=Time.realtimeSinceStartupAsDouble+20;
+                while(game.Hud.IsLobbyLoading&&Time.realtimeSinceStartupAsDouble<deadline)yield return null;
+                game.Hud.Home();
+            }
             bool character=Environment.GetEnvironmentVariable("TC_ART_CHARACTER")=="1";
             if(character)
             {
@@ -40,7 +46,12 @@ namespace TumbleCircuit
             yield return null;
             var target=new RenderTexture(1600,900,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=1600f/900;
-            foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {if(character){canvas.gameObject.SetActive(false);continue;}canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;}
+            foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
+                if(character){canvas.gameObject.SetActive(false);continue;}
+                canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;
+                var scaler=canvas.GetComponent<UnityEngine.UI.CanvasScaler>();if(scaler)scaler.enabled=false;
+                canvas.scaleFactor=1;
+            }
             Canvas.ForceUpdateCanvases();yield return null;
             RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
             var previous=RenderTexture.active;RenderTexture.active=target;

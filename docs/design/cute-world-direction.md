@@ -14,6 +14,8 @@ Visually inspected Nintendo's official [Forgotten Land character gallery](https:
 
 Implementation target: a single round body, with the face directly on its surface, small side nubs and short oval feet. No visible separate head/torso, neck, belly badge, protruding cream facial plate, or human arms/legs. Keep internal animation attachment transforms only where compatibility needs them; those transforms must not dictate the visible anatomy. Character variety should come from silhouette accents, colors, surface treatment, facial expression, and accessories rather than humanoid clothing on a tall body.
 
+Rechecked the other four official gallery entries in response to the owner's further correction: Bandana Waddle Dee, regular Waddle Dees, Elfilin, and the Beast Pack. Awoofy's ears, muzzle and tail distinguish it while the main silhouette remains a compact ball with paws. For our playable variants, retain one dominant rounded mass even when adding ears, fur, a tail, or headwear. Review the silhouette from the front and side: accessories must not introduce shoulders, a waist, or long exposed limbs. Surface finish alone cannot repair the wrong anatomy.
+
 ## World and rendering observations
 
 Also visually inspected Nintendo gallery screenshots 7, 8, 10 and 11: Wondaria plaza, beach, boss plaza, and co-op combat. Characters have clean smooth surfaces and broad soft light gradients. Environments supply material detail: grass blades and clover, varied stone paving, water ripples and foam, dense plants, trim and railings, distant landmarks, and atmospheric fading. Playable paths remain clearly readable. A few repeated primitive islands plus bloom cannot produce this result.

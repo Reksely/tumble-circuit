@@ -106,24 +106,6 @@ namespace TumbleCircuit
             Box(page, 0, 850, 1600, 50, ink);
             Label(page, value, 50, 863, 1495, 30, 16, cream);
         }
-        public void Home()
-        {
-            game.RefreshPaint();Clear(); Header("COURIER CLUB / SEASON 01");
-            Box(page, 25, 120, 735, 700, new Color(1,.96f,.90f,.97f));
-            Label(page, "A LITTLE WORLD OF WONDER", 62, 162, 650, 30, 18, ink);
-            Label(page, "TINY FEET.\nBIG ADVENTURES.", 58, 211, 690, 190, 61, ink);
-            Label(page, "A happy hop. A silly tumble.\nBring your friends along!", 65, 423, 620, 95, 29, ink);
-            Button(page, "LET’S PLAY TOGETHER   →", 65, 561, 630, 92, mint, OpenClub);
-            Button(page, "PRACTICE & CUSTOM", 65, 673, 304, 64, cream, () => CourseSelect());
-            Button(page, "GARAGE", 389, 673, 306, 64, orange, OpenOnlineGarage);
-            Button(page, "HOW TO PLAY", 65, 766, 210, 45, ink, Tutorial, 18);
-            Button(page, "SETTINGS", 287, 766, 175, 45, ink, Settings, 18);
-            Button(page, "EVENTS", 469, 766, 226, 45, ink, OpenEvents, 18);
-            var badge = Box(page, 1050, 680, 330, 74, cream);
-            Label(badge, GameCatalog.PaintNames[game.AppearancePaint], 0, 9, 330, 30, 23, ink, TextAnchor.MiddleCenter);
-            Label(badge, "COURIER / " + (service?.Profile?.name ?? game.Profile.playerName).ToUpperInvariant(), 0, 39, 330, 25, 15, ink, TextAnchor.MiddleCenter);
-            Footer("PLAYTEST  /  Online club, cosmetics & parties     ·     Local practice with marked AI opponents     ·     6 original courses");
-        }
         void FullPage(string title, string subtitle)
         {
             Clear(); Box(page, 0, 0, 1600, 900, ink); Header(title);
@@ -184,6 +166,7 @@ namespace TumbleCircuit
             Label(page, "REDUCED CAMERA MOTION", 65, 430, 700, 60, 30, cream);
             Button(page, game.Profile.reducedMotion ? "ON" : "OFF", 840, 420, 640, 65, cream, () => { game.Profile.reducedMotion = !game.Profile.reducedMotion; ProfileStore.Save(game.Profile); Settings(); });
             Label(page, "Your club account saves online.\nSound and camera preferences stay on this device.", 65, 560, 1300, 120, 23, mint);
+            Button(page,"HOW TO PLAY",65,723,420,64,mint,Tutorial,24);
             Footer("Build 0.1 / Unity 6 LTS / Original game content");
         }
         public void Daily()

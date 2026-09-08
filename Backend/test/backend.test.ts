@@ -255,6 +255,8 @@ test('match entry binds tickets to the assigned server, match and original roste
 test('wearable catalog uses owned slot equipment and snapshots it into the race allocation', async () => {
   const [a,b]=await Promise.all([guest('Captain'),guest('Crew')]);
   const catalog=(await request('GET','/v1/catalog',a.accessToken)).body.cosmetics;
+  assert.equal(catalog.find((c:{id:string})=>c.id==='head_none')?.name,'No headwear');
+  assert.equal(catalog.find((c:{id:string})=>c.id==='back_none')?.name,'No backpack');
   assert.ok(catalog.some((c:{id:string;slot:string})=>c.id==='head_captain'&&c.slot==='head'));
   assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'head_captain'})).status,403);
   assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'head_captain'})).status,200);

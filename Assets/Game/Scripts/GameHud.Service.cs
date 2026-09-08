@@ -9,7 +9,7 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum ServicePage { None, Club, Party, Garage, Events, Playlist }
+        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby }
         ServicePage servicePage;
         GameServiceClient service;
         CatalogResponse serviceCatalog;
@@ -32,7 +32,7 @@ namespace TumbleCircuit
         }
         async void ServiceAction(Func<Task> action, Action completed, bool connect=true)
         {
-            if (serviceBusy) return;
+            if (serviceBusy) {Toast("Connecting…",2);return;}
             serviceBusy=true; int view=navigationVersion; Toast("Connecting…",20);
             try
             {
@@ -103,11 +103,12 @@ namespace TumbleCircuit
             return input;
         }
         public void OpenClub() => ServiceAction(async () => { await service.CurrentParty(); }, ClubScreen);
-        void NicknameScreen()
+        void NicknameScreen()=>NicknameScreen(ClubScreen);
+        void NicknameScreen(Action destination)
         {
             ServiceHeader("YOUR COURIER NAME","Choose 2–20 letters, numbers, spaces, hyphens or underscores.");
             var entry=ServiceInput(page,service.Profile.name,"COURIER NAME",65,355,1000,20);
-            Button(page,"SAVE NAME",1110,355,410,65,mint,()=>ServiceAction(async()=>{await service.Rename(entry.text);},ClubScreen));
+            Button(page,"SAVE NAME",1110,355,410,65,mint,()=>ServiceAction(async()=>{await service.Rename(entry.text);},destination));
         }
         void ClubScreen()
         {
@@ -196,11 +197,13 @@ namespace TumbleCircuit
             Button(page,"CANCEL",830,704,315,58,cream,PartyScreen,22);
             Button(page,"SAVE ROUTE",1170,704,350,58,mint,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),22);
         }
-        void OpenOnlineGarage() => ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);
+        bool wardrobeShop;
+        void OpenOnlineGarage() {wardrobeShop=false;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
+        void OpenShop() {wardrobeShop=true;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
         string wardrobeSlot="head",previewCosmetic;
         void OnlineGarageScreen()
         {
-            Clear();Header("COURIER GARAGE");servicePage=ServicePage.Garage;
+            game.FrameShowcase(false);Clear();Header(wardrobeShop?"SHOP":"CUSTOMIZE");servicePage=ServicePage.Garage;
             Box(page,30,118,880,692,ink);
             Label(page,"MAKE IT YOURS",65,145,810,65,45,cream);
             Label(page,"Try a look. Keep your skills.",67,213,805,40,23,mint);
@@ -208,7 +211,7 @@ namespace TumbleCircuit
             for(int i=0;i<slots.Length;i++) {
                 string slot=slots[i];Button(page,names[i],65+i*270,275,250,54,wardrobeSlot==slot?mint:cream,()=>{wardrobeSlot=slot;previewCosmetic=null;OnlineGarageScreen();},21);
             }
-            var catalog=(serviceCatalog?.cosmetics??Array.Empty<CosmeticItem>()).Where(c=>c.slot==wardrobeSlot).ToArray();
+            var catalog=(serviceCatalog?.cosmetics??Array.Empty<CosmeticItem>()).Where(c=>c.slot==wardrobeSlot&&(wardrobeShop||service.Profile.inventory.Contains(c.id))).ToArray();
             var selected=catalog.FirstOrDefault(c=>c.id==previewCosmetic)??catalog.FirstOrDefault(c=>service.Profile.equipment.Any(e=>e.cosmetic_id==c.id))??catalog.FirstOrDefault();
             if(selected!=null){previewCosmetic=selected.id;game.PreviewCosmetic(selected);}
             for(int i=0;i<catalog.Length&&i<6;i++) {
@@ -271,6 +274,7 @@ namespace TumbleCircuit
         }
         async void TickServices()
         {
+            if(servicePage==ServicePage.Lobby)RefreshLobbyData();
             if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) EventsScreen();
             if(service==null||service.Party==null||serviceBusy||polling||Time.unscaledTime<nextPoll) return;
             polling=true;nextPoll=Time.unscaledTime+2;
@@ -301,6 +305,6 @@ namespace TumbleCircuit
             }catch(Exception e){if(!destroyed)Toast(ServiceMessage(e),5);}
             finally{joiningRace=false;}
         }
-        void OnDestroy() {destroyed=true;service?.Dispose();}
+        void OnDestroy() {destroyed=true;service?.Dispose();if(lobbyIcons!=null)foreach(var sprite in lobbyIcons)if(sprite)Destroy(sprite);}
     }
 }

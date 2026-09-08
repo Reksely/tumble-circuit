@@ -14,8 +14,8 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
 | Teams, Grand Prix, ranked | Local and dedicated two-client Grand Prix with reconnect verified; teams/ranked pending | Partial |
 | Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Five original wearables and 3D garage preview implemented; ownership/allocation and attachment checks pass; new garage UI interaction QA pending |
-| Events, tournaments, workshop feature breadth | Backend schedules, server-derived progress and transactional event rewards implemented/tested | Unity event board and two local schedules implemented; live event operations, tournaments and workshop pending |
-| Original art/audio/interface | Owner-selected cute petal-eared character, five wearables, floating flower gardens, pastel arches, softer lighting and rounded Canvas UI | Blender meadow and four race courses integrated; 20/20 PlayMode checks and final Unity renders inspected; arenas/hazards, animation, audio and final polish pending |
+| Events and tournament feature breadth | Backend schedules, server-derived progress and transactional event rewards; native event-board flow inspected | Two local schedules implemented; live event operations and tournaments pending. Official Workshop sunset is documented in research. |
+| Original art/audio/interface | Owner-directed single round character rebuilt through Blender GUI; soft body shader; centered illustrated lobby with service data | 21/21 PlayMode checks, signed macOS build and native lobby flows verified. Environment, secondary screens, animation, audio and final polish pending. |
 | Privacy/support/store metadata/icon/screenshots | Not yet prepared | Pending |
 | iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
 | Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
@@ -30,3 +30,7 @@ Blender garden integration evidence: `docs/release/blender-world-verification-20
 ### Owner-directed round-character revision — 8 September, 06:18 UTC
 
 The owner rejected the earlier pear courier and marketing-card lobby. `docs/design/cute-world-direction.md` now records actual Forgotten Land character-gallery observations and replaces that visual target. The character was rebuilt through Blender GUI as one round body with direct facial features, short side hands and feet, then imported into Unity with a soft character shader and corrected accessory offsets. All 20 PlayMode checks and the signed macOS development build pass; the final built-player close-up was visually inspected. See `docs/release/round-character-2026-09-08.md`. Lobby/environment redesign and full mode parity remain outstanding; these checks do not mean production art or App Store readiness.
+
+### Lobby checkpoint — 8 September, 06:44 UTC
+
+The rejected marketing-card lobby has been replaced and verified in the signed native app. Profile, Shop/Customize, real events, mode selection and direct matchmaking entry are connected; the test queue was left cleanly. Full social/seasonal/competitive systems remain incomplete. Evidence and scope: `docs/release/lobby-verification-2026-09-08.md`. Migration 004 updates the retired base cosmetic labels without changing ownership IDs; all 15 backend checks passed. The overall goal remains active.

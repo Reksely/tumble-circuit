@@ -15,6 +15,12 @@ namespace TumbleCircuit.Editor
         {
             Directory.CreateDirectory("Assets/Game/Scenes"); Directory.CreateDirectory("Assets/Game/Resources"); Directory.CreateDirectory("Assets/Game/Art/Materials");
             AssetDatabase.Refresh();
+            var lobbyAtlas=AssetImporter.GetAtPath("Assets/Game/Resources/Lobby/LobbyIcons.png") as TextureImporter;
+            if(lobbyAtlas) {
+                lobbyAtlas.alphaIsTransparency=true;lobbyAtlas.mipmapEnabled=false;lobbyAtlas.npotScale=TextureImporterNPOTScale.None;
+                lobbyAtlas.wrapMode=TextureWrapMode.Clamp;lobbyAtlas.maxTextureSize=2048;lobbyAtlas.textureCompression=TextureImporterCompression.CompressedHQ;
+                lobbyAtlas.SaveAndReimport();
+            }
             var keychain=AssetImporter.GetAtPath("Assets/Game/Plugins/macOS/libCircuitKeychain.dylib") as PluginImporter;
             if(keychain) {
                 keychain.SetCompatibleWithAnyPlatform(false);keychain.SetCompatibleWithEditor(true);

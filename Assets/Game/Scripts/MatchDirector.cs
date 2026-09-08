@@ -81,8 +81,13 @@ namespace TumbleCircuit
             var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
             homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[AppearancePaint],OutfitFor(LocalPlayerId));
             modelRoot.rotation = Quaternion.Euler(0, 165, 0);
-            Camera.transform.position = new Vector3(0, 3.8f, -10.5f); Camera.transform.LookAt(new Vector3(0, 1.5f, 0));
-            Camera.fieldOfView = 48; Hud.Home();
+            Hud.Home();
+        }
+        public void FrameShowcase(bool centered)
+        {
+            if(Phase!=MatchPhase.Home)return;
+            Camera.transform.position=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(0,3.8f,-10.5f);
+            Camera.transform.LookAt(new Vector3(centered?2.3f:0,1.5f,0));Camera.fieldOfView=centered?45:48;
         }
         public void PreviewCosmetic(TumbleCircuit.Services.CosmeticItem item)
         {
