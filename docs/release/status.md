@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Owner playtest correction, 8 September: the current character is approved as cute; preserve its design. Next work prioritizes HUD clutter, scripted bot formations, disappearing-floor density/pacing, environment presentation and consistent secondary pages before adding modes. The analysis-only checkpoint and revised work order are in `docs/superpowers/plans/2026-09-08-playtest-quality-reset.md`; no gameplay fixes are claimed by that audit.
+
 Latest checkpoint: Petal Plunge adds the disappearing-floor family. The signed native build, 107 distinct Unity checks, 35 backend tests and a final dedicated two-client match with reconnect pass. The new native full-crowd check exposed and resolved an invalid bot destination; crowded-round pacing still needs balancing. Evidence: `docs/release/petal-plunge-verification-2026-09-08.md`.
 
 | Requirement | Current evidence | State |
