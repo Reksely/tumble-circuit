@@ -86,6 +86,7 @@ namespace TumbleCircuit
         public void FrameShowcase(bool centered)
         {
             if(Phase!=MatchPhase.Home)return;
+            if(centered)FaceShowcase(false);
             Camera.transform.position=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(-2.4f,3.8f,-10.5f);
             Camera.transform.LookAt(new Vector3(centered?2.3f:-2.4f,centered?1.5f:1.25f,0));Camera.fieldOfView=centered?45:48;
         }
@@ -98,6 +99,7 @@ namespace TumbleCircuit
             else if(item.slot=="body")outfit.body=item.id;else if(item.slot=="head")outfit.head=item.id;else if(item.slot=="back")outfit.back=item.id;
             var root=homeRobot.parent;Destroy(homeRobot.gameObject);homeRobot=WorldArt.Robot(root,paint,outfit);
         }
+        public void FaceShowcase(bool rear){if(homeRobot)homeRobot.parent.localRotation=Quaternion.Euler(0,rear?-15:165,0);}
         public void TurnShowcase(float degrees){if(homeRobot)homeRobot.parent.Rotate(0,degrees,0);}
         public void RefreshPaint()
         {

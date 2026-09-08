@@ -39,3 +39,9 @@ All meshes, textures, branding, and UI artwork remain created for this game. Thi
 ### Second playable silhouette — Mallow
 
 `docs/design/mallow-character-2026-09-08.md` records the new GUI-authored orb creature with short soft ears and a tucked tail. The new `CourierMallowRound` prefab is distinct from the rejected pear draft, which remains unused. A separate persistent character slot selects Cloud or Mallow without changing paint or gameplay collision.
+
+### Supporting-cast anatomy recheck — 8 September
+
+Examined the artwork on Nintendo's [character page](https://kirby.nintendo.com/about/) and the Forgotten Land renders of [Elfilin](https://wikirby.com/wiki/Elfilin) and [Awoofy](https://wikirby.com/wiki/Awoofy) through browser screenshots. Waddle Dee is a continuous round mass with direct hand/foot attachments. Meta Knight keeps that same compact construction even under armor: his mask covers the main mass, rather than sitting above a chest. Elfilin has a tiny lower body, but ears and face dominate; Awoofy's paws tuck beneath its broad animal mass. These are visual observations, not measurements of Nintendo meshes.
+
+For every new playable creature, preserve one dominant rounded silhouette with the face on it. Identity should come from ears, tails, markings, expressions and compact accessories. No visible neck, waist, elongated torso or exposed long limbs. Check the unclothed front and side silhouette before surface polish. The current signed-player Mallow was inspected beside these references: it has the required single round mass, direct facial features, small side hands and tucked feet. This inspection does not establish final graphics quality or accept the unused pear drafts.

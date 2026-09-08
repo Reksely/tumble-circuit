@@ -206,40 +206,6 @@ namespace TumbleCircuit
         void OpenOnlineGarage() {wardrobeShop=false;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
         void OpenShop() {wardrobeShop=true;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}
         string wardrobeSlot="body",previewCosmetic;
-        void OnlineGarageScreen()
-        {
-            game.FrameShowcase(false);Clear();Header(wardrobeShop?"SHOP":"CUSTOMIZE");servicePage=ServicePage.Garage;
-            Box(page,30,118,880,692,ink);
-            Label(page,"MAKE IT YOURS",65,145,810,65,45,cream);
-            Label(page,"Try a look. Keep your skills.",67,213,805,40,23,mint);
-            string[] slots={"body","paint","head","back"},names={"CHARACTER","PAINT","HEADWEAR","BACKPACKS"};
-            for(int i=0;i<slots.Length;i++) {
-                string slot=slots[i];Button(page,names[i],65+i*205,275,193,54,wardrobeSlot==slot?mint:cream,()=>{wardrobeSlot=slot;previewCosmetic=null;OnlineGarageScreen();},21);
-            }
-            var catalog=(serviceCatalog?.cosmetics??Array.Empty<CosmeticItem>()).Where(c=>c.slot==wardrobeSlot&&(wardrobeShop||service.Profile.inventory.Contains(c.id))).ToArray();
-            var selected=catalog.FirstOrDefault(c=>c.id==previewCosmetic)??catalog.FirstOrDefault(c=>service.Profile.equipment.Any(e=>e.cosmetic_id==c.id))??catalog.FirstOrDefault();
-            if(selected!=null){previewCosmetic=selected.id;game.PreviewCosmetic(selected);}
-            for(int i=0;i<catalog.Length&&i<6;i++) {
-                var item=catalog[i];float x=65+i%2*405,y=354+i/2*132;
-                bool owned=service.Profile.inventory.Contains(item.id),equipped=service.Profile.equipment.Any(e=>e.cosmetic_id==item.id),active=selected?.id==item.id;
-                var tile=Button(page,"",x,y,385,113,active?mint:new Color(.21f,.34f,.44f),()=>{previewCosmetic=item.id;OnlineGarageScreen();});
-                Label(tile.transform,item.name.ToUpperInvariant(),20,15,345,42,24,active?ink:cream);
-                Label(tile.transform,equipped?"EQUIPPED":owned?"OWNED":item.price==0?"FREE":item.price+" BOLTS",20,66,345,27,17,active?ink:cream);
-            }
-            if(selected!=null) {
-                var card=Box(page,995,650,510,145,ink);
-                Label(card,selected.name.ToUpperInvariant(),20,12,470,44,29,cream,TextAnchor.MiddleCenter);
-                bool equipped=service.Profile.equipment.Any(e=>e.cosmetic_id==selected.id),owned=service.Profile.inventory.Contains(selected.id);
-                var choice=selected;
-                var action=Button(card,equipped?"EQUIPPED":owned?"EQUIP LOOK":selected.price==0?"GET FREE LOOK": "UNLOCK / "+selected.price+" BOLTS",20,70,470,57,mint,()=>ServiceAction(async()=>{
-                    if(!service.Profile.inventory.Contains(choice.id))await service.Buy(choice.id);
-                    await service.Equip(choice.id);game.RefreshPaint();
-                },OnlineGarageScreen),23);action.interactable=!equipped;
-            }
-            Button(page,"↶ TURN",1070,565,355,55,cream,()=>game.TurnShowcase(45),21);
-            Button(page,"← BACK",65,751,210,52,cream,Home,21);
-            Footer("COURIER GARAGE  /  Preview before unlocking. Owned looks follow you into online races. Cosmetics never change your stats.");
-        }
         async Task LoadEvents()
         {
             serviceEvents=await service.Events();

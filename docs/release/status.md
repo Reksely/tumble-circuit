@@ -62,3 +62,7 @@ All five race courses now support team finish points, whole-team advancement, ti
 ### Creature motion and expressions — 8 September, 09:50 UTC
 
 Both round characters now have blinking, breathing, idle waves, movement/airborne poses, landing squash and celebration. The final 52-test Unity run passed, including visual hand/eye geometry checks, reduced motion, unchanged collision and replicated dive state. The signed Mac build, rendered motion preview and native lobby/touch jump were inspected; 15 practice bots qualified. Evidence: `docs/release/creature-animation-verification-2026-09-08.md`. Full emote/victory content, other modes, environment/interface art, production hosting and App Store release remain unfinished.
+
+### Visual wardrobe — 8 September, 10:01 UTC
+
+Shop and Customize now use actual model thumbnails, outfit-aware previews, rear views for backpacks and explicit ownership/equipment states. All 54 Unity tests passed and the signed native build was inspected, including free unlock/equip, thumbnail refresh, the empty collection and restoration of the front-facing lobby. Evidence: `docs/release/visual-wardrobe-verification-2026-09-08.md`. Supporting Kirby cast anatomy was rechecked in the browser and the single round mass requirement reaffirmed in `docs/design/cute-world-direction.md`. Remaining game and App Store scope is still active.
