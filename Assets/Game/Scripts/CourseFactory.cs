@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace TumbleCircuit
 {
@@ -78,7 +79,8 @@ namespace TumbleCircuit
             var info = GameCatalog.Courses[index];
             var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
-            authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==5?"CloudHopSet":"GardenRaceSet",parent);
+            authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
+            if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
             bool pond=course.Index==4&&PondGarden.Build(parent,director.Camera);
             if(pond)PondGarden.ApplyArena(course.Arena);

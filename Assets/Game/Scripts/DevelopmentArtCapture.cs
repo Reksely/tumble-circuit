@@ -103,8 +103,8 @@ namespace TumbleCircuit
         IEnumerator CaptureCourseCards(MatchDirector game)
         {
             string folder=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");Directory.CreateDirectory(folder);
-            Vector3[] positions={new Vector3(15,15,0),new Vector3(15,15,12),new Vector3(14,16,13),new Vector3(15,17,-21),new Vector3(16,15,-19),new Vector3(16,18,16),new Vector3(13,13,18)};
-            Vector3[] targets={new Vector3(0,.5f,34),new Vector3(0,.5f,44),new Vector3(0,.5f,44),Vector3.zero,new Vector3(0,1,2),new Vector3(0,-1,52),new Vector3(0,1,48)};
+            Vector3[] positions={new Vector3(15,15,0),new Vector3(22,23,-5),new Vector3(14,16,13),new Vector3(15,17,-21),new Vector3(16,15,-19),new Vector3(16,18,16),new Vector3(13,13,18)};
+            Vector3[] targets={new Vector3(0,.5f,34),new Vector3(0,1,50),new Vector3(0,.5f,44),Vector3.zero,new Vector3(0,1,2),new Vector3(0,-1,52),new Vector3(0,1,48)};
             var target=new RenderTexture(768,432,24,RenderTextureFormat.ARGB32);target.Create();
             var picture=new Texture2D(768,432,TextureFormat.RGB24,false);var previous=RenderTexture.active;
             try {

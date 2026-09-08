@@ -37,7 +37,7 @@ namespace TumbleCircuit.Editor
                 iosKeychain.SetCompatibleWithPlatform(BuildTarget.iOS,true);
                 iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
             }
-            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby" };
+            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby", "PierSet" };
             foreach (string name in names)
             {
                 string path = "Assets/Game/Art/Models/" + name + ".fbx";
@@ -49,6 +49,7 @@ namespace TumbleCircuit.Editor
                 var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (!source) continue;
                 var instance = UnityEngine.Object.Instantiate(source); instance.name = name;
+                if(name=="PierSet")PierArtImport.ApplyPalette(instance);
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())
                 {
                     var materials = r.sharedMaterials;
@@ -106,6 +107,11 @@ namespace TumbleCircuit.Editor
         {
             if (EditorApplication.isPlaying) return;
             Prepare(); EditorApplication.isPlaying = true;
+        }
+        // Capture an already-imported scene in a fresh editor process.
+        public static void PlayPrepared()
+        {
+            EditorSceneManager.OpenScene(Scene);EditorApplication.isPlaying=true;
         }
         [MenuItem("Tumble Circuit/Build macOS Playtest")]
         public static void BuildMac()

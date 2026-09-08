@@ -8,21 +8,22 @@ namespace TumbleCircuit.Editor
 {
     public static class GardenArtImport
     {
-        public static bool IsGardenSet(string name) => name=="GardenRaceSet"||name=="CloudHopSet"||name=="MeadowLobby";
+        public static bool IsGardenSet(string name) => name=="GardenRaceSet"||name=="CloudHopSet"||name=="MeadowLobby"||name=="PierSet";
 
         // Keep the Blender source editable while shipping one static mesh per material.
         // World matrices bake the FBX axis conversion into an identity-root Unity prefab.
-        static void RestoreAuthoredX(Mesh mesh)
+        static void RestoreAuthoredAxes(Mesh mesh,bool positiveSourceY)
         {
-            // Blender +X imports as Unity -X with this FBX convention. Garden source
-            // coordinates are explicitly defined in gameplay metres, so restore X,
-            // including triangle winding and tangent handedness after the reflection.
+            // Legacy garden sources run along -Y; the GUI-authored pier runs along +Y.
+            // Restore Blender X for both, and pier Y to gameplay +Z. Winding and
+            // tangent handedness must follow the determinant of that conversion.
+            float depth=positiveSourceY?-1:1;
             var vertices=mesh.vertices;var normals=mesh.normals;var tangents=mesh.tangents;
-            for(int i=0;i<vertices.Length;i++)vertices[i].x=-vertices[i].x;
-            for(int i=0;i<normals.Length;i++)normals[i].x=-normals[i].x;
-            for(int i=0;i<tangents.Length;i++){tangents[i].x=-tangents[i].x;tangents[i].w=-tangents[i].w;}
+            for(int i=0;i<vertices.Length;i++){vertices[i].x=-vertices[i].x;vertices[i].z*=depth;}
+            for(int i=0;i<normals.Length;i++){normals[i].x=-normals[i].x;normals[i].z*=depth;}
+            for(int i=0;i<tangents.Length;i++){tangents[i].x=-tangents[i].x;tangents[i].z*=depth;tangents[i].w*=-depth;}
             var triangles=mesh.triangles;
-            for(int i=0;i<triangles.Length;i+=3){int swap=triangles[i+1];triangles[i+1]=triangles[i+2];triangles[i+2]=swap;}
+            if(!positiveSourceY)for(int i=0;i<triangles.Length;i+=3){int swap=triangles[i+1];triangles[i+1]=triangles[i+2];triangles[i+2]=swap;}
             mesh.vertices=vertices;mesh.normals=normals;mesh.tangents=tangents;mesh.triangles=triangles;
         }
         public static GameObject BuildPrefabSource(GameObject source,string name)
@@ -45,14 +46,24 @@ namespace TumbleCircuit.Editor
             {
                 var mesh=new Mesh{name=name+"_"+group.Key.name,indexFormat=IndexFormat.UInt32};
                 mesh.CombineMeshes(group.Value.ToArray(),true,true);
-                RestoreAuthoredX(mesh);mesh.RecalculateBounds();
+                RestoreAuthoredAxes(mesh,name=="PierSet");mesh.RecalculateBounds();
                 string path=directory+"/"+group.Key.name+".asset";
                 var existing=AssetDatabase.LoadAssetAtPath<Mesh>(path);
-                if(existing){EditorUtility.CopySerialized(mesh,existing);Object.DestroyImmediate(mesh);mesh=existing;mesh.UploadMeshData(false);EditorUtility.SetDirty(mesh);}
+                if(existing){
+                    if(name=="PierSet") {
+                        // CopySerialized updates CPU bounds but can leave a loaded GPU buffer stale.
+                        // Explicit mesh setters invalidate that buffer for same-session art previews.
+                        existing.Clear();existing.indexFormat=mesh.indexFormat;
+                        existing.vertices=mesh.vertices;existing.normals=mesh.normals;existing.tangents=mesh.tangents;
+                        existing.uv=mesh.uv;existing.triangles=mesh.triangles;existing.bounds=mesh.bounds;
+                    }else EditorUtility.CopySerialized(mesh,existing);
+                    Object.DestroyImmediate(mesh);mesh=existing;mesh.UploadMeshData(false);EditorUtility.SetDirty(mesh);
+                }
                 else AssetDatabase.CreateAsset(mesh,path);
                 var part=new GameObject(group.Key.name);part.transform.SetParent(root.transform,false);
                 part.AddComponent<MeshFilter>().sharedMesh=mesh;
-                part.AddComponent<MeshRenderer>().sharedMaterial=group.Key;
+                var renderer=part.AddComponent<MeshRenderer>();renderer.sharedMaterial=group.Key;
+                if(group.Key.name=="Pier_Water")renderer.shadowCastingMode=ShadowCastingMode.Off;
             }
             return root;
         }

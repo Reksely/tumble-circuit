@@ -29,7 +29,7 @@ Shader "Tumble Circuit/Garden Surface"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
             VertexPositionInputs position=GetVertexPositionInputs(input.positionOS.xyz);
-            if(_Kind>2.5) {
+            if(_Kind>2.5&&_Kind<3.5) {
                 position.positionWS.x+=sin(position.positionWS.z*1.3+_Time.y*1.6)*.045;
                 position.positionCS=TransformWorldToHClip(position.positionWS);
             }
@@ -59,7 +59,12 @@ Shader "Tumble Circuit/Garden Surface"
             } else if(_Kind<2.5) {
                 c*=.87+Noise(p.xz*.8+p.y)*.18;
                 c*=.96+.04*sin(p.y*16+Noise(p.xz)*3);
-            } else c*=.86+fine*.12+max(0,n.y)*.12;
+            } else if(_Kind<3.5) c*=.86+fine*.12+max(0,n.y)*.12;
+            else if(_Kind<4.5) {
+                float grain=sin(p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5)*.5+.5;
+                c=lerp(_BaseColor.rgb,_AccentColor.rgb,Hash(float2(floor(p.z+.5),0))*.7);
+                c*=.91+grain*.07+Noise(p.xz*3)*.06;
+            } else c*=.93+fine*.08+Noise(p.xz*.7)*.04;
             return c;
         }
         half3 SoftLight(Light light, half3 normal)

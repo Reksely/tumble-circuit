@@ -1,6 +1,6 @@
 Shader "Tumble Circuit/Garden Water"
 {
-    Properties { _BaseColor("Deep pond",Color)=(.06,.48,.57,1) _ShallowColor("Shallows",Color)=(.24,.76,.66,1) }
+    Properties { _BaseColor("Deep pond",Color)=(.06,.48,.57,1) _ShallowColor("Shallows",Color)=(.24,.76,.66,1) _ShoreFade("Center XZ and fade radii",Vector)=(0,0,35,70) }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent-100" }
         Pass {
@@ -17,7 +17,7 @@ Shader "Tumble Circuit/Garden Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                half4 _BaseColor,_ShallowColor;
+                half4 _BaseColor,_ShallowColor;float4 _ShoreFade;
             CBUFFER_END
             struct A {float4 p:POSITION;};
             struct V {float4 p:SV_POSITION;float3 world:TEXCOORD0;half fog:TEXCOORD1;};
@@ -41,7 +41,7 @@ Shader "Tumble Circuit/Garden Water"
                 half spec=pow(saturate(dot(n,normalize(view+sun.direction))),160);
                 c+=sun.color*spec*.10*sun.shadowAttenuation;
                 c*=lerp(.77,1,sun.shadowAttenuation);
-                float horizon=1-smoothstep(35,70,length(i.world.xz));
+                float horizon=1-smoothstep(_ShoreFade.z,_ShoreFade.w,length(i.world.xz-_ShoreFade.xy));
                 return half4(MixFog(c,i.fog),horizon);
             }
             ENDHLSL

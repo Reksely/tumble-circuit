@@ -48,12 +48,20 @@ namespace TumbleCircuit.Tests
             var game=MatchDirector.Instance;
             if(!game)game=new GameObject("Garden Test Game").AddComponent<MatchDirector>();
             yield return null;
-            foreach(int courseIndex in new[]{0,5})
+            foreach(int courseIndex in new[]{0,1,5})
             {
                 game.StartMatch(PlayMode.Practice,courseIndex,0);yield return new WaitForFixedUpdate();
-                var art=game.Course.Root.transform.Find(courseIndex==5?"CloudHopSet":"GardenRaceSet");
+                var art=game.Course.Root.transform.Find(courseIndex==1?"PierSet":courseIndex==5?"CloudHopSet":"GardenRaceSet");
                 Assert.IsNotNull(art,"The playable round must actually use the Blender set.");
                 Assert.IsEmpty(art.GetComponentsInChildren<Collider>());
+                if(courseIndex==1) {
+                    var renderers=art.GetComponentsInChildren<Renderer>();Assert.LessOrEqual(renderers.Length,9,"The editable source must be batched by palette for runtime.");
+                    var boards=renderers.Single(r=>r.sharedMaterial.name=="Pier_Wood");
+                    Assert.AreEqual(.03f,boards.bounds.max.y,.01f);Assert.AreEqual(148,boards.bounds.max.z,.04f);Assert.AreEqual(-10,boards.bounds.min.z,.04f);
+                    Assert.IsTrue(renderers.Any(r=>r.sharedMaterial.name=="Pier_Water"&&r.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off));
+                    Assert.IsFalse(Physics.Raycast(new Vector3(25,.2f,35),Vector3.down,20,~0,QueryTriggerInteraction.Ignore),"The lighthouse island is scenery and must not catch fallen racers.");
+                    Assert.IsFalse(Physics.Raycast(new Vector3(0,.2f,84.5f),Vector3.down,1,~0,QueryTriggerInteraction.Ignore),"The second jump gap must remain open.");
+                }
                 float sampleZ=courseIndex==5?25:15;
                 Assert.IsTrue(Physics.Raycast(new Vector3(2,.2f,sampleZ),Vector3.down,out var hit,1,~0,QueryTriggerInteraction.Ignore));
                 Assert.AreEqual(.03f,hit.point.y,.01f);

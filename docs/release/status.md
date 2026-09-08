@@ -78,3 +78,7 @@ Create/join panels, real equipped-character roster previews, ready/team states, 
 ### Course preview checkpoint — 8 September
 
 All seven courses now have actual in-engine preview images in local selection, private map selection, and private round cards. The local selector shares the main lobby's presentation and explicitly disables unsupported team practice. Three focused UI checks and a signed native build pass; native selection-to-course launch and private route save were verified. Evidence: `docs/release/course-preview-verification-2026-09-08.md`. These previews show the current environment art; distinct race-world art, remaining mode families, production hosting and store preparation are still pending.
+
+### Punchline Pier environment — 8 September
+
+Punchline Pier now uses a Blender GUI-authored wooden boardwalk, lighthouse, beach huts, palms, pilings and buoys, batched into nine material groups with wood, sand and water shaders. Existing gameplay collision and obstacles are preserved. All 62 PlayMode tests pass; the signed native build verifies the updated course card, course launch and touch jump. Evidence: `docs/release/punchline-pier-verification-2026-09-08.md`. Supporting character artwork was rechecked in the browser: the single rounded mass and direct small limb attachments remain the required construction for every playable creature. Remaining worlds, modes, production services and store release work are still active.
