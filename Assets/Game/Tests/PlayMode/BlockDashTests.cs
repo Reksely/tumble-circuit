@@ -91,6 +91,7 @@ namespace TumbleCircuit.Tests
             uint broken=states.First(s=>s.Id==4).Broken;
             game.ConfigureOnline(new RaceAllocation{matchId="block-test",mode="knockout",playlist=new[]{4},maxPlayers=1,players=new[]{new RacePlayer{id="block-human",name="Tester"}}},0,false);
             game.ApplyRace(new RaceSnapshot{Tick=1,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=4,Capacity=1,Mode=PlayMode.Knockout,Winner=-1,Elapsed=t,FinishOrder=new byte[0],BlockWaves=states,Runners=new[]{new RaceRunnerState{Slot=0,Position=new Vector3(-3,.1f,-3)}}});
+            Assert.AreEqual(Vector3.one,game.Course.Arena.localScale,"A late block-survival replica must keep the fixed arena dimensions.");
             Assert.AreEqual(broken,game.Course.BlockDash.Capture().First(s=>s.Id==4).Broken);
             Assert.IsFalse(game.Course.BlockDash.ActiveBlocks.Any(b=>b.WaveId==4&&(broken&(1u<<b.Bit))!=0),"Reconnect must not restore already broken geometry.");
             var remote=game.Course.BlockDash.ActiveBlocks.First(b=>b.Kind==DashBlockKind.Fragile);

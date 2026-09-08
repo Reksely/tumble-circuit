@@ -118,10 +118,10 @@ namespace TumbleCircuit
             FullPage("PICK YOUR ROUTE", "Choose a course, practice with bots, or run a three-round Grand Prix.");
             for (int i = 0; i < GameCatalog.Courses.Length; i++)
             {
-                int index = i; var c = GameCatalog.Courses[i]; float x = 65 + (i % 3) * 493, y = 294 + (i / 3) * 165;
-                var tile = Box(page, x, y, 468, 143, selectedCourse == i ? c.Color : new Color(.16f, .25f, .35f));
+                int index = i; var c = GameCatalog.Courses[i]; float x = 65 + (i % 4) * 370, y = 294 + (i / 4) * 165;
+                var tile = Box(page, x, y, 348, 143, selectedCourse == i ? c.Color : new Color(.16f, .25f, .35f));
                 Label(tile, (i + 1).ToString("00") + " / " + c.Kind.ToString().ToUpperInvariant(), 22, 17, 420, 25, 16, selectedCourse == i ? ink : mint);
-                Button(tile, c.Name, 12, 52, 444, 65, selectedCourse == i ? c.Color : cream, () => { selectedCourse = index; CourseSelect(); }, 25);
+                Button(tile, c.Name, 12, 52, 324, 65, selectedCourse == i ? c.Color : cream, () => { selectedCourse = index; CourseSelect(); }, 22);
             }
             Button(page, "BOTS: " + selectedBots, 65, 654, 270, 60, cream, () => { selectedBots = selectedBots == 0 ? 7 : selectedBots == 7 ? 15 : selectedBots == 15 ? 31 : 0; CourseSelect(); });
             Button(page, "PRACTICE →", 380, 654, 350, 60, mint, () => game.StartMatch(PlayMode.Practice, selectedCourse, selectedBots));
@@ -265,7 +265,7 @@ namespace TumbleCircuit
             counterText.text = game.Course.Kind == CourseKind.Race ? "QUALIFIED " + game.Standings.FinishOrder.Count + " / " + game.Standings.Capacity : "LEFT " + game.Standings.ActiveCount;
             clockText.text = "TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
             if(game.Teams)counterText.text="TEAMS LEFT "+game.Teams.ActiveTeams;
-            if(game.Course.BlockDash&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;
+            if(game.Course.BlockDash&&game.Course.Kind==CourseKind.Survival&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;
             countdownText.text = game.Phase == MatchPhase.Countdown ? Mathf.CeilToInt(game.Countdown).ToString() : "";
             var p = game.Player;
             raceLabel.text = p && p.Active ? "WASD / MOVE     SPACE / JUMP + DIVE     SHIFT / DASH" : "SPECTATING " + (game.CameraTarget ? game.CameraTarget.DisplayName : "");

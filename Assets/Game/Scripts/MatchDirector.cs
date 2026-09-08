@@ -117,7 +117,7 @@ namespace TumbleCircuit
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
             if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(4);StartRound();return;}
-            playlist.Add(Mathf.Clamp(courseIndex, 0, 5));
+            playlist.Add(Mathf.Clamp(courseIndex, 0, GameCatalog.Courses.Length-1));
             playlist.Add(courseIndex == 1 ? 2 : 1);
             playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
             StartRound();
@@ -188,6 +188,7 @@ namespace TumbleCircuit
                 Elapsed+=dt;
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
+                if(Course.Rush)Course.Rush.Advance(Elapsed,true);
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
                 if (Course.Kind == CourseKind.Survival)
@@ -206,7 +207,7 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
-            if(Course.BlockDash) {
+            if(Course.BlockDash&&Course.Kind==CourseKind.Survival) {
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
             }

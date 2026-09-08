@@ -8,7 +8,7 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Unity project installed on 1 TB drive | Unity 6000.0.83f1, URP project | Verified |
 | Blender installed and original editable assets | Blender 4.5.13 LTS, signature/checksum verified; original character/wearable assets plus three complete garden scene sets | Complete |
 | Movement, obstacle courses, complete match loop | Local rule/traversal tests pass; macOS race and touch-button smoke test completed | Local implementation verified in tests |
-| Six original courses | Four races and two survival arenas pass traversal/terminal-state tests | Implemented; balance/polish pending |
+| Seven original courses | Five races and two survival arenas pass traversal/terminal-state tests; Petal Rush adds moving walls, crumbling bridges and lasers | Implemented; balance/polish pending |
 | Mobile touch, controller, keyboard | Implemented, motor tests pass; physical touch/controller QA pending | Partial verification |
 | Public online 32-player play | Local queue → dedicated server → three rounds → settlement passed with two clients and 30 bots | Local integration verified; hosting and 32 real-client load pending |
 | Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Lobby and dedicated race integration verified locally; deployment pending |
@@ -46,3 +46,7 @@ Team Block Dash now includes persistent party assignments, host swaps, 2–6 tea
 ### Pond garden environment — 8 September, 08:27 UTC
 
 Course 4's floating-disk backdrop is replaced by GUI-authored Blender terrain and foliage with grass, stone and animated water shaders. The revised character and obstacle silhouettes remain readable from the normal native gameplay camera. All 32 Unity checks passed during integration, followed by 3/3 final presentation checks after the orientation fix. The signed final Mac build and native practice flow were inspected. Evidence: `docs/release/pond-garden-verification-2026-09-08.md`. This is one environment pass; full world art, modes, production hosting and App Store release requirements remain incomplete.
+
+### Moving-block race — 8 September, 08:58 UTC
+
+Petal Rush is selectable in practice, Grand Prix and private playlists. Authoritative wall destruction, bridge collapse/recovery, low lasers, checkpoints and late-client state are implemented. The final full integration suite passed 40/40, with all eight test couriers finishing; native practice reached its podium with fifteen bots qualified. Backend tests passed 18/18. A two-client dedicated race with reconnect settled correctly. Final signed Mac rendering and native route selection were inspected. Evidence: `docs/release/petal-rush-verification-2026-09-08.md`. Remaining mode breadth, production art/hosting and App Store requirements are still outstanding.

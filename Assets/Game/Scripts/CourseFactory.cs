@@ -12,6 +12,7 @@ namespace TumbleCircuit
         public readonly List<float> Checkpoints = new List<float>();
         public Transform Arena;
         public BlockDashArena BlockDash;
+        public BlockRushCourse Rush;
         public CourseHazard[] Hazards;
     }
 
@@ -145,6 +146,11 @@ namespace TumbleCircuit
             {
                 Spinner(0, 26, 95, 10); Spinner(0, 64, -110, 12); Spinner(0, 115, 118, 12);
                 for (int z = 15; z < 139; z += 29) { ChargePad(z); Bumper((z % 2 == 0 ? -1 : 1) * 3, z + 6); }
+            }
+            else if(index==6)
+            {
+                course.BlockDash=course.Root.AddComponent<BlockDashArena>();course.BlockDash.Initialize(match,true);
+                course.Rush=course.Root.AddComponent<BlockRushCourse>();course.Rush.Initialize(match);
             }
             else
             {

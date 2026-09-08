@@ -13,7 +13,7 @@ export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; 
 const uuid = z.string().uuid();
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams']), maxPlayers: z.number().int().min(2).max(32),
-  playlist: z.array(z.number().int().min(0).max(5)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
+  playlist: z.array(z.number().int().min(0).max(6)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
 const name = z.string().trim().min(2).max(20).regex(/^[\p{L}\p{N} _-]+$/u);
 function secretMatches(value: string, expected: string) {
   const a = Buffer.from(value), b = Buffer.from(expected); return a.length === b.length && timingSafeEqual(a,b);
@@ -112,7 +112,7 @@ export async function createApp(c: Config) {
     const b = z.object({ id, title: z.string().min(3).max(80), description: z.string().max(300),
       startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), metric: z.enum(['matches','finishes','wins']),
       target: z.number().int().min(1).max(1000), rewardBolts: z.number().int().min(0).max(10000),
-      rewardCosmetic: id.nullable(), playlist: z.array(z.number().int().min(0).max(5)).min(1).max(10)
+      rewardCosmetic: id.nullable(), playlist: z.array(z.number().int().min(0).max(6)).min(1).max(10)
     }).strict().refine(v => Date.parse(v.endsAt)>Date.parse(v.startsAt)).parse(r.body);
     // Published definitions are immutable; editing a reward after players progress would change the contract.
     await c.pool.query('INSERT INTO events(id,title,description,starts_at,ends_at,metric,target,reward_bolts,reward_cosmetic,playlist) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',

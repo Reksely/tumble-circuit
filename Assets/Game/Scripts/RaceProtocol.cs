@@ -44,10 +44,10 @@ namespace TumbleCircuit.Online
     }
     public sealed class RaceSnapshot {
         public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
-        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;
+        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;public RevivalOrbState Orb;public float[] BridgeTimers;
     }
     public static class RaceProtocol {
-        public const ushort Version=3;
+        public const ushort Version=4;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -72,9 +72,16 @@ namespace TumbleCircuit.Online
             }
             foreach(byte slot in s.FinishOrder)w.WriteValueSafe(slot);
             var waves=s.BlockWaves??Array.Empty<BlockWaveState>();
-            if(waves.Length>BlockDashArena.MaxActiveWaves)throw new FormatException("Too many block waves");
+            if(waves.Length>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves))throw new FormatException("Too many block waves");
             w.WriteValueSafe((byte)waves.Length);
             foreach(var wave in waves){w.WriteValueSafe(wave.Id);w.WriteValueSafe(wave.Broken);}
+            var bridges=s.BridgeTimers??Array.Empty<float>();
+            if(bridges.Length!=0&&(s.Course!=6||bridges.Length!=BlockRushCourse.TileCount))throw new FormatException("Invalid bridge timers");
+            w.WriteValueSafe((byte)bridges.Length);
+            foreach(float timer in bridges) {
+                if(!RaceInputGate.Finite(timer)||timer<0||timer>BlockRushCourse.RecoveryDelay)throw new FormatException("Invalid bridge timer");
+                w.WriteValueSafe((ushort)Mathf.RoundToInt(timer*1000));
+            }
             w.WriteValueSafe(s.Orb.Active);w.WriteValueSafe(s.Orb.Position);w.WriteValueSafe(s.Orb.NextSpawn);
         }
         public static RaceSnapshot ReadSnapshot(ref FastBufferReader r) {
@@ -97,13 +104,17 @@ namespace TumbleCircuit.Online
                 finishSlots|=1u<<slot;s.FinishOrder[n]=slot;
             }
             r.ReadValueSafe(out byte waveCount);
-            if(waveCount>BlockDashArena.MaxActiveWaves||(waveCount>0&&s.Course!=4))throw new FormatException("Invalid block waves");
+            if(waveCount>(s.Course==6?BlockDashArena.RushMaxActiveWaves:BlockDashArena.MaxActiveWaves)||(waveCount>0&&s.Course!=4&&s.Course!=6))throw new FormatException("Invalid block waves");
             s.BlockWaves=new BlockWaveState[waveCount];
             for(int n=0;n<waveCount;n++) {
                 r.ReadValueSafe(out ushort id);r.ReadValueSafe(out uint broken);
                 if(id>=128||(broken&~BlockDashArena.ValidMask)!=0||(n>0&&id<=s.BlockWaves[n-1].Id))throw new FormatException("Invalid block wave state");
                 s.BlockWaves[n]=new BlockWaveState{Id=id,Broken=broken};
             }
+            r.ReadValueSafe(out byte bridgeCount);
+            if(bridgeCount!=0&&(s.Course!=6||bridgeCount!=BlockRushCourse.TileCount))throw new FormatException("Invalid bridge timers");
+            s.BridgeTimers=new float[bridgeCount];
+            for(int i=0;i<bridgeCount;i++){r.ReadValueSafe(out ushort timer);if(timer>BlockRushCourse.RecoveryDelay*1000)throw new FormatException("Invalid bridge timer");s.BridgeTimers[i]=timer/1000f;}
             r.ReadValueSafe(out s.Orb.Active);r.ReadValueSafe(out s.Orb.Position);r.ReadValueSafe(out s.Orb.NextSpawn);
             if(!RaceInputGate.Finite(s.Orb.Position.x)||!RaceInputGate.Finite(s.Orb.Position.y)||!RaceInputGate.Finite(s.Orb.Position.z)||!RaceInputGate.Finite(s.Orb.NextSpawn))throw new FormatException("Invalid revival orb");
             if(r.Position!=r.Length)throw new FormatException("Unexpected snapshot payload");return s;

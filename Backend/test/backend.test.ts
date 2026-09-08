@@ -313,3 +313,11 @@ test('concurrent team transfers cannot overfill a team and edits reset readiness
   assert.equal(room.members.find((m:{id:string})=>m.id===a.playerId).team_id,2);
   assert.equal(room.members.filter((m:{team_id:number})=>m.team_id===2).length,1,'Host swaps must preserve team capacity.');
 });
+
+test('Petal Rush is selectable in private playlists and unknown course IDs are rejected', async () => {
+  const a = await guest('Rush Host');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,playlist:[7]})).status,400);
+  const room = await request('POST','/v1/parties',a.accessToken,{...options,playlist:[6]});
+  assert.equal(room.status,200); assert.deepEqual(room.body.playlist,[6]);
+  assert.equal((await request('PATCH','/v1/parties/'+room.body.id,a.accessToken,{...options,playlist:[6,4,6],revision:room.body.revision})).status,200);
+});

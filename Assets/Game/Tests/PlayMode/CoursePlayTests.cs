@@ -25,6 +25,7 @@ namespace TumbleCircuit.Tests
         [UnityTest] public IEnumerator PunchlineCanBeCompletedThroughPhysicalCheckpointTriggers() { yield return RunRace(1); }
         [UnityTest] public IEnumerator TurboCanBeCompletedThroughPhysicalCheckpointTriggers() { yield return RunRace(2); }
         [UnityTest] public IEnumerator CloudHopCanBeCompletedThroughPhysicalCheckpointTriggers() { yield return RunRace(5); }
+        [UnityTest] public IEnumerator PetalRushCanBeCompletedThroughPhysicalCheckpointTriggers() { yield return RunRace(6); }
         IEnumerator RunRace(int index)
         {
             game.StartMatch(PlayMode.Practice, index, 7); game.Player.IsBot = true;
