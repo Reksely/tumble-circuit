@@ -26,7 +26,13 @@ namespace TumbleCircuit
         public static string CacheKey(EquippedSlots outfit,bool rear)=>JsonUtility.ToJson(outfit)+(rear?"/rear":"/front");
         public void Show(CosmeticItem item,EquippedSlots equipped,RawImage image)
         {
-            var outfit=PreviewOutfit(item,equipped);bool rear=item.slot=="back";string key=CacheKey(outfit,rear);
+            Show(PreviewOutfit(item,equipped),image,item.slot=="back");
+        }
+        public void Show(EquippedSlots equipped,RawImage image,bool rear=false)
+        {
+            // Snapshot each member's outfit so polling cannot change a queued preview.
+            var outfit=new EquippedSlots{body=equipped?.body,paint=equipped?.paint,head=equipped?.head,back=equipped?.back,trail=equipped?.trail,emote=equipped?.emote};
+            string key=CacheKey(outfit,rear);
             if(cache.TryGetValue(key,out var hit)){hit.Used=++use;image.texture=hit.Texture;image.color=Color.white;return;}
             image.color=Color.clear;pending.Enqueue(new Request{Key=key,Outfit=outfit,Rear=rear,Image=image});
             if(worker==null&&SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)worker=StartCoroutine(RenderPending());

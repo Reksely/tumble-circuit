@@ -70,3 +70,7 @@ Shop and Customize now use actual model thumbnails, outfit-aware previews, rear 
 ### Endless blocks — 8 September, 10:24 UTC
 
 Parcel Panic Endless now supports solo/bot practice and private dedicated play, survival clocks, final-survivor continuation, uncapped wave scheduling, reconnect state and device bests. All 60 Unity and 21 backend checks passed. The signed build completed a two-client match with reconnect in 117.32 seconds and no private rewards; the native solo and one-human private-party flows were inspected. Protocol v6 requires matching builds. Evidence: `docs/release/endless-verification-2026-09-08.md`. Battle/Legendary and other modes, final art, production hosting and App Store release remain unfinished.
+
+### Private party UI checkpoint — 8 September
+
+Create/join panels, real equipped-character roster previews, ready/team states, code sharing and explicit mode/map selection now share the lobby presentation. All 61 PlayMode checks passed, followed by both focused UI checks including 32-member pagination. The signed native app verified creation, saved map selection and six-member team/readiness updates. Final visual fixes remove the background bleed and retain the host marker in teams. Evidence and limits: `docs/release/private-party-ui-verification-2026-09-08.md`. Full social features, authored map previews, remaining modes and release preparation are still outstanding.

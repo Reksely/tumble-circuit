@@ -1,0 +1,155 @@
+using System;
+using System.Linq;
+using TumbleCircuit.Services;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace TumbleCircuit
+{
+    public sealed partial class GameHud
+    {
+        static string PartyModeName(string mode)=>mode=="teams"?"TEAMS":mode=="grand_prix"?"GRAND PRIX":mode=="endless"?"ENDLESS":"KNOCKOUT";
+        static string PartyModeDescription(string mode)=>mode=="teams"?"Qualify together. Win as a team.":mode=="grand_prix"?"Score points across every round.":mode=="endless"?"Survive the blocks. Beat your time.":"Make the cut. Be the last courier standing.";
+        void PartyHeader(string title,Action back)
+        {
+            game.FrameShowcase(true);Clear();
+            Box(page,0,0,1600,900,new Color(.09f,.22f,.45f));
+            LobbyButton(page,"‹",30,24,100,76,lobbyBlue,back,45);
+            LobbyText(page,title,153,24,920,76,43,TextAnchor.MiddleLeft);
+            connectionLabel=LobbyText(page,connectionStatus,1140,37,410,50,19,TextAnchor.MiddleRight,tint:mint);
+        }
+        void PartyPortrait(Transform parent,EquippedSlots outfit,float x,float y,float size)
+        {
+            if(!thumbnails)thumbnails=gameObject.AddComponent<CosmeticThumbnails>();
+            var picture=Rect(parent,x,y,size,size,"Courier portrait").gameObject.AddComponent<RawImage>();picture.raycastTarget=false;
+            thumbnails.Show(outfit,picture);
+        }
+        void ClubScreen()
+        {
+            PartyHeader("PLAY WITH FRIENDS",Home);servicePage=ServicePage.Club;
+            var create=LobbyPlate(page,50,150,725,592,lobbyPurple,"Create a party");
+            LobbyText(create,"YOUR CREW. YOUR RULES.",25,24,675,59,37);
+            PartyPortrait(create,CourierWardrobe.FromProfile(service.Profile),245,92,230);
+            LobbyText(create,"PRIVATE PARTY",30,326,665,51,34);
+            LobbyText(create,"Choose maps, teams and abilities.\nInvite up to 32 couriers with a party code.",38,389,649,80,23);
+            LobbyButton(create,service.Party!=null?"OPEN YOUR PARTY":"CREATE PARTY",40,489,645,73,lobbyYellow,()=>{
+                if(service.Party!=null)PartyScreen();else ServiceAction(async()=>{await service.CreateParty(new PartyOptions());},PartyScreen);
+            },31);
+            var join=LobbyPlate(page,815,150,735,402,lobbyBlue,"Join a party");
+            LobbyIcon(join,3,300,13,126);
+            LobbyText(join,"GOT A PARTY CODE?",30,145,675,60,36);
+            var code=ServiceInput(join,"","6-CHARACTER CODE",40,222,382,6);code.characterValidation=InputField.CharacterValidation.Alphanumeric;
+            LobbyButton(join,"JOIN",449,222,246,65,lobbyYellow,()=>ServiceAction(async()=>{await service.JoinParty(code.text.Trim().ToUpperInvariant());},PartyScreen),28);
+            LobbyText(join,"Ask your friend for the code shown in their party.",35,319,665,49,20);
+            LobbyButton(page,"FIND A PUBLIC RACE",815,590,735,83,lobbyBlue,()=>ServiceAction(async()=>{await service.Queue();},PartyScreen),30);
+            LobbyText(page,"Meet a new crew in online matchmaking.",840,691,685,44,22);
+            LobbyText(page,"Private parties are for fun and practice. Online rewards come from public races.",70,805,1460,50,22);
+        }
+        void PartyScreen()
+        {
+            var room=service.Party;if(room==null){ClubScreen();return;}
+            var members=room.members??Array.Empty<PartyMember>();
+            bool host=room.host_id==service.PlayerId,waiting=room.state=="waiting",isPrivate=room.visibility=="private";
+            PartyHeader(isPrivate?"YOUR PARTY":"FINDING A CREW",ClubScreen);servicePage=ServicePage.Party;
+            int pages=Mathf.Max(1,Mathf.CeilToInt(members.Length/8f));rosterPage=Mathf.Clamp(rosterPage,0,pages-1);
+            LobbyText(page,members.Length+" / "+room.max_players+" COURIERS",50,115,620,44,27,TextAnchor.MiddleLeft);
+            LobbyText(page,isPrivate?members.Count(m=>m.ready)+" READY":"MATCHMAKING",700,115,345,44,23,TextAnchor.MiddleRight,tint:mint);
+            int visible=Mathf.Min(8,Mathf.Max(members.Length,room.max_players)-rosterPage*8);
+            for(int slot=0;slot<visible;slot++) {
+                int index=rosterPage*8+slot;float x=50+slot%4*251,y=181+slot/4*259;
+                var member=index<members.Length?members[index]:null;
+                var color=member==null?new Color(.16f,.29f,.47f):new Color(.22f,.44f,.68f);
+                var tile=LobbyPlate(page,x,y,234,241,color,member==null?"Open party slot":"Member "+member.id);
+                if(member==null){LobbyText(tile,"+",0,35,234,102,65,tint:new Color(.55f,.71f,.85f));LobbyText(tile,room.bot_fill?"BOT FILL":"OPEN SLOT",8,172,218,42,22);continue;}
+                bool self=member.id==service.PlayerId;
+                tile.GetComponent<LobbyPanel>().Border=self?lobbyYellow:new Color(.09f,.19f,.35f);
+                if(room.mode=="teams") {
+                    var team=LobbyPlate(tile,8,8,218,30,MatchDirector.TeamColors[Mathf.Clamp(member.team_id,0,MatchDirector.TeamColors.Length-1)],"Team stripe");
+                    LobbyText(team,"TEAM "+(member.team_id+1)+(member.id==room.host_id?" · HOST":""),0,0,218,30,18);
+                }else LobbyText(tile,member.id==room.host_id?"HOST":self?"YOU":"COURIER",9,5,216,32,17,tint:member.id==room.host_id?lobbyYellow:Color.white);
+                PartyPortrait(tile,member.equipment,43,32,148);
+                var name=LobbyText(tile,member.name+(self?" · YOU":""),10,174,214,30,22);name.resizeTextForBestFit=true;name.resizeTextMinSize=13;name.resizeTextMaxSize=22;
+                LobbyText(tile,member.ready?"READY":"GETTING READY",8,208,218,27,17,tint:member.ready?mint:lobbyYellow);
+                if(room.mode=="teams"&&waiting&&(host||self))LobbyButton(tile,"›",192,43,33,42,lobbyBlue,()=>ServiceAction(async()=>{await service.SelectTeam(member.id,(member.team_id+1)%room.team_count);},PartyScreen),25).name="Change team "+member.id;
+            }
+            if(pages>1){
+                LobbyButton(page,"‹",55,711,80,45,lobbyBlue,()=>{rosterPage--;PartyScreen();},28).interactable=rosterPage>0;
+                LobbyText(page,(rosterPage+1)+" / "+pages,379,711,315,45,22);
+                LobbyButton(page,"›",963,711,80,45,lobbyBlue,()=>{rosterPage++;PartyScreen();},28).interactable=rosterPage<pages-1;
+            }
+            var rules=LobbyPlate(page,1095,125,455,634,lobbyPurple,"Party details");
+            LobbyText(rules,isPrivate?"SHARE YOUR CODE":"PUBLIC RACE",20,19,415,36,22);
+            LobbyText(rules,isPrivate?room.code:"FINDING CREW",18,59,419,66,isPrivate?48:30,tint:lobbyYellow);
+            if(isPrivate)LobbyButton(rules,"COPY CODE",57,137,341,54,lobbyBlue,()=>{GUIUtility.systemCopyBuffer=room.code;Toast("Party code copied.");},23);
+            LobbyText(rules,PartyModeName(room.mode),20,220,415,50,31);
+            LobbyText(rules,room.playlist.Length+" ROUND"+(room.playlist.Length==1?"":"S")+"  ·  "+(room.bot_fill?"BOTS ON":"BOTS OFF"),15,283,425,40,20);
+            LobbyText(rules,"ABILITIES "+(room.abilities?"ON":"OFF")+(room.mode=="teams"?"  ·  "+room.team_count+" TEAMS":""),15,329,425,38,20);
+            string route=string.Join("  →  ",room.playlist.Select(i=>GameCatalog.Courses[i].Name));
+            var routeText=LobbyText(rules,route,25,389,405,107,20);routeText.resizeTextForBestFit=true;routeText.resizeTextMinSize=13;routeText.resizeTextMaxSize=20;
+            if(host&&waiting&&isPrivate)LobbyButton(rules,"EDIT RULES & MAPS",25,548,405,62,lobbyYellow,EditRouteScreen,24);
+            else LobbyText(rules,waiting?"Waiting for the host":room.state.ToUpperInvariant(),25,548,405,62,24);
+            if(waiting||room.state=="finished")LobbyButton(page,"LEAVE PARTY",50,805,280,65,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},ClubScreen),24);
+            if(waiting&&isPrivate){
+                var me=members.FirstOrDefault(m=>m.id==service.PlayerId);
+                LobbyButton(page,me!=null&&me.ready?"NOT READY":"READY UP",1200,805,350,65,me!=null&&me.ready?lobbyBlue:lobbyYellow,()=>ServiceAction(async()=>{await service.Ready(me==null||!me.ready);},PartyScreen),29);
+                if(host){var launch=LobbyButton(page,"START RACE",835,805,340,65,lobbyYellow,()=>ServiceAction(async()=>{await service.StartMatch();},PartyScreen),29);launch.interactable=(members.Length>=2||room.bot_fill||room.mode=="endless")&&members.All(m=>m.ready);}
+                LobbyText(page,host?"Everyone ready? Start the race!":"Ready up to let your host know.",355,805,455,65,20);
+            }
+            if(room.state=="playing")LobbyButton(page,"JOIN RACE",1185,805,365,65,lobbyYellow,()=>JoinAllocatedRace(true),29);
+            if(room.state=="finished"&&host&&isPrivate)LobbyButton(page,"PLAY AGAIN",1185,805,365,65,lobbyYellow,()=>ServiceAction(async()=>{await service.ReopenParty();},PartyScreen),29);
+        }
+        void EditRouteScreen()
+        {
+            var p=service.Party;draft=new PartyOptions{mode=p.mode,maxPlayers=p.max_players,teamCount=p.team_count,playlist=(int[])p.playlist.Clone(),botFill=p.bot_fill,abilities=p.abilities};RouteDraftScreen();
+        }
+        void SelectPartyMode(string mode)
+        {
+            draft.mode=mode;
+            if(mode=="endless")draft.playlist=new[]{4};
+            if(mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}
+            RouteDraftScreen();
+        }
+        void RouteDraftScreen()
+        {
+            PartyHeader("PARTY RULES & MAPS",PartyScreen);servicePage=ServicePage.Playlist;
+            string[] modes={"knockout","grand_prix","teams","endless"};
+            for(int i=0;i<modes.Length;i++){string mode=modes[i];LobbyButton(page,PartyModeName(mode),50+i*379,130,363,66,draft.mode==mode?lobbyYellow:lobbyBlue,()=>SelectPartyMode(mode),29);}
+            LobbyText(page,PartyModeDescription(draft.mode),60,209,1470,45,25);
+            var options=LobbyPlate(page,50,284,350,475,lobbyPurple,"Match options");
+            LobbyText(options,"MATCH SETUP",15,14,320,52,29);
+            LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24);
+            LobbyButton(options,"BOT FILL / "+(draft.botFill?"ON":"OFF"),20,171,310,63,draft.botFill?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},24);
+            LobbyButton(options,"ABILITIES / "+(draft.abilities?"ON":"OFF"),20,257,310,63,draft.abilities?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.abilities=!draft.abilities;RouteDraftScreen();},24);
+            if(draft.mode=="teams")LobbyButton(options,"TEAMS / "+draft.teamCount,20,343,310,63,lobbyBlue,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},24);
+            LobbyText(page,"YOUR ROUNDS",445,280,635,47,29,TextAnchor.MiddleLeft);
+            LobbyText(page,draft.mode=="endless"?"ENDLESS USES PARCEL PANIC":"SELECT A ROUND TO CHOOSE ITS MAP",830,290,710,31,18,TextAnchor.MiddleRight,tint:mint);
+            for(int i=0;i<draft.playlist.Length;i++){
+                int round=i;var course=GameCatalog.Courses[draft.playlist[i]];
+                var card=LobbyButton(page,"",440+i%5*224,348+i/5*179,210,162,Color.Lerp(course.Color,new Color(.14f,.30f,.50f),.4f),()=>PartyMapPicker(round));card.name="Round "+(i+1);card.interactable=draft.mode!="endless";
+                LobbyText(card.transform,"ROUND "+(i+1),10,10,190,31,18,tint:lobbyYellow);
+                LobbyText(card.transform,course.Name,12,51,186,62,23);
+                LobbyText(card.transform,draft.mode=="endless"?"ENDLESS":course.Kind==CourseKind.Race?"RACE  ›":"SURVIVAL  ›",10,119,190,32,17);
+            }
+            LobbyButton(page,"− ROUND",440,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length>1;
+            LobbyButton(page,"+ ROUND",700,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length<10;
+            LobbyText(page,draft.playlist.Length+" / "+(draft.mode=="endless"?1:10)+" ROUNDS",1010,719,520,51,23,TextAnchor.MiddleRight);
+            LobbyText(page,"Saving changes asks everyone to ready up again.",55,815,980,52,23,TextAnchor.MiddleLeft);
+            LobbyButton(page,"SAVE RULES",1140,810,410,65,lobbyYellow,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),29);
+        }
+        void PartyMapPicker(int round)
+        {
+            PartyHeader("CHOOSE MAP · ROUND "+(round+1),RouteDraftScreen);servicePage=ServicePage.Playlist;
+            var courses=Enumerable.Range(0,GameCatalog.Courses.Length).Where(i=>draft.mode!="teams"||MatchDirector.SupportsTeams(i)).ToArray();
+            for(int n=0;n<courses.Length;n++){
+                int id=courses[n];var course=GameCatalog.Courses[id];bool selected=draft.playlist[round]==id;
+                var tile=LobbyButton(page,"",50+n%4*379,170+n/4*291,360,263,Color.Lerp(course.Color,new Color(.13f,.27f,.46f),.45f),()=>{draft.playlist[round]=id;RouteDraftScreen();});tile.name="Choose map "+id;
+                if(selected)tile.GetComponent<LobbyPanel>().Border=lobbyYellow;
+                LobbyText(tile.transform,course.Kind==CourseKind.Race?"RACE":"SURVIVAL",20,17,320,36,21,tint:lobbyYellow);
+                LobbyText(tile.transform,course.Name,23,71,314,67,31);
+                LobbyText(tile.transform,course.Subtitle,23,151,314,58,20);
+                LobbyText(tile.transform,selected?"SELECTED":"SELECT MAP  ›",20,221,320,29,20,tint:mint);
+            }
+            LobbyText(page,draft.mode=="teams"?"Maps that support team play are shown.":"Pick a map for this round. You can use a map more than once.",55,809,1470,57,24);
+        }
+    }
+}

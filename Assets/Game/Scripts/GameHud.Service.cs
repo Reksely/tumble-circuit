@@ -114,94 +114,9 @@ namespace TumbleCircuit
             var entry=ServiceInput(page,service.Profile.name,"COURIER NAME",65,355,1000,20);
             Button(page,"SAVE NAME",1110,355,410,65,mint,()=>ServiceAction(async()=>{await service.Rename(entry.text);},destination));
         }
-        void ClubScreen()
-        {
-            ServiceHeader("COURIER CLUB","Bring your crew. Pick a route. Get ready for the next delivery."); servicePage=ServicePage.Club;
-            var privateCard=Box(page,65,290,700,395,new Color(.13f,.23f,.33f));
-            Label(privateCard,"YOUR CREW, YOUR ROUTE",28,27,630,38,25,mint);
-            Label(privateCard,"PRIVATE PARTY",26,85,640,60,45,cream);
-            Label(privateCard,"Share a code and get everyone ready.\nChoose the playlist, abilities and bot fill.",30,160,625,90,24,cream);
-            Button(privateCard,service.Party!=null ? "OPEN YOUR PARTY →" : "CREATE PARTY →",28,290,640,73,mint,()=> {
-                if (service.Party!=null) PartyScreen(); else ServiceAction(async()=>{ await service.CreateParty(new PartyOptions()); },PartyScreen);
-            });
-            var join=Box(page,800,290,720,235,new Color(.13f,.23f,.33f));
-            Label(join,"GOT AN INVITE?",28,24,665,42,31,cream);
-            var code=ServiceInput(join,"","6-LETTER CODE",28,100,350,6);
-            Button(join,"JOIN →",405,100,280,65,orange,()=>ServiceAction(async()=>{await service.JoinParty(code.text);},PartyScreen));
-            Button(page,"ONLINE GARAGE",800,557,345,68,cream,OpenOnlineGarage,22);
-            Button(page,"EVENT BOARD",1170,557,350,68,orange,OpenEvents,22);
-            Button(page,"FIND PUBLIC RACE",800,650,720,65,mint,()=>ServiceAction(async()=>{await service.Queue();},PartyScreen),23);
-            Footer("ONLINE CLUB PLAYTEST  /  Parties, inventory and event progress are saved online. Race servers must be running to play.");
-        }
-        void PartyScreen()
-        {
-            var room=service.Party; if (room==null) { ClubScreen(); return; }
-            var members=room.members ?? Array.Empty<PartyMember>();
-            bool host=room.host_id==service.PlayerId, waiting=room.state=="waiting", isPrivate=room.visibility=="private";
-            ServiceHeader(isPrivate ? "YOUR DELIVERY CREW" : "FINDING A CREW",members.Length+" / "+room.max_players+" COURIERS  ·  "+room.mode.Replace('_',' ').ToUpperInvariant()+"  ·  "+room.playlist.Length+" ROUNDS");
-            servicePage=ServicePage.Party;
-            if (isPrivate) {
-                Label(page,"PARTY CODE  /  "+room.code,65,253,880,45,30,mint);
-                Button(page,"COPY CODE",1220,248,300,52,cream,()=> { GUIUtility.systemCopyBuffer=room.code; Toast("Party code copied."); },20);
-            }
-            rosterPage=Mathf.Clamp(rosterPage,0,Mathf.Max(0,(members.Length-1)/8));
-            for (int slot=0;slot<8;slot++)
-            {
-                int index=rosterPage*8+slot; float x=65+(slot%4)*369,y=322+(slot/4)*161;
-                var tile=Box(page,x,y,345,139,new Color(.13f,.23f,.33f));
-                if(index>=members.Length) { Label(tile,"WAITING FOR A COURIER",15,52,315,40,17,new Color(.5f,.62f,.7f),TextAnchor.MiddleCenter); continue; }
-                var member=members[index]; Color paint=room.mode=="teams"?MatchDirector.TeamColors[member.team_id]:PaintColor(member.equipment?.paint);
-                var badge=Box(tile,18,22,60,70,paint); Label(badge,room.mode=="teams"?(member.team_id+1).ToString():"TC",0,0,60,70,24,ink,TextAnchor.MiddleCenter);
-                if(room.mode=="teams"&&waiting&&(host||member.id==service.PlayerId))Button(tile,"TEAM ›",18,100,65,30,mint,()=>ServiceAction(async()=>{await service.SelectTeam(member.id,(member.team_id+1)%room.team_count);},PartyScreen),10);
-                Label(tile,member.name+(member.id==service.PlayerId ? " / YOU" : ""),94,22,237,57,23,cream);
-                Label(tile,(member.id==room.host_id ? "HOST · " : "")+(member.ready ? "READY" : "GETTING READY"),94,88,237,32,15,member.ready?mint:orange);
-            }
-            if(members.Length>8) {
-                Button(page,"‹",650,650,75,45,cream,()=>{rosterPage=Mathf.Max(0,rosterPage-1);PartyScreen();});
-                Label(page,(rosterPage+1)+" / "+Mathf.CeilToInt(members.Length/8f),737,650,125,45,19,cream,TextAnchor.MiddleCenter);
-                Button(page,"›",875,650,75,45,cream,()=>{rosterPage++;PartyScreen();});
-            }
-            if(waiting && isPrivate) {
-                var me=members.FirstOrDefault(x=>x.id==service.PlayerId);
-                Button(page,me!=null&&me.ready?"NOT READY":"READY UP",1160,711,360,66,mint,()=>ServiceAction(async()=>{await service.Ready(me==null||!me.ready);},PartyScreen));
-                if(host) {
-                    Button(page,"EDIT ROUTE",800,711,335,66,orange,EditRouteScreen,23);
-                    var launch=Button(page,"START RACE",395,711,380,66,mint,()=>ServiceAction(async()=>{await service.StartMatch();},PartyScreen),23);
-                    launch.interactable=(members.Length>=2||room.bot_fill||room.mode=="endless")&&members.All(m=>m.ready);
-                }
-            }
-            if(waiting || room.state=="finished") Button(page,"LEAVE PARTY",65,711,305,66,cream,()=>ServiceAction(async()=>{await service.LeaveParty();},ClubScreen),22);
-            if(room.state=="playing")Button(page,"JOIN RACE",1160,711,360,66,mint,()=>JoinAllocatedRace(true),23);
-            if(room.state=="finished"&&host&&isPrivate)Button(page,"PLAY AGAIN",1160,711,360,66,mint,()=>ServiceAction(async()=>{await service.ReopenParty();},PartyScreen),23);
-            Label(page,waiting ? (isPrivate ? "Get your crew ready. The host starts when everyone is ready." : "Finding couriers… The race starts automatically when a crew is ready.") : "MATCH STATUS / "+room.state.ToUpperInvariant(),390,790,650,40,16,mint);
-            Footer("ONLINE RACE PLAYTEST  /  Host edits reset readiness. The race server controls movement, qualification and results.");
-        }
         static Color PaintColor(string id)
         {
             int index=Array.IndexOf(GameCatalog.PaintIds,id); return GameCatalog.Paints[Mathf.Max(0,index)];
-        }
-        void EditRouteScreen()
-        {
-            var p=service.Party;
-            draft=new PartyOptions { mode=p.mode,maxPlayers=p.max_players,teamCount=p.team_count,playlist=(int[])p.playlist.Clone(),botFill=p.bot_fill,abilities=p.abilities };
-            RouteDraftScreen();
-        }
-        void RouteDraftScreen()
-        {
-            ServiceHeader("PLAN THE DELIVERY",draft.mode=="endless"?"Endless Parcel Panic. Keep going until every courier falls.":"Tap a round to change its course. Saving asks everyone to ready up again."); servicePage=ServicePage.Playlist;
-            for(int i=0;i<draft.playlist.Length;i++) {
-                int index=i; float x=65+i%5*293,y=290+i/5*156; var course=GameCatalog.Courses[draft.playlist[i]];
-                Button(page,(i+1).ToString("00")+"\n"+course.Name,x,y,273,133,course.Color,()=>{if(draft.mode=="endless")return;do{draft.playlist[index]=(draft.playlist[index]+1)%GameCatalog.Courses.Length;}while(draft.mode=="teams"&&!MatchDirector.SupportsTeams(draft.playlist[index]));RouteDraftScreen();},21);
-            }
-            Button(page,"− ROUND",65,622,205,55,cream,()=>{if(draft.playlist.Length>1)draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},19);
-            Button(page,"+ ROUND",290,622,205,55,cream,()=>{if(draft.mode!="endless"&&draft.playlist.Length<10)draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},19);
-            Button(page,"SLOTS / "+draft.maxPlayers,520,622,285,55,cream,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},20);
-            Button(page,"BOTS / "+(draft.botFill?"FILL":"OFF"),830,622,315,55,cream,()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},20);
-            Button(page,"ABILITIES / "+(draft.abilities?"ON":"OFF"),1170,622,350,55,cream,()=>{draft.abilities=!draft.abilities;RouteDraftScreen();},20);
-            Button(page,draft.mode=="endless"?"ENDLESS":draft.mode=="teams"?"TEAMS":draft.mode=="knockout"?"KNOCKOUT":"GRAND PRIX",65,704,430,58,orange,()=>{draft.mode=draft.mode=="knockout"?"grand_prix":draft.mode=="grand_prix"?"teams":draft.mode=="teams"?"endless":"knockout";if(draft.mode=="endless")draft.playlist=new[]{4};if(draft.mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}RouteDraftScreen();},23);
-            if(draft.mode=="teams")Button(page,"TEAMS / "+draft.teamCount,520,704,285,58,mint,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},20);
-            Button(page,"CANCEL",830,704,315,58,cream,PartyScreen,22);
-            Button(page,"SAVE ROUTE",1170,704,350,58,mint,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),22);
         }
         bool wardrobeShop;
         void OpenOnlineGarage() {wardrobeShop=false;ServiceAction(async()=>{serviceCatalog=await service.Catalog();},OnlineGarageScreen);}

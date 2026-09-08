@@ -1,0 +1,72 @@
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using TumbleCircuit.Services;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+
+namespace TumbleCircuit.Tests
+{
+    public sealed class PartyUiTests
+    {
+        static Button Button(string name)=>Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name==name);
+        [UnityTest] public IEnumerator RosterPagesExposeAll32MembersAndClampAfterDepartures()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Roster UI game").AddComponent<MatchDirector>();
+            yield return null;game.GoHome();yield return null;
+            var hud=game.Hud;
+            while(hud.IsLobbyLoading)yield return null;
+            var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            var serviceField=typeof(GameHud).GetField("service",flags);var busyField=typeof(GameHud).GetField("serviceBusy",flags);
+            var previous=serviceField.GetValue(hud);
+            using(var client=new GameServiceClient("https://party-ui.invalid",new DeviceCredentials())) {
+                var room=new PartySnapshot{code="TEST32",visibility="private",host_id="0",state="waiting",mode="teams",max_players=32,playlist=new[]{0,4},members=Enumerable.Range(0,32).Select(i=>new PartyMember{id=i.ToString(),name="Courier "+i,team_id=i%2,equipment=new EquippedSlots{body=i%2==0?"body_cloud":"body_mallow"}}).ToArray()};
+                typeof(GameServiceClient).GetProperty("Party").SetValue(client,room);
+                serviceField.SetValue(hud,client);busyField.SetValue(hud,true);
+                try {
+                    typeof(GameHud).GetMethod("PartyScreen",flags).Invoke(hud,null);yield return null;
+                    for(int page=0;page<4;page++) {
+                        var portraits=Object.FindObjectsByType<RawImage>(FindObjectsSortMode.None).Where(i=>i.name=="Courier portrait").ToArray();Assert.AreEqual(8,portraits.Length);
+                        foreach(int id in Enumerable.Range(page*8,8))Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="Courier "+id));
+                        Assert.AreEqual(page>0,Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="‹"&&b.GetComponent<RectTransform>().anchoredPosition.y < -600).interactable);
+                        Assert.AreEqual(page<3,Button("›").interactable);
+                        if(page<3){Button("›").onClick.Invoke();yield return null;}
+                    }
+                    room.members=room.members.Take(1).ToArray();typeof(GameHud).GetMethod("PartyScreen",flags).Invoke(hud,null);yield return null;
+                    Assert.AreEqual(1,Object.FindObjectsByType<RawImage>(FindObjectsSortMode.None).Count(i=>i.name=="Courier portrait"));
+                    Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="›"));
+                }finally{serviceField.SetValue(hud,previous);busyField.SetValue(hud,false);game.GoHome();}
+            }
+            yield return null;
+        }
+        [UnityTest] public IEnumerator RoutePickerSelectsNamedMapsAndEnforcesModeRoundLimits()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Party UI game").AddComponent<MatchDirector>();
+            yield return null;game.GoHome();yield return null;
+            var hud=game.Hud;var draft=new PartyOptions{playlist=new[]{0,3},maxPlayers=2};
+            typeof(GameHud).GetField("draft",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(hud,draft);
+            typeof(GameHud).GetMethod("RouteDraftScreen",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hud,null);
+            yield return null;
+            Button("Round 2").onClick.Invoke();yield return null;
+            Assert.AreEqual(GameCatalog.Courses.Length,Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Count(b=>b.name.StartsWith("Choose map ")));
+            Button("Choose map 5").onClick.Invoke();yield return null;
+            CollectionAssert.AreEqual(new[]{0,5},draft.playlist);
+            Button("TEAMS").onClick.Invoke();yield return null;
+            Assert.GreaterOrEqual(draft.maxPlayers,4);
+            Button("Round 1").onClick.Invoke();yield return null;
+            Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="Choose map 3"),"Orbital Sweep is not a team map.");
+            Button("Choose map 4").onClick.Invoke();yield return null;
+            Button("ENDLESS").onClick.Invoke();yield return null;
+            CollectionAssert.AreEqual(new[]{4},draft.playlist);
+            Assert.IsFalse(Button("Round 1").interactable);Assert.IsFalse(Button("+ ROUND").interactable);Assert.IsFalse(Button("− ROUND").interactable);
+            Button("GRAND PRIX").onClick.Invoke();yield return null;
+            Assert.IsFalse(Button("− ROUND").interactable);
+            for(int i=1;i<10;i++){Button("+ ROUND").onClick.Invoke();yield return null;}
+            Assert.AreEqual(10,draft.playlist.Length);Assert.IsFalse(Button("+ ROUND").interactable);
+            Button("− ROUND").onClick.Invoke();yield return null;Assert.AreEqual(9,draft.playlist.Length);
+            game.GoHome();yield return null;
+        }
+    }
+}
