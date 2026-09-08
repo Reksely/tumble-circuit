@@ -17,8 +17,8 @@ namespace TumbleCircuit.Tests
             bool enabled=game.enabled;game.enabled=false;var random=UnityEngine.Random.state;
             var rows=new List<string>{"tiles_per_layer,warning,population,seed,first_out,half_out,duration,top_at_10,middle_at_10,bottom_at_10"};
             try {
-                foreach(int population in new[]{8,16,32})foreach(int seed in Enumerable.Range(0,10).Select(i=>11+i*18)) {
-                    UnityEngine.Random.InitState(seed);game.StartMatch(PlayMode.Practice,10,population-1);game.Player.IsBot=true;
+                foreach(int population in new[]{8,12,16})foreach(int seed in Enumerable.Range(0,10).Select(i=>11+i*18)) {
+                    UnityEngine.Random.InitState(seed);game.StartMatch(PlayMode.Practice,10,population-1);game.Player.IsBot=true;Assert.AreEqual(population,game.Runners.Count);
                     typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);Physics.SyncTransforms();
                     float first=-1,half=-1;int[] tierAtTen={-1,-1,-1};bool sampled=false;
                     for(int frame=0;frame<4600&&game.Phase==MatchPhase.Playing;frame++) {

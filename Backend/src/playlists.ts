@@ -4,6 +4,15 @@ import type { LobbyOptions } from './lobbies.js';
 export const publicModes = ['knockout','teams','grand_prix','endless','survival','battle'] as const;
 export type PublicMode = typeof publicModes[number];
 export const publicWaitMs = 20000;
+// Indexed by Unity GameCatalog course id; a contract test checks both catalogs.
+export const mapPlayerLimits = [32,24,32,12,16,16,24,12,8,12,16] as const;
+export function playlistCapacity(mode: string, playlist: number[]): number {
+  if(!playlist.length||playlist.some(id=>!Number.isInteger(id)||id<0||id>=mapPlayerLimits.length))throw new Error('INVALID_PLAYLIST');
+  return mode==='knockout'?mapPlayerLimits[playlist[0]]:Math.min(...playlist.map(id=>mapPlayerLimits[id]));
+}
+export function fitPlaylist(options: LobbyOptions): LobbyOptions {
+  return {...options,maxPlayers:Math.min(options.maxPlayers,playlistCapacity(options.mode,options.playlist))};
+}
 const races = [0,1,2,5,6];
 const survival = [3,4,9,10];
 export function shuffle(values: number[], pick = randomInt): number[] {
@@ -11,7 +20,8 @@ export function shuffle(values: number[], pick = randomInt): number[] {
   for (let i=result.length-1;i>0;i--) { const j=pick(i+1); [result[i],result[j]]=[result[j],result[i]]; }
   return result;
 }
-export function publicPlaylist(key: PublicMode): LobbyOptions {
+export function publicPlaylist(key: PublicMode): LobbyOptions { return fitPlaylist(drawPlaylist(key)); }
+function drawPlaylist(key: PublicMode): LobbyOptions {
   const common = {maxPlayers:32,botFill:true,abilities:true};
   switch(key) {
     case 'teams': return {...common,mode:'teams',maxPlayers:16,teamCount:4,playlist:[shuffle(races)[0],4]};

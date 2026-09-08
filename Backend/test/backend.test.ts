@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { jwtVerify } from 'jose';
 import { Pool } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
+import { readFileSync } from 'node:fs';
+import { mapPlayerLimits, playlistCapacity, publicModes, publicPlaylist } from '../src/playlists.js';
 import { createApp } from '../src/app.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -683,4 +685,57 @@ test('mission claims count online settled matches, persist once and contribute p
   assert.equal((await request('POST','/v1/missions/claim',a.accessToken,{key:'daily_win:2000-01-01'})).body.error,'MISSION_EXPIRED');
   assert.equal((await request('GET','/v1/pass')).status,401);
   assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{season:'2026-09',tier:1,track:'free',xp:999})).status,400);
+});
+
+
+test('map capacity contract matches Unity and every random playlist fits its opening field',()=>{
+  const catalog=readFileSync(new URL('../../Assets/Game/Scripts/GameData.cs',import.meta.url),'utf8');
+  const limits=[...catalog.matchAll(/new CourseInfo\([^\n]+, (\d+)\)/g)].map(m=>Number(m[1]));
+  assert.deepEqual(limits,[...mapPlayerLimits]);
+  assert.equal(playlistCapacity('knockout',[0,9,10]),32);
+  assert.equal(playlistCapacity('grand_prix',[0,9,10]),12);
+  assert.equal(playlistCapacity('teams',[0,4]),16);
+  for(const mode of publicModes)for(let sample=0;sample<100;sample++) {
+    const options=publicPlaylist(mode);
+    assert.ok(options.maxPlayers<=playlistCapacity(options.mode,options.playlist));
+    let count=options.maxPlayers;
+    for(let round=0;round<options.playlist.length;round++) {
+      assert.ok(count<=mapPlayerLimits[options.playlist[round]]);
+      if(options.mode==='knockout'&&round+1<options.playlist.length)count=Math.max(1,Math.min(Math.floor(count/2),mapPlayerLimits[options.playlist[round+1]]));
+    }
+  }
+});
+
+test('private maps reject oversized fields, preserve full-size opening races and guard allocation',async()=>{
+  const a=await guest('Map Host');
+  for(const setup of [{mode:'knockout',playlist:[9],maxPlayers:16},{mode:'grand_prix',playlist:[0,9],maxPlayers:32},{mode:'teams',playlist:[0,4],maxPlayers:32,teamCount:4}]) {
+    const denied=await request('POST','/v1/parties',a.accessToken,{...options,...setup});
+    assert.equal(denied.status,400);assert.equal(denied.body.error,'MAP_CAPACITY_EXCEEDED');
+  }
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,playlist:[0,9],maxPlayers:32})).body;
+  assert.equal(room.max_players,32);
+  const denied=await request('PATCH','/v1/parties/'+room.id,a.accessToken,{...options,playlist:[9],maxPlayers:16,revision:room.revision});
+  assert.equal(denied.body.error,'MAP_CAPACITY_EXCEEDED');
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const started=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body;
+  await pool.query("UPDATE lobbies SET playlist='[9]' WHERE id=$1",[room.id]);
+  assert.equal((await request('POST',`/internal/matches/${started.matchId}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7788'})).body.error,'MAP_CAPACITY_EXCEEDED');
+});
+
+test('small event queues stop at the map limit and overflow creates another room',async()=>{
+  const id=await event('small_pond');await pool.query("UPDATE events SET playlist='[9,10]' WHERE id=$1",[id]);
+  const people=await Promise.all(Array.from({length:13},(_,i)=>guest('Pond '+i)));
+  const queued=await Promise.all(people.map(p=>request('POST','/v1/queue',p.accessToken,{mode:'event',eventId:id})));
+  assert.ok(queued.every(r=>r.status===200&&r.body.max_players===12));
+  const counts=new Map<string,number>();for(const r of queued)counts.set(r.body.id,(counts.get(r.body.id)??0)+1);
+  assert.deepEqual([...counts.values()].sort((a,b)=>a-b),[1,12]);
+});
+
+
+test('maintenance safely reduces a legacy public queue before allocation',async()=>{
+  const a=await guest('Legacy Queue');const room=(await request('POST','/v1/queue',a.accessToken)).body;
+  await pool.query("UPDATE lobbies SET playlist='[9]',max_players=32,created_at=now()-interval '21 seconds' WHERE id=$1",[room.id]);
+  await service.lobbies.maintain();
+  const current=(await request('GET','/v1/parties/'+room.id,a.accessToken)).body;
+  assert.equal(current.max_players,12);assert.equal(current.members.length,1);assert.equal(current.state,'allocating');
 });

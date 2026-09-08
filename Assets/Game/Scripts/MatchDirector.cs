@@ -120,12 +120,17 @@ namespace TumbleCircuit
             Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice || mode == PlayMode.Endless ? 1 : Mathf.Clamp(rounds, 1, 3);
             if(IsTeamMatch)bots=Mathf.Max(3,bots);
             entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
-            for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
-            if(IsTeamMatch){AssignTeams(entrants.Count);for(int round=0;round<RoundCount;round++)playlist.Add(SupportsTeams(courseIndex)?courseIndex:4);StartRound();return;}
-            if(IsEndless){playlist.Add(4);StartRound();return;}
-            playlist.Add(Mathf.Clamp(courseIndex, 0, GameCatalog.Courses.Length-1));
-            playlist.Add(courseIndex == 1 ? 2 : 1);
-            playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
+            if(IsTeamMatch)for(int round=0;round<RoundCount;round++)playlist.Add(SupportsTeams(courseIndex)?courseIndex:4);
+            else if(IsEndless)playlist.Add(4);
+            else {
+                playlist.Add(Mathf.Clamp(courseIndex,0,GameCatalog.Courses.Length-1));
+                if(RoundCount>1)playlist.Add(courseIndex==1?2:1);
+                if(RoundCount>2)playlist.Add(courseIndex%2==0?3:4);
+            }
+            string rule=mode==PlayMode.Knockout?"knockout":"all_rounds";
+            int count=Mathf.Clamp(bots+1,1,GameCatalog.PlaylistCapacity(rule,playlist));
+            for(int id=0;id<count;id++){entrants.Add(id);Scores[id]=0;}
+            if(IsTeamMatch)AssignTeams(count);
             StartRound();
         }
         public void ReplayLocalMatch()
@@ -138,7 +143,7 @@ namespace TumbleCircuit
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
             RoundNumber++; Elapsed = 0; Countdown = IsOnline?5.5f:3.5f; Phase = MatchPhase.Countdown;
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
-            int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : Mathf.Max(1, entrants.Count / 2);
+            int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : GameCatalog.QualifierCapacity(entrants.Count,playlist[RoundNumber]);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
             if(IsTeamMatch)cap=entrants.Count;
             Standings = new RoundStandings(entrants, cap);StartTeamRound();

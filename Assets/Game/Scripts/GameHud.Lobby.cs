@@ -141,7 +141,7 @@ namespace TumbleCircuit
             PartyHeader("LET’S PLAY!",Home);
             var modes=new[]{LobbyMode.Classic,LobbyMode.Teams,LobbyMode.Survival,LobbyMode.GrandPrix,LobbyMode.Endless,LobbyMode.Battle,LobbyMode.Party,LobbyMode.Practice};
             int[] maps={0,6,10,2,4,8,5,9};
-            string[] badges={"32 PLAYERS","4 TEAMS","SURVIVAL","3 ROUNDS","ENDLESS","2 TEAMS","WITH FRIENDS","PRACTICE"};
+            string[] badges={"UP TO 32","4 TEAMS","SURVIVAL","3 ROUNDS","ENDLESS","2 TEAMS","WITH FRIENDS","PRACTICE"};
             for(int i=0;i<modes.Length;i++) {
                 var choice=modes[i];
                 var card=CourseCard(page,maps[i],50+i%4*379,148+i/4*332,360,304,()=>{

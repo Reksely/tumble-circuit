@@ -1,5 +1,10 @@
 # Release evidence ledger
 
+## Map-size population pass — 8 September 2026
+
+The installed main macOS build now uses per-map limits (8–32), rejects oversized allocations, and reduces knockout qualification before smaller maps. Practice, public/event queues and private rules follow the limits. See [map population limits](map-population-limits-2026-09-08.md) for the complete table and validation. This is a verified incremental improvement; the full production goal remains open. The previous app is backed up; the main API/allocator and migration 009 are updated. The connected game is open at its lobby with Classic Online selected. Two-client dedicated verification confirmed 32→12→6 fields, reconnect and identical settlement.
+
+
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
 Current candidate checkpoint: all main modes have public queue routes with random compatible playlists and single-human bot filling; the shop opens purchasable items; the Garden Pass and daily/weekly missions have persisted server-authoritative rewards; events have online Play routes; characters are 8% narrower and every course family now has an opponent policy separate from the traversal fixture. 39 backend and 52 distinct focused Unity checks pass, and a signed candidate is built separately from the owner's running app. Dedicated verification and deployment state: `docs/release/public-play-and-rewards-2026-09-08.md`. Native candidate playtesting, visual/world production work and release scope remain active.

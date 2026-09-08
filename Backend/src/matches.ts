@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { ensure, transaction } from './db.js';
 import { Auth, digest } from './auth.js';
+import { playlistCapacity } from './playlists.js';
 import { credit } from './progression.js';
 
 export interface Placement { playerId: string; place: number; finished: boolean }
@@ -11,6 +12,7 @@ export class Matches {
       const { rows } = await db.query(`SELECT m.*,l.mode,l.playlist,l.bot_fill,l.abilities,l.max_players,l.team_count
         FROM matches m JOIN lobbies l ON l.id=m.lobby_id WHERE m.id=$1 FOR UPDATE OF m,l`, [id]);
       ensure(rows[0], 404, 'MATCH_NOT_FOUND'); const match = rows[0];
+      ensure(match.max_players<=playlistCapacity(match.mode,match.playlist),409,'MAP_CAPACITY_EXCEEDED');
       ensure(match.state === 'allocating' || (match.state === 'playing' && match.server_id === serverId && match.endpoint === endpoint), 409, 'MATCH_ALREADY_ALLOCATED');
       ensure(new Date(match.created_at).getTime() > Date.now() - 120000, 409, 'ALLOCATION_EXPIRED');
       await db.query("UPDATE matches SET state='playing',server_id=$2,endpoint=$3,started_at=coalesce(started_at,now()) WHERE id=$1", [id, serverId, endpoint]);

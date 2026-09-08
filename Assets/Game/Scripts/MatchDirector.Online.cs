@@ -27,6 +27,7 @@ namespace TumbleCircuit
             if(allocation.mode=="teams"&&(allocation.teamCount<2||allocation.teamCount>6||allocation.maxPlayers<allocation.teamCount||allocation.playlist.Any(i=>!SupportsTeams(i))||allocation.players.Any(p=>p.team<0||p.team>=allocation.teamCount)))throw new ArgumentException("Invalid team allocation");
             if(allocation.mode=="endless"&&(allocation.playlist.Length!=1||allocation.playlist[0]!=4))throw new ArgumentException("Invalid endless allocation");
             if(allocation.playlist.Contains(8)&&(allocation.mode!="teams"||allocation.teamCount!=2||allocation.maxPlayers!=8||allocation.players.GroupBy(p=>p.team).Any(g=>g.Count()>4)))throw new ArgumentException("Invalid battle allocation");
+            if(allocation.maxPlayers>GameCatalog.PlaylistCapacity(allocation.mode,allocation.playlist))throw new ArgumentException("Map capacity exceeded");
             onlineAllocation=allocation;IsOnline=true;HasSimulationAuthority=authority;LocalPlayerId=localSlot;AbilitiesEnabled=allocation.abilities;
             Mode=allocation.mode=="endless"?PlayMode.Endless:allocation.mode=="teams"?PlayMode.Teams:allocation.mode=="grand_prix"?PlayMode.GrandPrix:PlayMode.Knockout;RoundNumber=0;RoundCount=allocation.playlist.Length;
             entrants.Clear();Scores.Clear();playlist.Clear();reachedRound.Clear();forfeited.Clear();settled=false;Winner=-1;

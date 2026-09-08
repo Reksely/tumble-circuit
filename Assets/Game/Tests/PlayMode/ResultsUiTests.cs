@@ -19,14 +19,14 @@ namespace TumbleCircuit.Tests
         }
         [UnityTest] public IEnumerator RoundBoardPagesAllQualifiersAndDestroysItsPortraitOnContinue() {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Results test").AddComponent<MatchDirector>();yield return null;
-            yield return Begin(game,PlayMode.GrandPrix,0,31,2);
+            yield return Begin(game,PlayMode.GrandPrix,0,22,2);
             foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
             Assert.AreEqual(MatchPhase.RoundResults,game.Phase);Assert.IsTrue(Text("QUALIFIED!"));
             Assert.IsFalse(Text("DELIVERED! · Place 1"),"The race toast must clear before displaying the result header.");
             Assert.AreEqual(1,Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None).Length);
-            for(int p=0;p<6;p++) {
-                Assert.AreEqual(p==5?2:6,Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(r=>r.name.StartsWith("Result row ")));
-                if(p<5){Button("›").onClick.Invoke();yield return null;}
+            for(int p=0;p<4;p++) {
+                Assert.AreEqual(p==3?5:6,Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(r=>r.name.StartsWith("Result row ")));
+                if(p<3){Button("›").onClick.Invoke();yield return null;}
             }
             Button("NEXT ROUND").onClick.Invoke();yield return null;
             Assert.AreEqual(MatchPhase.Countdown,game.Phase);Assert.AreEqual(2,game.RoundNumber);
@@ -77,8 +77,8 @@ namespace TumbleCircuit.Tests
                 serviceField.SetValue(hud,client);busyField.SetValue(hud,true);
                 try {
                     typeof(GameHud).GetMethod("ReturnToResultParty",flags).Invoke(hud,null);yield return null;
-                    Assert.AreEqual(MatchPhase.Home,game.Phase);Assert.IsTrue(Text("Finished courier"));
-                    Assert.IsNotNull(Button("LEAVE LOBBY"));Assert.IsFalse(Text("PLAY WITH FRIENDS"));
+                    Assert.AreEqual(MatchPhase.Home,game.Phase);Assert.IsTrue(Text("MATCH COMPLETE"));
+                    Assert.IsNotNull(Button("HOME"));Assert.IsFalse(Text("PLAY WITH FRIENDS"));
                     Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="PLAY"));
                 }finally{serviceField.SetValue(hud,previous);busyField.SetValue(hud,false);game.GoHome();}
             }

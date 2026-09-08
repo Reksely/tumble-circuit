@@ -15,15 +15,15 @@ namespace TumbleCircuit.Tests
     {
         static void Set(MatchDirector game,string property,object value)=>typeof(MatchDirector).GetProperty(property).SetValue(game,value);
         static RaceAllocation Allocation()=>new RaceAllocation{matchId="petal-test",mode="knockout",playlist=new[]{10},maxPlayers=2,players=new[]{new RacePlayer{id="a",name="A"},new RacePlayer{id="b",name="B"}}};
-        [UnityTest] public IEnumerator AuthoredTileFitsItsColliderAndCountdownPreservesThirtyTwoSpawns()
+        [UnityTest] public IEnumerator AuthoredTileFitsItsColliderAndCountdownPreservesTheMapCapacity()
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal asset test").AddComponent<MatchDirector>();yield return null;
             bool enabled=game.enabled;game.enabled=false;
             try {
                 game.StartMatch(PlayMode.Practice,10,31);var arena=game.Course.Petal;
-                Assert.AreEqual(32,game.Runners.Select(r=>r.transform.position).Distinct().Count());Assert.IsTrue(game.Runners.All(r=>r.transform.position.y>9));
+                Assert.AreEqual(16,game.Runners.Select(r=>r.transform.position).Distinct().Count());Assert.IsTrue(game.Runners.All(r=>r.transform.position.y>9));
                 for(int i=0;i<50;i++)game.SendMessage("FixedUpdate");Assert.AreEqual(MatchPhase.Countdown,game.Phase);
-                Assert.IsTrue(Enumerable.Range(0,PetalPlunge.TileCount).All(arena.Untouched));
+                Assert.IsTrue(Enumerable.Range(0,PetalPlunge.TileCount).Where(i=>i%PetalPlunge.TilesPerLayer<arena.PlayableTiles).All(arena.Untouched));
                 var source=Resources.Load<GameObject>("PetalTile");Assert.AreEqual(2,source.GetComponentsInChildren<MeshFilter>().Length);
                 var model=game.Course.Arena.Find("Petal tile 0/Flower tile visual");Assert.IsNotNull(model);
                 var mesh=model.GetComponentsInChildren<MeshFilter>().Single(f=>f.name.Contains("Base"));

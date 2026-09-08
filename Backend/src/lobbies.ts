@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
-import { publicPlaylist, publicWaitMs, type PublicMode } from './playlists.js';
+import { publicPlaylist, publicWaitMs, playlistCapacity, fitPlaylist, type PublicMode } from './playlists.js';
 
 export interface LobbyOptions {
   mode: 'knockout' | 'grand_prix' | 'teams' | 'endless'; maxPlayers: number;
@@ -30,6 +30,7 @@ export class Lobbies {
   validateTeams(o: LobbyOptions) {
     if(o.playlist.includes(8))ensure(o.mode==='teams'&&o.maxPlayers===8&&(o.teamCount??2)===2,400,'BATTLE_SETUP_INVALID');
     if(o.mode==='endless')ensure(o.playlist.length===1&&o.playlist[0]===4,400,'ENDLESS_SETUP_INVALID');
+    ensure(o.maxPlayers<=playlistCapacity(o.mode,o.playlist),400,'MAP_CAPACITY_EXCEEDED');
     if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>[0,1,2,4,5,6,8].includes(i)),400,'TEAM_SETUP_INVALID');
   }
   teamCapacity(max: number, teams: number, team: number) { return Math.floor(max/teams)+(team<max%teams?1:0); }
@@ -109,22 +110,24 @@ export class Lobbies {
         const event=(await db.query('SELECT playlist FROM events WHERE id=$1 AND starts_at<=now() AND ends_at>now()',[eventId])).rows[0];
         ensure(event,409,'EVENT_NOT_AVAILABLE');
         const battle=event.playlist.includes(8);
-        eventOptions={mode:battle?'teams':'knockout',maxPlayers:battle?8:16,teamCount:2,playlist:event.playlist,botFill:true,abilities:true};
+        eventOptions=fitPlaylist({mode:battle?'teams':'knockout',maxPlayers:battle?8:16,teamCount:2,playlist:event.playlist,botFill:true,abilities:true});
       }
       const queueKey=mode==='event'?'event:'+eventId:mode;
       // A transaction advisory lock avoids splitting concurrent entrants into duplicate empty queues.
       await db.query('SELECT pg_advisory_xact_lock(714100,hashtext($1))',[queueKey]);
-      const { rows } = await db.query(`SELECT l.id,l.mode,l.team_count FROM lobbies l WHERE visibility='public' AND state='waiting'
-        AND queue_key=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at LIMIT 1 FOR UPDATE`,[queueKey]);
-      if (!rows[0]) {
+      const { rows } = await db.query(`SELECT l.id,l.mode,l.team_count,l.max_players,l.playlist FROM lobbies l WHERE visibility='public' AND state='waiting'
+        AND queue_key=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at FOR UPDATE`,[queueKey]);
+      // Older waiting rooms may predate the map limits; do not add players to them.
+      const room=rows.find(r=>r.max_players<=playlistCapacity(r.mode,r.playlist));
+      if (!room) {
         const options=eventOptions??publicPlaylist(mode as PublicMode);
         const id = await this.createRow(db, player, options, 'public');
         await db.query('UPDATE lobbies SET queue_key=$2 WHERE id=$1',[id,queueKey]);
         return this.view(db, id, player);
       }
-      await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,true)', [player, rows[0].id]);
-      if(rows[0].mode==='teams')await this.balancePublicTeams(db,rows[0].id,rows[0].team_count);
-      await this.bump(db, rows[0].id); return this.view(db, rows[0].id, player);
+      await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,true)', [player, room.id]);
+      if(room.mode==='teams')await this.balancePublicTeams(db,room.id,room.team_count);
+      await this.bump(db, room.id); return this.view(db, room.id, player);
     });
   }
   async lock(db: DB, roomId: string, player: string, host = false) {
@@ -173,6 +176,7 @@ export class Lobbies {
     return transaction(this.pool, async db => {
       const room = await this.lock(db, id, player, true);
       ensure(room.state === 'waiting', 409, 'PARTY_LOCKED');
+      this.validateTeams({mode:room.mode,maxPlayers:room.max_players,playlist:room.playlist,teamCount:room.team_count,botFill:room.bot_fill,abilities:room.abilities});
       const { rows } = await db.query('SELECT player_id,ready,team_id FROM lobby_members WHERE lobby_id=$1', [id]);
       if (room.visibility === 'public') {
         ensure(automatic, 403, 'PUBLIC_QUEUE_MANAGED');
@@ -214,6 +218,15 @@ export class Lobbies {
         if (!members.rowCount) {
           await db.query("UPDATE lobbies SET state='closed',revision=revision+1,updated_at=now() WHERE id=$1", [room.id]); return null;
         }
+        if(room.visibility==='public') {
+          const limit=playlistCapacity(room.mode,room.playlist);
+          // Update old queues only when every real member still fits. Never evict a
+          // signed-in player or let one oversized room block maintenance of others.
+          if(room.max_players>limit&&members.rows.length<=limit) {
+            await db.query('UPDATE lobbies SET max_players=$2,revision=revision+1,updated_at=now() WHERE id=$1',[room.id,limit]);
+            room.max_players=limit;
+          }
+        }
         let host = room.host_id;
         if (!members.rows.some(x => x.player_id === host)) {
           host = members.rows[0].player_id; await db.query('UPDATE lobbies SET host_id=$2 WHERE id=$1', [room.id, host]);
@@ -228,7 +241,7 @@ export class Lobbies {
         try { await this.start(automatic.host, automatic.id, true); }
         catch (error) {
           // Membership can change between the maintenance and start transactions.
-          if (!(error instanceof Error && ['PARTY_LOCKED','HOST_REQUIRED','NOT_IN_PARTY','PLAYERS_NOT_READY','MORE_PLAYERS_REQUIRED','QUEUE_NOT_READY'].includes(error.message))) throw error;
+          if (!(error instanceof Error && ['PARTY_LOCKED','HOST_REQUIRED','NOT_IN_PARTY','PLAYERS_NOT_READY','MORE_PLAYERS_REQUIRED','QUEUE_NOT_READY','MAP_CAPACITY_EXCEEDED'].includes(error.message))) throw error;
         }
       }
     }

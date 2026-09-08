@@ -40,6 +40,7 @@ namespace TumbleCircuit
         }
         public void RoundResults()
         {
+            if(game.IsOnline&&game.HasSimulationAuthority&&game.LocalPlayerId<0)return;
             bool passed=game.Player&&game.Player.Qualified;
             ResultsBackground(passed?"QUALIFIED!":"ROUND COMPLETE",GameCatalog.Courses[game.Course.Index].Name+"  ·  ROUND "+game.RoundNumber+" / "+game.RoundCount,passed);
             ResultPortrait(game.LocalPlayerId,passed,game.NameOf(game.LocalPlayerId)+(passed?"  ·  QUALIFIED":"  ·  OUT THIS ROUND"));
@@ -70,6 +71,7 @@ namespace TumbleCircuit
         }
         public void Podium()
         {
+            if(game.IsOnline&&game.HasSimulationAuthority&&game.LocalPlayerId<0)return;
             bool win=game.Winner>=0&&(game.IsTeamMatch?game.WinningTeam==game.TeamOf(game.LocalPlayerId):game.Winner==game.LocalPlayerId);
             string title=game.IsEndless?"ENDLESS RUN COMPLETE":win?"VICTORY!":game.Mode==PlayMode.Practice?"PRACTICE COMPLETE":"MATCH COMPLETE";
             string subtitle=game.Winner<0?"NO FINISHERS THIS TIME":game.IsTeamMatch?"TEAM "+MatchDirector.TeamName(game.WinningTeam)+" WINS!":game.NameOf(game.Winner)+" WINS!";

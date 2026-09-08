@@ -71,9 +71,10 @@ namespace TumbleCircuit.Tests
             Assert.Less(Vector3.Distance(player.transform.position, player.RespawnPoint), .01f);
             Assert.IsFalse(player.Eliminated, "Race falls respawn rather than eliminate.");
         }
-        [UnityTest] public IEnumerator All32CouriersSpawnOnSolidDepartureDeck()
+        [UnityTest] public IEnumerator CloudHopCapsTheFieldAndSpawnsOnSolidDepartureDeck()
         {
             game.StartMatch(PlayMode.Practice, 5, 31);
+            Assert.AreEqual(16,game.Runners.Count);
             yield return new WaitForFixedUpdate();
             foreach (var runner in game.Runners)
                 Assert.IsTrue(Physics.Raycast(runner.transform.position + Vector3.up * .1f, Vector3.down, 1, ~0, QueryTriggerInteraction.Ignore), "Spawn lacks floor: " + runner.Id);

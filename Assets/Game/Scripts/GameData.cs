@@ -112,9 +112,10 @@ namespace TumbleCircuit
     {
         public string Name, Subtitle;
         public CourseKind Kind;
+        public int MaxPlayers;
         public Color Color;
-        public CourseInfo(string name, string subtitle, CourseKind kind, Color color)
-        { Name = name; Subtitle = subtitle; Kind = kind; Color = color; }
+        public CourseInfo(string name, string subtitle, CourseKind kind, Color color, int maxPlayers)
+        { Name = name; Subtitle = subtitle; Kind = kind; Color = color; MaxPlayers = maxPlayers; }
     }
 
     public static class GameCatalog
@@ -124,18 +125,32 @@ namespace TumbleCircuit
         public static readonly Color[] Paints = { Orange, Mint, Hex("B49AFF"), Hex("F9D65C"), Hex("F17CA8"), Hex("DAE5F1") };
         public static readonly string[] PaintNames = { "TANGERINE", "SEA GLASS", "LILAC", "SOLAR", "BUBBLEGUM", "MOON DUST" };
         public static readonly CourseInfo[] Courses = {
-            new CourseInfo("SKYPORT SCRAMBLE", "Dodge the sweepers. Catch your flight.", CourseKind.Race, Hex("6FE4CE")),
-            new CourseInfo("PUNCHLINE PIER", "Time the gates. Take the outside line.", CourseKind.Race, Hex("B49AFF")),
-            new CourseInfo("TURBO TRANSIT", "Charge lanes and a leap of faith.", CourseKind.Race, Hex("FF8752")),
-            new CourseInfo("ORBITAL SWEEP", "Keep your feet. The floor is shrinking.", CourseKind.Survival, Hex("F9D65C")),
-            new CourseInfo("PARCEL PANIC", "Dodge, jump, and dive through cracked blocks.", CourseKind.Survival, Hex("F17CA8")),
-            new CourseInfo("CLOUD HOP", "Floating islands. Commit to the jump.", CourseKind.Race, Hex("8AC9FF")),
-            new CourseInfo("PETAL RUSH", "Moving walls, crumbling bridges, and ribbon lasers.", CourseKind.Race, Hex("B8DF8A")),
-            new CourseInfo("BLOOM HUNT", "Gather blooms. Chase bonuses. Top scores qualify.", CourseKind.Collection, Hex("F590B9")),
-            new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE")),
-            new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA")),
-            new CourseInfo("PETAL PLUNGE", "Tiles crumble underfoot. Keep a path to the next layer.", CourseKind.Survival, Hex("E7A9C7"))
+            new CourseInfo("SKYPORT SCRAMBLE", "Dodge the sweepers. Catch your flight.", CourseKind.Race, Hex("6FE4CE"), 32),
+            new CourseInfo("PUNCHLINE PIER", "Time the gates. Take the outside line.", CourseKind.Race, Hex("B49AFF"), 24),
+            new CourseInfo("TURBO TRANSIT", "Charge lanes and a leap of faith.", CourseKind.Race, Hex("FF8752"), 32),
+            new CourseInfo("ORBITAL SWEEP", "Keep your feet. The floor is shrinking.", CourseKind.Survival, Hex("F9D65C"), 12),
+            new CourseInfo("PARCEL PANIC", "Dodge, jump, and dive through cracked blocks.", CourseKind.Survival, Hex("F17CA8"), 16),
+            new CourseInfo("CLOUD HOP", "Floating islands. Commit to the jump.", CourseKind.Race, Hex("8AC9FF"), 16),
+            new CourseInfo("PETAL RUSH", "Moving walls, crumbling bridges, and ribbon lasers.", CourseKind.Race, Hex("B8DF8A"), 24),
+            new CourseInfo("BLOOM HUNT", "Gather blooms. Chase bonuses. Top scores qualify.", CourseKind.Collection, Hex("F590B9"), 12),
+            new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE"), 8),
+            new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA"), 12),
+            new CourseInfo("PETAL PLUNGE", "Tiles crumble underfoot. Keep a path to the next layer.", CourseKind.Survival, Hex("E7A9C7"), 16)
         };
+        // Knockout cuts the field before each next map. Other modes reserve enough
+        // room for the whole roster (including teammates who can be revived).
+        public static int PlaylistCapacity(string mode, System.Collections.Generic.IEnumerable<int> route)
+        {
+            int limit=32;bool first=true;
+            foreach(int id in route) {
+                if(id<0||id>=Courses.Length)throw new ArgumentOutOfRangeException(nameof(route));
+                if(first||mode!="knockout")limit=Math.Min(limit,Courses[id].MaxPlayers);
+                first=false;
+            }
+            if(first)throw new ArgumentException("A playlist needs a map",nameof(route));
+            return limit;
+        }
+        public static int QualifierCapacity(int entrants,int nextCourse)=>Math.Max(1,Math.Min(entrants/2,Courses[nextCourse].MaxPlayers));
         public static Color Hex(string value) { ColorUtility.TryParseHtmlString("#" + value, out Color c); return c; }
     }
 }

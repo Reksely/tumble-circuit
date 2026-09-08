@@ -17,8 +17,8 @@ namespace TumbleCircuit.Tests
             bool enabled=game.enabled;game.enabled=false;var random=UnityEngine.Random.state;
             var rows=new List<string>{"population,seed,first_out,half_out,duration,depth_spread"};
             try {
-                foreach(int count in new[]{8,16,32})foreach(int seed in new[]{17,31,53}) {
-                    UnityEngine.Random.InitState(seed);game.StartMatch(PlayMode.Practice,4,count-1);game.Player.IsBot=true;
+                foreach(int count in new[]{8,12,16})foreach(int seed in new[]{17,31,53}) {
+                    UnityEngine.Random.InitState(seed);game.StartMatch(PlayMode.Practice,4,count-1);game.Player.IsBot=true;Assert.AreEqual(count,game.Runners.Count);
                     typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);Physics.SyncTransforms();
                     float first=-1,half=-1,spread=0;int samples=0;
                     for(int frame=0;frame<6000&&game.Phase==MatchPhase.Playing;frame++) {

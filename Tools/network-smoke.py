@@ -64,12 +64,24 @@ try:
   if all(c['state']=='finished' for c in connections):
    finished=True
    time.sleep(2)
-   evidence={'matchId':match,'mode':room['mode'],'playlist':room['playlist'],'bots':room['bot_fill'],'abilities':room['abilities'],'public':public,'reconnected':reconnected,'participants':[{'playerId':p['playerId'],'place':c['place'],'finished':c['finished'],'wallet':request('GET','/v1/me',p['accessToken'])['bolts']} for p,c in zip(players,connections)],'elapsedSeconds':round(time.monotonic()-started,2)}
+   evidence={'matchId':match,'mode':room['mode'],'playlist':room['playlist'],'maxPlayers':room['max_players'],'bots':room['bot_fill'],'abilities':room['abilities'],'public':public,'reconnected':reconnected,'participants':[{'playerId':p['playerId'],'place':c['place'],'finished':c['finished'],'wallet':request('GET','/v1/me',p['accessToken'])['bolts']} for p,c in zip(players,connections)],'elapsedSeconds':round(time.monotonic()-started,2)}
    client_paths=[out/('client-0-reconnect.unity.log' if reconnected else 'client-0.unity.log'),out/'client-1.unity.log'][:human_count]
    podiums=[re.findall(r'TC_SMOKE_PODIUM winner=(-?\d+)',path.read_text()) for path in client_paths]
    if not all(podiums) or len({p[-1] for p in podiums})!=1:raise AssertionError('Clients did not agree on podium winner')
    evidence['winnerSlot']=int(podiums[0][-1])
    evidence['clientRounds']=[re.findall(r'TC_SMOKE_ROUND[^\n]+',path.read_text()) for path in client_paths]
+   if os.environ.get('TC_SMOKE_CHECK_MAP_LIMITS')=='1':
+    limits=[32,24,32,12,16,16,24,12,8,12,16]
+    fields=[]
+    for lines in evidence['clientRounds']:
+     rounds=[tuple(map(int,re.search(r'TC_SMOKE_ROUND (\d+) slot=-?\d+ map=(\d+) couriers=(\d+) qualifiers=(\d+)',line).groups())) for line in lines]
+     if len(rounds)!=len(room['playlist']):raise AssertionError('Client did not observe the complete route')
+     for index,(number,course,count,qualifiers) in enumerate(rounds):
+      if number!=index+1 or course!=room['playlist'][index] or count>limits[course]:raise AssertionError('Round exceeded its map capacity')
+      if index and count>rounds[index-1][3]:raise AssertionError('More players advanced than qualified')
+     fields.append(rounds)
+    if any(field!=fields[0] for field in fields):raise AssertionError('Clients disagreed on map populations')
+    evidence['roundFields']=fields[0]
    private_json(out/'result.json',evidence);print(json.dumps(evidence),flush=True)
    if public and any(not c['awarded'] or p['wallet']!=c['reward_bolts'] for p,c in zip(evidence['participants'],connections)):raise AssertionError('Public receipt and persisted reward disagree')
    if not public and not bot_fill and not any(c['finished'] for c in connections):raise AssertionError('No courier physically completed the course')

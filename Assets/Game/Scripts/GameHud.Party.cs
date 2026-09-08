@@ -117,6 +117,9 @@ namespace TumbleCircuit
         }
         void RouteDraftScreen()
         {
+            int mapLimit=GameCatalog.PlaylistCapacity(draft.mode,draft.playlist);
+            draft.maxPlayers=Mathf.Min(draft.maxPlayers,mapLimit);draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);
+            int roster=service.Party?.members?.Length??0;
             PartyHeader("PARTY RULES & MAPS",PartyScreen);servicePage=ServicePage.Playlist;
             string[] modes={"knockout","grand_prix","teams","endless"};
             for(int i=0;i<modes.Length;i++){string mode=modes[i];LobbyButton(page,PartyModeName(mode),50+i*379,130,363,66,draft.mode==mode?lobbyYellow:lobbyBlue,()=>SelectPartyMode(mode),29);}
@@ -124,11 +127,11 @@ namespace TumbleCircuit
             var options=LobbyPlate(page,50,284,350,475,lobbyPurple,"Match options");
             bool battle=draft.playlist.Contains(8);
             LobbyText(options,"MATCH SETUP",15,14,320,52,29);
-            LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=draft.mode=="teams"?new[]{4,8,12,16,24,32}:new[]{2,8,16,32};draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24).interactable=!battle;
+            LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=new[]{2,4,8,12,16,24,32}.Where(n=>n<=mapLimit&&n>=Mathf.Max(roster,draft.mode=="teams"?draft.teamCount:2)).ToArray();if(values.Length==0)return;draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24).interactable=!battle;
             LobbyButton(options,"BOT FILL / "+(draft.botFill?"ON":"OFF"),20,171,310,63,draft.botFill?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},24);
             LobbyButton(options,"ABILITIES / "+(draft.abilities?"ON":"OFF"),20,257,310,63,draft.abilities?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.abilities=!draft.abilities;RouteDraftScreen();},24);
             if(draft.mode=="teams")LobbyButton(options,"TEAMS / "+draft.teamCount,20,343,310,63,lobbyBlue,()=>{draft.teamCount=draft.teamCount>=Mathf.Min(6,draft.maxPlayers)?2:draft.teamCount+1;RouteDraftScreen();},24).interactable=!battle;
-            if(battle)LobbyText(options,"BLOOM BATTLE · 2 TEAMS OF 4",12,413,326,42,17,tint:mint);
+            LobbyText(options,battle?"BLOOM BATTLE · 2 TEAMS OF 4":"MAP LIMIT · "+mapLimit,12,413,326,42,17,tint:mint);
             LobbyText(page,"YOUR ROUNDS",445,280,635,47,29,TextAnchor.MiddleLeft);
             LobbyText(page,draft.mode=="endless"?"ENDLESS USES PARCEL PANIC":"SELECT A ROUND TO CHOOSE ITS MAP",830,290,710,31,18,TextAnchor.MiddleRight,tint:mint);
             for(int i=0;i<draft.playlist.Length;i++){
@@ -138,8 +141,8 @@ namespace TumbleCircuit
             LobbyButton(page,"− ROUND",440,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length>1;
             LobbyButton(page,"+ ROUND",700,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length<10;
             LobbyText(page,draft.playlist.Length+" / "+(draft.mode=="endless"?1:10)+" ROUNDS",1010,719,520,51,23,TextAnchor.MiddleRight);
-            LobbyText(page,"Saving changes asks everyone to ready up again.",55,815,980,52,23,TextAnchor.MiddleLeft);
-            LobbyButton(page,"SAVE RULES",1140,810,410,65,lobbyYellow,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),29);
+            LobbyText(page,roster>draft.maxPlayers?"Too many members for this route. Choose a larger map.":"Saving changes asks everyone to ready up again.",55,815,980,52,23,TextAnchor.MiddleLeft);
+            LobbyButton(page,"SAVE RULES",1140,810,410,65,lobbyYellow,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),29).interactable=roster<=draft.maxPlayers;
         }
         void PartyMapPicker(int round)
         {

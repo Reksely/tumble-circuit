@@ -25,13 +25,14 @@ namespace TumbleCircuit
         }
         public void CourseSelect()
         {
+            selectedBots=Mathf.Min(selectedBots,GameCatalog.Courses[selectedCourse].MaxPlayers-1);
             PartyHeader("CHOOSE YOUR COURSE",Home);
             int pages=Mathf.CeilToInt(GameCatalog.Courses.Length/8f);courseBrowsePage=Mathf.Clamp(courseBrowsePage,0,pages-1);
             for(int n=0;n<8&&courseBrowsePage*8+n<GameCatalog.Courses.Length;n++){
                 int i=courseBrowsePage*8+n;
                 int course=i;var card=CourseCard(page,i,50+n%4*379,130+n/4*281,360,263,()=>{selectedCourse=course;if(course==8){selectedBots=7;selectedRounds=1;}CourseSelect();},selectedCourse==i);card.name="Local course "+i;
             }
-            LobbyButton(page,"BOTS: "+selectedBots,50,710,270,58,lobbyBlue,()=>{selectedBots=selectedBots==0?7:selectedBots==7?15:selectedBots==15?31:0;CourseSelect();},24).interactable=selectedCourse!=8;
+            LobbyButton(page,"BOTS: "+selectedBots,50,710,270,58,lobbyBlue,()=>{int max=GameCatalog.Courses[selectedCourse].MaxPlayers-1;selectedBots=selectedBots>=max?0:Mathf.Min(max,selectedBots==0?7:selectedBots==7?15:selectedBots==15?23:31);CourseSelect();},24).interactable=selectedCourse!=8;
             LobbyButton(page,"ROUNDS: "+selectedRounds,340,710,270,58,lobbyBlue,()=>{selectedRounds=selectedRounds%3+1;CourseSelect();},24).interactable=selectedCourse!=8;
             LobbyText(page,GameCatalog.Courses[selectedCourse].Subtitle,642,710,550,58,22,TextAnchor.MiddleLeft);
             LobbyButton(page,"‹",1210,710,80,58,lobbyBlue,()=>{courseBrowsePage--;CourseSelect();},28).interactable=courseBrowsePage>0;
