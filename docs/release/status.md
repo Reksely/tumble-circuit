@@ -42,3 +42,7 @@ Course 4 now has a fixed rectangular arena, escalating block-grid waves, physica
 ### Team survival checkpoint — 8 September, 07:37 UTC
 
 Team Block Dash now includes persistent party assignments, host swaps, 2–6 teams, bot fill, authoritative revival orbs, team qualification and shared backend placements. Migration 005 is applied locally. All 31 Unity tests and 17 backend tests passed; a real four-client team match with reconnect settled as `[1,1,2,2]` with no private rewards. Evidence: `docs/release/team-survival-verification-2026-09-08.md`. Other team modes, public team queues and the remaining release work are still incomplete.
+
+### Pond garden environment — 8 September, 08:27 UTC
+
+Course 4's floating-disk backdrop is replaced by GUI-authored Blender terrain and foliage with grass, stone and animated water shaders. The revised character and obstacle silhouettes remain readable from the normal native gameplay camera. All 32 Unity checks passed during integration, followed by 3/3 final presentation checks after the orientation fix. The signed final Mac build and native practice flow were inspected. Evidence: `docs/release/pond-garden-verification-2026-09-08.md`. This is one environment pass; full world art, modes, production hosting and App Store release requirements remain incomplete.

@@ -8,6 +8,27 @@ namespace TumbleCircuit.Tests
 {
     public sealed class GardenPresentationTests
     {
+        [UnityTest] public IEnumerator PondDressingUsesAuthoredMeshesWithoutChangingArenaCollision()
+        {
+            var game=MatchDirector.Instance;
+            if(!game)game=new GameObject("Pond Test Game").AddComponent<MatchDirector>();
+            yield return null;game.StartMatch(PlayMode.Practice,4,0);yield return null;
+            var root=game.Course.Root.transform;var pond=root.Find("Pond garden");Assert.IsNotNull(pond);
+            Assert.IsEmpty(pond.GetComponentsInChildren<Collider>());
+            var water=pond.GetComponentsInChildren<Renderer>().First(r=>r.name.StartsWith("PondWater"));
+            Assert.AreEqual("Tumble Circuit/Garden Water",water.sharedMaterial.shader.name);
+            Assert.AreEqual(-4.25f,water.bounds.center.y,.01f);
+            var hill=pond.GetComponentsInChildren<Renderer>().First(r=>r.name=="MeadowHill");
+            Assert.AreEqual(33,hill.bounds.center.z,.1f,"Background hills belong behind the wave gate, matching the Blender composition.");
+            var planting=root.Find("Pond leaves");Assert.IsNotNull(planting);
+            Assert.Greater(planting.GetComponent<MeshFilter>().sharedMesh.vertexCount,1000);
+            Assert.Less(planting.GetComponent<MeshFilter>().sharedMesh.vertexCount,500000);
+            Assert.IsEmpty(planting.GetComponentsInChildren<Collider>());
+            Assert.IsTrue(Physics.Raycast(new Vector3(2,.2f,0),Vector3.down,out var hit,1,~0,QueryTriggerInteraction.Ignore));
+            Assert.AreEqual(.03f,hit.point.y,.01f);
+            Assert.IsFalse(Physics.Raycast(new Vector3(12,.2f,0),Vector3.down,20,~0,QueryTriggerInteraction.Ignore),"Decorative water and banks must not catch eliminated players.");
+            game.GoHome();yield return null;
+        }
         [Test] public void RetainedGardenArchPreservesItsAuthoredCoordinates()
         {
             var prefab=Resources.Load<GameObject>("MeadowLobby");Assert.IsNotNull(prefab);

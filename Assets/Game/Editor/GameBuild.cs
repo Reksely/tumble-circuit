@@ -15,6 +15,10 @@ namespace TumbleCircuit.Editor
         {
             Directory.CreateDirectory("Assets/Game/Scenes"); Directory.CreateDirectory("Assets/Game/Resources"); Directory.CreateDirectory("Assets/Game/Art/Materials");
             AssetDatabase.Refresh();
+            foreach(string art in new[]{"PondGarden","GardenPlant","SoftBlock"}) {
+                var terrain=AssetImporter.GetAtPath("Assets/Game/Resources/"+art+".fbx") as ModelImporter;
+                if(terrain&&!terrain.isReadable){terrain.isReadable=true;terrain.SaveAndReimport();}
+            }
             var lobbyAtlas=AssetImporter.GetAtPath("Assets/Game/Resources/Lobby/LobbyIcons.png") as TextureImporter;
             if(lobbyAtlas) {
                 lobbyAtlas.alphaIsTransparency=true;lobbyAtlas.mipmapEnabled=false;lobbyAtlas.npotScale=TextureImporterNPOTScale.None;

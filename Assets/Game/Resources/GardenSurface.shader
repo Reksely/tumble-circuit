@@ -1,0 +1,160 @@
+Shader "Tumble Circuit/Garden Surface"
+{
+    Properties
+    {
+        [MainColor] _BaseColor("Body color", Color) = (1,0.58,0.33,1)
+        _ShadeColor("Soft shadow tint", Color) = (0.64,0.72,0.85,1)
+        _RimColor("Warm edge light", Color) = (1,0.87,0.76,1)
+        _AccentColor("Secondary color", Color) = (.6,.75,.3,1)
+        _Kind("Surface type", Float) = 0
+        _Wrap("Light wrap", Range(0,1)) = 0.35
+        _Rim("Edge softness", Range(0,0.3)) = 0.09
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor, _ShadeColor, _RimColor, _AccentColor;
+            half _Kind;
+            half _Wrap, _Rim;
+        CBUFFER_END
+        struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        struct Varyings { float4 positionCS:SV_POSITION; float3 positionWS:TEXCOORD0; half3 normalWS:TEXCOORD1; half fog:TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
+        Varyings Vert(Attributes input)
+        {
+            Varyings output;
+            UNITY_SETUP_INSTANCE_ID(input);
+            UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+            VertexPositionInputs position=GetVertexPositionInputs(input.positionOS.xyz);
+            if(_Kind>2.5) {
+                position.positionWS.x+=sin(position.positionWS.z*1.3+_Time.y*1.6)*.045;
+                position.positionCS=TransformWorldToHClip(position.positionWS);
+            }
+            output.positionCS=position.positionCS; output.positionWS=position.positionWS;
+            output.normalWS=TransformObjectToWorldNormal(input.normalOS);
+            output.fog=ComputeFogFactor(position.positionCS.z);
+            return output;
+        }
+        float Hash(float2 p) {return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
+        float Noise(float2 p) {
+            float2 i=floor(p), f=frac(p);f=f*f*(3-2*f);
+            return lerp(lerp(Hash(i),Hash(i+float2(1,0)),f.x),lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
+        }
+        half3 Surface(float3 p,half3 n) {
+            float broad=Noise(p.xz*.28),fine=Noise(p.xz*14);
+            half3 c=lerp(_BaseColor.rgb,_AccentColor.rgb,broad);
+            if(_Kind<.5) {
+                c*=.87+fine*.20;
+                half3 rock=half3(.38,.43,.34)*(0.85+Noise(p.xy*1.3)*.3);
+                c=lerp(rock,c,smoothstep(.28,.8,n.y));
+            } else if(_Kind<1.5) {
+                float2 cell=floor((p.xz+float2(8,9))*.5);
+                float2 edge=min(frac((p.xz+float2(8,9))*.5),1-frac((p.xz+float2(8,9))*.5));
+                float seam=1-smoothstep(.007,.017,min(edge.x,edge.y));
+                c*=.93+Hash(cell)*.12+fine*.025;
+                c=lerp(c,half3(.35,.44,.39),seam*.52);
+            } else if(_Kind<2.5) {
+                c*=.87+Noise(p.xz*.8+p.y)*.18;
+                c*=.96+.04*sin(p.y*16+Noise(p.xz)*3);
+            } else c*=.86+fine*.12+max(0,n.y)*.12;
+            return c;
+        }
+        half3 SoftLight(Light light, half3 normal)
+        {
+            half wrap=saturate((dot(normal,light.direction)+_Wrap)/(1+_Wrap));
+            return light.color*wrap*light.distanceAttenuation*light.shadowAttenuation;
+        }
+        ENDHLSL
+        Pass
+        {
+            Name "Soft Forward"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _FORWARD_PLUS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            half4 Frag(Varyings input):SV_Target
+            {
+                half3 normal=normalize(input.normalWS);
+                half3 view=GetWorldSpaceNormalizeViewDir(input.positionWS);
+                Light main=GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                half3 light=SoftLight(main,normal);
+                #if defined(_ADDITIONAL_LIGHTS)
+                InputData inputData=(InputData)0;
+                inputData.positionWS=input.positionWS;
+                inputData.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(input.positionCS);
+                #if USE_FORWARD_PLUS
+                [loop] for(uint lightIndex=0;lightIndex<min(URP_FP_DIRECTIONAL_LIGHTS_COUNT,MAX_VISIBLE_LIGHTS);lightIndex++)
+                {
+                    FORWARD_PLUS_SUBTRACTIVE_LIGHT_CHECK
+                    light+=SoftLight(GetAdditionalLight(lightIndex,input.positionWS,half4(1,1,1,1)),normal);
+                }
+                #endif
+                uint count=GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(count)
+                    light+=SoftLight(GetAdditionalLight(lightIndex,input.positionWS,half4(1,1,1,1)),normal);
+                LIGHT_LOOP_END
+                #endif
+                half3 ambient=max(SampleSH(normal),half3(0.10,0.10,0.10));
+                half3 color=Surface(input.positionWS,normal)*(ambient*_ShadeColor.rgb+light*0.68);
+                half edge=pow(1-saturate(dot(normal,view)),3)*_Rim;
+                color+=_RimColor.rgb*edge*saturate(dot(normal,main.direction)*0.5+0.5);
+                return half4(MixFog(color,input.fog),1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On ZTest LEqual ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex ShadowVert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            float3 _LightDirection, _LightPosition;
+            float4 ShadowVert(Attributes input):SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 position=TransformObjectToWorld(input.positionOS.xyz);
+                float3 normal=TransformObjectToWorldNormal(input.normalOS);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                float3 direction=normalize(_LightPosition-position);
+                #else
+                float3 direction=_LightDirection;
+                #endif
+                float4 clip=TransformWorldToHClip(ApplyShadowBias(position,normal,direction));
+                #if UNITY_REVERSED_Z
+                clip.z=min(clip.z,UNITY_NEAR_CLIP_VALUE*clip.w);
+                #else
+                clip.z=max(clip.z,UNITY_NEAR_CLIP_VALUE*clip.w);
+                #endif
+                return clip;
+            }
+            half4 DepthFrag():SV_Target { return 0; }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On ColorMask R
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            half4 DepthFrag(Varyings input):SV_Target { return input.positionCS.z; }
+            ENDHLSL
+        }
+    }
+}

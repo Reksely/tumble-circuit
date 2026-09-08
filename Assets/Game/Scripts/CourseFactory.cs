@@ -79,7 +79,9 @@ namespace TumbleCircuit
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
             authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==5?"CloudHopSet":"GardenRaceSet",parent);
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            if(!authoredGarden)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            bool pond=course.Index==4&&PondGarden.Build(parent,director.Camera);
+            if(pond)PondGarden.ApplyArena(course.Arena);
+            if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
         }
         static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)
