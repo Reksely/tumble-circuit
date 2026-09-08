@@ -1,0 +1,95 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace TumbleCircuit.Editor
+{
+    public static class GameBuild
+    {
+        public const string Scene = "Assets/Game/Scenes/Circuit.unity";
+        [MenuItem("Tumble Circuit/Prepare Project")]
+        public static void Prepare()
+        {
+            Directory.CreateDirectory("Assets/Game/Scenes"); Directory.CreateDirectory("Assets/Game/Resources"); Directory.CreateDirectory("Assets/Game/Art/Materials");
+            AssetDatabase.Refresh();
+            var names = new[] { "CourierRobot", "InflatableBumper", "CheckpointArch", "HexTrophy" };
+            foreach (string name in names)
+            {
+                string path = "Assets/Game/Art/Models/" + name + ".fbx";
+                var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (importer == null) continue;
+                importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+                importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
+                importer.importCameras = false; importer.importLights = false; importer.SaveAndReimport();
+                var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (!source) continue;
+                var instance = UnityEngine.Object.Instantiate(source); instance.name = name;
+                foreach (var r in instance.GetComponentsInChildren<Renderer>())
+                {
+                    var materials = r.sharedMaterials;
+                    for (int i = 0; i < materials.Length; i++)
+                    {
+                        if (!materials[i]) continue;
+                        string matName = materials[i].name.Replace(" (Instance)", "");
+                        string matPath = "Assets/Game/Art/Materials/" + matName + ".mat";
+                        var material = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                        if (!material)
+                        {
+                            material = new Material(Shader.Find("Universal Render Pipeline/Lit")); material.name = matName;
+                            material.color = materials[i].HasProperty("_Color") ? materials[i].color : Color.white;
+                            material.SetFloat("_Smoothness", .25f); AssetDatabase.CreateAsset(material, matPath);
+                        }
+                        materials[i] = material;
+                    }
+                    r.sharedMaterials = materials;
+                }
+                PrefabUtility.SaveAsPrefabAsset(instance, "Assets/Game/Resources/" + name + ".prefab"); UnityEngine.Object.DestroyImmediate(instance);
+            }
+            if (!File.Exists(Scene))
+            {
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                EditorSceneManager.SaveScene(scene, Scene);
+            }
+            else EditorSceneManager.OpenScene(Scene);
+            PlayerSettings.companyName = "Courier Club"; PlayerSettings.productName = "Tumble Circuit";
+            PlayerSettings.bundleVersion = "0.1.0";
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.courierclub.tumblecircuit");
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.iOS.targetOSVersionString = "15.0"; PlayerSettings.iOS.buildNumber = "1";
+            PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
+            PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
+            AssetDatabase.SaveAssets(); Debug.Log("TUMBLE_CIRCUIT_PREPARED");
+        }
+        [MenuItem("Tumble Circuit/Play Game")]
+        public static void Play()
+        {
+            if (EditorApplication.isPlaying) return;
+            Prepare(); EditorApplication.isPlaying = true;
+        }
+        [MenuItem("Tumble Circuit/Build macOS Playtest")]
+        public static void BuildMac()
+        {
+            Prepare(); Build("Builds/macOS/Tumble Circuit.app", BuildTarget.StandaloneOSX);
+        }
+        [MenuItem("Tumble Circuit/Export iOS")]
+        public static void BuildIOS()
+        {
+            Prepare(); Build("Builds/iOS", BuildTarget.iOS);
+        }
+        static void Build(string output, BuildTarget target)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = output, target = target, options = BuildOptions.None });
+            Directory.CreateDirectory("Verification");
+            File.WriteAllText("Verification/build-" + target + ".txt", DateTime.UtcNow.ToString("O") + "\n" + report.summary.result + "\nErrors: " + report.summary.totalErrors + "\nWarnings: " + report.summary.totalWarnings + "\nSize: " + report.summary.totalSize);
+            if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed for " + target);
+        }
+    }
+}

@@ -1,0 +1,39 @@
+# Stumble Guys: reference research
+
+Researched 2026-09-07. Scope: game concept, presentation, movement, match structure, lobbies, meta systems, and implications for an original mobile game. Sources below are official publisher support, publisher website, and the live App Store listing. Chrome could not open because the internal disk was full; the official website and App Store screenshots were inspected with Codex's in-app browser. Grok was unavailable through that Chrome route. No game assets were downloaded or reused.
+
+## Core proposition
+
+Stumble Guys describes itself as an online party knockout game for up to 32 participants. Successive obstacle rounds narrow the field to a winner. The appeal is understandable goals, brief attempts, recoverable mistakes, crowds, physical comedy, and a strong finish-line payoff. The publisher's FAQ distinguishes public/normal parties from custom play, including AI filling some empty slots in normal play. Normal play can award progression; custom play is for practice and social games. [Publisher site](https://www.stumbleguys.com/)
+
+## Presentation observed
+
+The App Store screenshots show saturated aqua skies/water, magenta and purple obstacle surfaces, orange/yellow hazards, chunky rounded characters, economical environmental detail, and elevated third-person cameras. The race HUD puts the objective upper left and qualification count upper right, with movement and jump controls low on screen. Characters remain visually distinct from the course. These are visual observations, not measurements of its internal rendering implementation. The current listing also advertises rotating events, cosmetics, and a bumper ability. [App Store listing and screenshots](https://apps.apple.com/us/app/stumble-guys/id1541153375)
+
+## Controls and feel
+
+Official controls list a mobile stick plus jump button, WASD/arrows and Space on PC, and a stick plus face button on console. The publisher site calls out jump/dive as a combined action. A successful genre implementation needs quick acceleration, forgiving jump timing, air direction, a clear dive impulse, visible knockback, predictable recovery, and prompt checkpoint respawn. Those feel requirements are our design interpretation; no proprietary numeric values or physics code have been obtained. [Controls](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/200-what-are-the-controls/), [Publisher FAQ](https://www.stumbleguys.com/)
+
+## Modes and lobby structure
+
+The newer custom-party guide documents 2–32 players, Classic/Teams/Grand Prix, manual assignment to up to six teams, race/elimination/other map categories, favorites, Workshop maps/share codes, map pools, optional bots, abilities on/off, and editable rooms. Depending on mode, parties can use 1–10 rounds. They award no XP, crowns, or pass progress. Create and join-by-code are separate entry points. [Current custom-party guide](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/261-new-custom-party/)
+
+An older general mode guide says 1–3 custom rounds; this conflicts with the newer expanded-party guide. Use the newer guide for breadth, and treat individual mode limits as version-dependent. Other supported categories include quickplay, events, ranked and tournaments; practice is available through custom setup. [Mode guide](https://stumbleguys.helpshift.com/hc/en/4-stumble-guys/faq/219-what-are-the-different-game-modes/)
+
+## Progression and social systems
+
+Publisher ranked/ability documentation distinguishes cosmetic emotes/taunts from gameplay abilities. Four of each can be equipped. Abilities use unlock and upgrade currencies, and upgrades can affect cooldown, force, or area. Rank ladders and season rewards provide competitive progression. Our design should preserve meaningful long-term goals without introducing paid movement advantages. [Ranked and abilities](https://live.web.stumbleguys.com/news/ranked-and-abilities)
+
+The 0.91 release announcement details editable teams, favorite maps, Grand Prix selection, category browsing and creator-specific extras. These are substantial live-service features, not merely menu screens. Equivalent claims require working matchmaking, persistent state, abuse handling and operational support. [0.91 announcement](https://live.web.stumbleguys.com/news/update91)
+
+## Course grammar (design interpretation)
+
+Race: start platform → readable hazard lanes → increasing pressure → checkpoint → route choice → final skill test → finish gate. Survival: compact arena → predictable repeating hazard → escalating speed or reduced safe area → last survivor. Teams: shared objective and individual feedback. Grand Prix: a stable group accumulates points over rounds. Obstacles should communicate motion and danger visually: spinning sweepers, oscillating gates, bouncing pads, moving platforms, slippery surfaces, collapsing tiles and moving walls. Build new layouts from these general mechanics; do not reproduce named reference maps.
+
+## Originality and release implications
+
+Apple requires original presentation rather than minor name/UI changes to an existing game. Submissions need complete functionality, accurate metadata, working support/privacy URLs, and testing on devices. This is not a guarantee of review approval. Our release gate includes original assets/maps/audio, real multiplayer verification, performance and interruption tests, privacy disclosures, signing and an archive. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+
+## Evidence limitations
+
+Research establishes public features and screenshot-level visual traits. It does not establish server architecture, animation timings, exact collision parameters, actual netcode, current online population, latency, or internal progression formulas. Those must be designed and measured independently. No claim is made to have played the reference game during this research pass.

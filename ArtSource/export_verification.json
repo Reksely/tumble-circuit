@@ -1,0 +1,98 @@
+{
+  "CourierRobot": {
+    "reimported_meshes": 27,
+    "blender_bounds_meters": {
+      "x": [
+        -0.58,
+        0.58
+      ],
+      "y": [
+        -0.306,
+        0.419
+      ],
+      "z": [
+        -0.0,
+        1.84
+      ]
+    },
+    "materials": [
+      "Courier_Orange",
+      "Courier_Teal",
+      "Shell_Cream",
+      "Signal_Mint",
+      "Sole_Slate",
+      "Visor_Ink"
+    ]
+  },
+  "InflatableBumper": {
+    "reimported_meshes": 12,
+    "blender_bounds_meters": {
+      "x": [
+        -0.78,
+        0.78
+      ],
+      "y": [
+        -0.78,
+        0.78
+      ],
+      "z": [
+        -0.0,
+        1.255
+      ]
+    },
+    "materials": [
+      "Arrow_White",
+      "Courier_Teal.001",
+      "Inflatable_Coral",
+      "Inflatable_Indigo",
+      "Shell_Cream.001"
+    ]
+  },
+  "CheckpointArch": {
+    "reimported_meshes": 17,
+    "blender_bounds_meters": {
+      "x": [
+        -3.0,
+        3.0
+      ],
+      "y": [
+        -0.55,
+        0.55
+      ],
+      "z": [
+        -0.0,
+        3.805
+      ]
+    },
+    "materials": [
+      "Arrow_White.001",
+      "Courier_Orange.001",
+      "Courier_Teal.002",
+      "Inflatable_Indigo.001",
+      "Shell_Cream.002"
+    ]
+  },
+  "HexTrophy": {
+    "reimported_meshes": 6,
+    "blender_bounds_meters": {
+      "x": [
+        -0.320429,
+        0.320429
+      ],
+      "y": [
+        -0.359602,
+        0.359602
+      ],
+      "z": [
+        -0.0,
+        1.251335
+      ]
+    },
+    "materials": [
+      "Courier_Orange.002",
+      "Inflatable_Indigo.002",
+      "Shell_Cream.003",
+      "Trophy_Gold"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+Builds/
+Verification/
+*.csproj
+*.sln
+*.slnx
+.DS_Store
+.env*
+*.blend1
+*.blend2

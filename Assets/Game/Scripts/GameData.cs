@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace TumbleCircuit
+{
+    public enum MatchPhase { Home, Countdown, Playing, RoundResults, Podium }
+    public enum CourseKind { Race, Survival }
+    public enum PlayMode { Knockout, Practice, GrandPrix }
+
+    [Serializable]
+    public sealed class ProfileData
+    {
+        public int version = 1;
+        public string playerName = "Rookie";
+        public int experience;
+        public int bolts;
+        public int wins;
+        public int matches;
+        public int jumps;
+        public int finishes;
+        public int selectedPaint;
+        public int paintMask = 1;
+        public float sound = .7f;
+        public bool reducedMotion;
+        public string dailyDate = "";
+        public int dailyFinishes;
+        public bool dailyClaimed;
+        public int Level => 1 + experience / 250;
+        public bool OwnsPaint(int index) => index >= 0 && index < 6 && (paintMask & (1 << index)) != 0;
+        public bool BuyPaint(int index)
+        {
+            if (index < 0 || index >= 6 || OwnsPaint(index) || bolts < 150) return false;
+            bolts -= 150; paintMask |= 1 << index; return true;
+        }
+        public void RefreshDaily(string utcDate)
+        {
+            if (dailyDate == utcDate) return;
+            dailyDate = utcDate; dailyFinishes = 0; dailyClaimed = false;
+        }
+        public bool ClaimDaily()
+        {
+            if (dailyClaimed || dailyFinishes < 3) return false;
+            dailyClaimed = true; bolts += 100; return true;
+        }
+    }
+
+    public static class ProfileStore
+    {
+        public static string SavePath => Path.Combine(Application.persistentDataPath, "courier-profile.json");
+        public static ProfileData Load()
+        {
+            var p = new ProfileData();
+            try
+            {
+                if (File.Exists(SavePath)) p = JsonUtility.FromJson<ProfileData>(File.ReadAllText(SavePath)) ?? p;
+                p.experience = Math.Max(0, p.experience); p.bolts = Math.Max(0, p.bolts); p.paintMask |= 1;
+                if (!p.OwnsPaint(p.selectedPaint)) p.selectedPaint = 0;
+                p.sound = Mathf.Clamp01(p.sound);
+            }
+            catch (Exception e) { Debug.LogWarning("Profile could not be read; starting a fresh session. " + e.GetType().Name); }
+            p.RefreshDaily(DateTime.UtcNow.ToString("yyyy-MM-dd"));
+            return p;
+        }
+        public static bool Save(ProfileData profile)
+        {
+            try
+            {
+                Directory.CreateDirectory(Application.persistentDataPath);
+                string tmp = SavePath + ".tmp";
+                File.WriteAllText(tmp, JsonUtility.ToJson(profile, true));
+                if (File.Exists(SavePath)) File.Copy(SavePath, SavePath + ".bak", true);
+                File.Copy(tmp, SavePath, true); File.Delete(tmp);
+                return true;
+            }
+            catch (Exception e) { Debug.LogWarning("Progress could not be saved: " + e.GetType().Name); return false; }
+        }
+    }
+
+    public sealed class RoundStandings
+    {
+        readonly HashSet<int> eligible;
+        readonly HashSet<int> finished = new HashSet<int>();
+        readonly HashSet<int> eliminated = new HashSet<int>();
+        public readonly List<int> FinishOrder = new List<int>();
+        public readonly int Capacity;
+        public RoundStandings(IEnumerable<int> entrants, int capacity)
+        {
+            eligible = new HashSet<int>(entrants);
+            Capacity = Math.Max(1, Math.Min(capacity, eligible.Count));
+        }
+        public bool Qualify(int id)
+        {
+            if (!eligible.Contains(id) || eliminated.Contains(id) || finished.Contains(id) || FinishOrder.Count >= Capacity) return false;
+            finished.Add(id); FinishOrder.Add(id); return true;
+        }
+        public bool Eliminate(int id)
+        {
+            if (!eligible.Contains(id) || finished.Contains(id)) return false;
+            return eliminated.Add(id);
+        }
+        public bool IsQualified(int id) => finished.Contains(id);
+        public bool IsEliminated(int id) => eliminated.Contains(id);
+        public int ActiveCount => eligible.Count - eliminated.Count - finished.Count;
+    }
+
+    [Serializable]
+    public sealed class CourseInfo
+    {
+        public string Name, Subtitle;
+        public CourseKind Kind;
+        public Color Color;
+        public CourseInfo(string name, string subtitle, CourseKind kind, Color color)
+        { Name = name; Subtitle = subtitle; Kind = kind; Color = color; }
+    }
+
+    public static class GameCatalog
+    {
+        public static readonly Color Ink = Hex("172B45"), Mint = Hex("6FE4CE"), Orange = Hex("FF8752"), Cream = Hex("FFF4DB");
+        public static readonly Color[] Paints = { Orange, Mint, Hex("B49AFF"), Hex("F9D65C"), Hex("F17CA8"), Hex("DAE5F1") };
+        public static readonly string[] PaintNames = { "TANGERINE", "SEA GLASS", "LILAC", "SOLAR", "BUBBLEGUM", "MOON DUST" };
+        public static readonly CourseInfo[] Courses = {
+            new CourseInfo("SKYPORT SCRAMBLE", "Dodge the sweepers. Catch your flight.", CourseKind.Race, Hex("6FE4CE")),
+            new CourseInfo("PUNCHLINE PIER", "Time the gates. Take the outside line.", CourseKind.Race, Hex("B49AFF")),
+            new CourseInfo("TURBO TRANSIT", "Charge lanes and a leap of faith.", CourseKind.Race, Hex("FF8752")),
+            new CourseInfo("ORBITAL SWEEP", "Keep your feet. The floor is shrinking.", CourseKind.Survival, Hex("F9D65C")),
+            new CourseInfo("PARCEL PANIC", "Moving walls. One safe delivery lane.", CourseKind.Survival, Hex("F17CA8")),
+            new CourseInfo("CLOUD HOP", "Floating islands. Commit to the jump.", CourseKind.Race, Hex("8AC9FF"))
+        };
+        public static Color Hex(string value) { ColorUtility.TryParseHtmlString("#" + value, out Color c); return c; }
+    }
+}

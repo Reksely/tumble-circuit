@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TumbleCircuit
+{
+    public sealed class MatchDirector : MonoBehaviour
+    {
+        public static MatchDirector Instance { get; private set; }
+        public MatchPhase Phase { get; private set; }
+        public ProfileData Profile { get; private set; }
+        public GameHud Hud { get; private set; }
+        public GameSound Sound { get; private set; }
+        public CourseRuntime Course { get; private set; }
+        public Camera Camera { get; private set; }
+        public readonly List<RunnerMotor> Runners = new List<RunnerMotor>();
+        public RoundStandings Standings { get; private set; }
+        public RunnerMotor Player => Runners.FirstOrDefault(r => r.Id == 0);
+        public RunnerMotor CameraTarget { get; private set; }
+        public float Elapsed { get; private set; }
+        public float Countdown { get; private set; }
+        public float TimeLeft => Mathf.Max(0, RoundDuration - Elapsed);
+        public int RoundNumber { get; private set; }
+        public int RoundCount { get; private set; }
+        public int BotCount = 15;
+        public PlayMode Mode { get; private set; }
+        public int Winner { get; private set; } = -1;
+        public int LastBolts { get; private set; }
+        public int LastXP { get; private set; }
+        public float RoundDuration => Course != null && Course.Kind == CourseKind.Survival ? 75 : 90;
+        public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
+        readonly List<int> entrants = new List<int>();
+        readonly List<int> eliminatedOrder = new List<int>();
+        readonly List<int> nextEntrants = new List<int>();
+        readonly List<int> playlist = new List<int>();
+        GameObject homeWorld;
+        Transform homeRobot;
+        float phaseClock, cameraSnap;
+        int earnedQualifies;
+        bool settled;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Bootstrap()
+        {
+            if (!FindFirstObjectByType<MatchDirector>()) new GameObject("Tumble Circuit").AddComponent<MatchDirector>();
+        }
+        void Awake()
+        {
+            Instance = this; Application.targetFrameRate = 60;
+            Profile = ProfileStore.Load();
+            foreach (var camera in FindObjectsByType<Camera>(FindObjectsSortMode.None)) camera.gameObject.SetActive(false);
+            foreach (var light in FindObjectsByType<Light>(FindObjectsSortMode.None)) light.gameObject.SetActive(false);
+            Camera = new GameObject("Game Camera").AddComponent<Camera>(); Camera.tag = "MainCamera";
+            Camera.gameObject.AddComponent<AudioListener>(); Camera.clearFlags = CameraClearFlags.SolidColor;
+            Camera.backgroundColor = GameCatalog.Hex("88BCCB"); Camera.nearClipPlane = .15f; Camera.farClipPlane = 270; Camera.fieldOfView = 53;
+            RenderSettings.fog = true; RenderSettings.fogColor = Camera.backgroundColor; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 85; RenderSettings.fogEndDistance = 220;
+            RenderSettings.ambientLight = new Color(.68f, .78f, .87f); RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.5f;
+            sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(40, -35, 0);
+            Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);
+            Hud = gameObject.AddComponent<GameHud>(); Hud.Initialize(this);
+            GoHome();
+        }
+        public void GoHome()
+        {
+            ClearWorld(); Phase = MatchPhase.Home; settled = false;
+            homeWorld = new GameObject("Home showcase");
+            WorldArt.Shape("Stage", PrimitiveType.Cylinder, new Vector3(2.3f, -.32f, 0), new Vector3(4.5f, .25f, 4.5f), GameCatalog.Mint, homeWorld.transform);
+            WorldArt.Shape("Stage rim", PrimitiveType.Cylinder, new Vector3(2.3f, -.52f, 0), new Vector3(4.7f, .14f, 4.7f), GameCatalog.Ink, homeWorld.transform);
+            var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
+            homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[Profile.selectedPaint]);
+            modelRoot.rotation = Quaternion.Euler(0, 165, 0);
+            for (int i = 0; i < 12; i++)
+                WorldArt.Shape("Showcase parcel", PrimitiveType.Cube, new Vector3(-6 + i * 1.4f, -1.7f + Mathf.Sin(i) * .6f, 4 + i % 3), Vector3.one * (.4f + i % 3 * .2f), i % 2 == 0 ? GameCatalog.Orange : GameCatalog.Cream, homeWorld.transform, false);
+            Camera.transform.position = new Vector3(0, 3.8f, -10.5f); Camera.transform.LookAt(new Vector3(0, 1.5f, 0));
+            Camera.fieldOfView = 48; Hud.Home();
+        }
+        public void RefreshPaint()
+        {
+            if (Phase != MatchPhase.Home) return;
+            if (homeRobot)
+            {
+                var root = homeRobot.parent; Destroy(homeRobot.gameObject);
+                homeRobot = WorldArt.Robot(root, GameCatalog.Paints[Profile.selectedPaint]);
+            }
+            ProfileStore.Save(Profile);
+        }
+        public void StartMatch(PlayMode mode, int courseIndex = 0, int bots = 15, int rounds = 3)
+        {
+            Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice ? 1 : Mathf.Clamp(rounds, 1, 3);
+            entrants.Clear(); Scores.Clear(); playlist.Clear(); earnedQualifies = 0; settled = false; Winner = -1;
+            for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
+            playlist.Add(Mathf.Clamp(courseIndex, 0, 5));
+            playlist.Add(courseIndex == 1 ? 2 : 1);
+            playlist.Add(courseIndex % 2 == 0 ? 3 : 4);
+            StartRound();
+        }
+        void StartRound()
+        {
+            ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
+            RoundNumber++; Elapsed = 0; Countdown = 3.5f; Phase = MatchPhase.Countdown;
+            Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)]);
+            int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : Mathf.Max(1, entrants.Count / 2);
+            if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
+            Standings = new RoundStandings(entrants, cap);
+            for (int i = 0; i < entrants.Count; i++)
+            {
+                Vector3 spawn;
+                if (Course.Kind == CourseKind.Race) spawn = new Vector3((i % 6 - 2.5f) * 1.5f, .15f, 1 - i / 6 * 1.65f);
+                else
+                {
+                    float angle = i * Mathf.PI * 2 / entrants.Count;
+                    spawn = new Vector3(Mathf.Sin(angle) * (3 + i % 3), .2f, Mathf.Cos(angle) * (3 + i % 3));
+                }
+                int id = entrants[i]; var go = new GameObject(id == 0 ? "Player Courier" : "Bot Courier " + id);
+                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, id != 0, GameCatalog.Paints[id == 0 ? Profile.selectedPaint : id % GameCatalog.Paints.Length], spawn); Runners.Add(motor);
+            }
+            CameraTarget = Player ? Player : Runners.FirstOrDefault(); cameraSnap = 1;
+            Camera.fieldOfView = 56; Hud.Race(); Hud.Toast("ROUND " + RoundNumber + " · " + GameCatalog.Courses[Course.Index].Subtitle, 4);
+        }
+        void Update()
+        {
+            if (Phase == MatchPhase.Home)
+            {
+                if (homeRobot && !Profile.reducedMotion) homeRobot.localPosition = Vector3.up * (Mathf.Sin(Time.time * 1.7f) * .05f);
+                return;
+            }
+            if (Phase == MatchPhase.Countdown)
+            {
+                Countdown -= Time.deltaTime;
+                if (Countdown <= 0) { Phase = MatchPhase.Playing; Sound.Play(SoundCue.Go); Hud.Toast("GO! Make the delivery"); }
+            }
+            else if (Phase == MatchPhase.Playing)
+            {
+                Elapsed += Time.deltaTime;
+                if (Player && Player.Active)
+                {
+                    RunnerCommand cmd = Hud.ReadInput();
+                    var keyboard = Keyboard.current; var pad = Gamepad.current;
+                    if (keyboard != null)
+                    {
+                        cmd.Move += new Vector2((keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0), (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0));
+                        cmd.Jump |= keyboard.spaceKey.wasPressedThisFrame; cmd.Dash |= keyboard.leftShiftKey.wasPressedThisFrame;
+                        if (keyboard.escapeKey.wasPressedThisFrame) Hud.Pause();
+                    }
+                    if (pad != null) { cmd.Move += pad.leftStick.ReadValue(); cmd.Jump |= pad.buttonSouth.wasPressedThisFrame; cmd.Dash |= pad.buttonWest.wasPressedThisFrame; }
+                    Player.SetCommand(cmd);
+                }
+                if (Course.Kind == CourseKind.Survival)
+                {
+                    float size = Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = 9 * size;
+                    if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
+                }
+                if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
+                if (!CameraTarget || !CameraTarget.Active) CameraTarget = Runners.FirstOrDefault(r => r.Active) ?? Player;
+            }
+            else if (Phase == MatchPhase.RoundResults) phaseClock += Time.deltaTime;
+        }
+        void LateUpdate()
+        {
+            if (Phase == MatchPhase.Home || !CameraTarget) return;
+            Vector3 target = CameraTarget.transform.position + Vector3.up * .8f;
+            Vector3 offset = Course.Kind == CourseKind.Survival ? new Vector3(0, 10, -13) : new Vector3(0, 7.5f, -11.5f);
+            float smoothing = cameraSnap > 0 || Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 7);
+            Vector3 desired = target + offset;
+            float distance = offset.magnitude;
+            foreach (var hit in Physics.SphereCastAll(target, .28f, offset.normalized, distance, ~0, QueryTriggerInteraction.Ignore))
+                if (!hit.collider.GetComponentInParent<RunnerMotor>() && hit.distance > .05f)
+                    distance = Mathf.Min(distance, Mathf.Max(.65f, hit.distance - .35f));
+            desired = target + offset.normalized * distance;
+            // Move inward immediately to avoid briefly interpolating through the occluder.
+            if ((Camera.transform.position - target).sqrMagnitude > distance * distance) smoothing = 1;
+            Camera.transform.position = Vector3.Lerp(Camera.transform.position, desired, smoothing);
+            Camera.transform.LookAt(target + Vector3.forward * 3); cameraSnap = 0;
+        }
+        public void TryFinish(RunnerMotor runner)
+        {
+            if (Phase != MatchPhase.Playing || runner.Checkpoint != Course.Checkpoints.Count || !Standings.Qualify(runner.Id)) return;
+            runner.Qualified = true; nextEntrants.Add(runner.Id);
+            runner.GetComponent<CharacterController>().enabled = false;
+            Scores[runner.Id] += Mathf.Max(1, entrants.Count - Standings.FinishOrder.Count + 1) * 10;
+            if (!runner.IsBot)
+            {
+                Sound.Play(SoundCue.Finish); Hud.Toast("DELIVERED! · Place " + Standings.FinishOrder.Count, 5);
+                if (Mode != PlayMode.Practice) { earnedQualifies++; Profile.finishes++; Profile.dailyFinishes++; }
+            }
+            if (Standings.FinishOrder.Count >= Standings.Capacity) EndRound();
+        }
+        public void Fall(RunnerMotor runner)
+        {
+            if (!runner.Active) return;
+            if (Course.Kind == CourseKind.Race)
+            {
+                runner.Teleport(runner.RespawnPoint);
+                if (!runner.IsBot) Hud.Toast("BACK ON ROUTE · Keep going");
+            }
+            else
+            {
+                if (!Standings.Eliminate(runner.Id)) return;
+                runner.Eliminated = true; eliminatedOrder.Add(runner.Id);
+                if (!runner.IsBot) { Sound.Play(SoundCue.Hit); Hud.Toast("OUT THIS ROUND · Spectating", 5); }
+            }
+        }
+        void FinishSurvival()
+        {
+            foreach (var runner in Runners.Where(r => r.Active).OrderBy(r => r.transform.position.sqrMagnitude).ThenBy(r => r.Id))
+            {
+                if (Standings.Qualify(runner.Id)) { runner.Qualified = true; nextEntrants.Add(runner.Id); Scores[runner.Id] += 100; if (runner.Id == 0 && Mode != PlayMode.Practice) earnedQualifies++; }
+            }
+            foreach (int id in eliminatedOrder) Scores[id] += eliminatedOrder.IndexOf(id) * 5;
+            EndRound();
+        }
+        void TimeoutRound()
+        {
+            if (Course.Kind == CourseKind.Survival) { FinishSurvival(); return; }
+            // A timeout never qualifies somebody who skipped the ordered finish gates.
+            EndRound();
+        }
+        void EndRound()
+        {
+            if (Phase != MatchPhase.Playing) return;
+            Phase = MatchPhase.RoundResults; phaseClock = 0;
+            foreach (var r in Runners)
+                if (!r.Qualified) { r.Eliminated = true; Standings.Eliminate(r.Id); }
+            if (RoundNumber == RoundCount || (Mode == PlayMode.Knockout && nextEntrants.Count <= 1)) { FinishMatch(); return; }
+            Hud.RoundResults();
+        }
+        public void NextRound()
+        {
+            if (Phase != MatchPhase.RoundResults) return;
+            if (Mode == PlayMode.Knockout) { entrants.Clear(); entrants.AddRange(nextEntrants); }
+            if (entrants.Count == 0) { FinishMatch(); return; }
+            StartRound();
+        }
+        void FinishMatch()
+        {
+            Phase = MatchPhase.Podium;
+            Winner = Mode == PlayMode.GrandPrix ? Scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key).First().Key : nextEntrants.Count > 0 ? nextEntrants[0] : -1;
+            if (!settled)
+            {
+                settled = true; LastBolts = Mode == PlayMode.Practice ? 0 : 20 + earnedQualifies * 25 + (Winner == 0 ? 80 : 0);
+                LastXP = Mode == PlayMode.Practice ? 0 : 50 + earnedQualifies * 60 + (Winner == 0 ? 120 : 0);
+                Profile.bolts += LastBolts; Profile.experience += LastXP;
+                if (Mode != PlayMode.Practice) { Profile.matches++; if (Winner == 0) Profile.wins++; }
+                if (!ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
+            }
+            Sound.Play(Winner == 0 ? SoundCue.Win : SoundCue.Finish); Hud.Podium();
+        }
+        public string NameOf(int id) => id == 0 ? Profile.playerName : Runners.FirstOrDefault(r => r.Id == id)?.DisplayName ?? "Courier " + id;
+        public void CycleSpectator()
+        {
+            var active = Runners.Where(r => r.Active).ToList(); if (active.Count == 0) return;
+            int index = active.IndexOf(CameraTarget); CameraTarget = active[(index + 1) % active.Count]; cameraSnap = 1;
+        }
+        void ClearWorld()
+        {
+            foreach (var r in Runners) if (r) { r.gameObject.SetActive(false); Destroy(r.gameObject); }
+            Runners.Clear();
+            if (Course?.Root) { Course.Root.SetActive(false); Destroy(Course.Root); }
+            if (homeWorld) { homeWorld.SetActive(false); Destroy(homeWorld); }
+            Course = null; CameraTarget = null;
+        }
+        void OnApplicationPause(bool pause) { if (pause && Profile != null) ProfileStore.Save(Profile); }
+        void OnApplicationQuit() { if (Profile != null) ProfileStore.Save(Profile); }
+    }
+}

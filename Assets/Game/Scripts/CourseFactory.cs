@@ -1,0 +1,242 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TumbleCircuit
+{
+    public sealed class CourseRuntime
+    {
+        public GameObject Root;
+        public int Index;
+        public CourseKind Kind;
+        public float FinishZ = 142, SafeWidth = 6.5f, ArenaRadius = 9;
+        public readonly List<float> Checkpoints = new List<float>();
+        public Transform Arena;
+    }
+
+    public sealed class CourseHazard : MonoBehaviour
+    {
+        public enum Motion { Static, Spin, Slide, Wall }
+        public Motion Pattern;
+        public float Speed = 55, Amplitude = 5, Force = 13;
+        public Vector3 Axis = Vector3.right;
+        Vector3 start;
+        MatchDirector match;
+        public void Configure(MatchDirector game) { match = game; start = transform.localPosition; }
+        void Update()
+        {
+            if (!match || match.Phase != MatchPhase.Playing) return;
+            float t = match.Elapsed;
+            if (Pattern == Motion.Spin) transform.localRotation = Quaternion.Euler(0, t * Speed, 0);
+            if (Pattern == Motion.Slide) transform.localPosition = start + Axis * Mathf.Sin(t * Speed * .04f) * Amplitude;
+            if (Pattern == Motion.Wall) transform.localPosition = start + Vector3.forward * ((t * Speed + Amplitude) % 28 - 14);
+        }
+        public void Hit(RunnerMotor runner)
+        {
+            Vector3 direction = runner.transform.position - transform.position; direction.y = 0;
+            if (Pattern == Motion.Spin) direction = Vector3.Cross(Vector3.up, direction) * Mathf.Sign(Speed);
+            if (Pattern == Motion.Wall) direction = Vector3.forward;
+            runner.Knock(direction.normalized * Force);
+        }
+        void OnTriggerEnter(Collider other) { var r = other.GetComponent<RunnerMotor>(); if (r) Hit(r); }
+    }
+
+    public sealed class CourseZone : MonoBehaviour
+    {
+        public MatchDirector Match;
+        public int Checkpoint = -1;
+        public bool Finish, Charge;
+        readonly HashSet<int> charged = new HashSet<int>();
+        void OnTriggerEnter(Collider other)
+        {
+            var runner = other.GetComponent<RunnerMotor>();
+            if (!runner || !runner.Active || Match.Phase != MatchPhase.Playing) return;
+            if (Finish) Match.TryFinish(runner);
+            else if (Charge) { if (charged.Add(runner.Id)) runner.Charge(); }
+            else if (runner.Checkpoint == Checkpoint)
+            {
+                runner.Checkpoint++;
+                runner.RespawnPoint = new Vector3(Mathf.Clamp(runner.transform.position.x, -4, 4), .2f, transform.position.z + 1.5f);
+                if (!runner.IsBot) { Match.Sound.Play(SoundCue.Checkpoint); Match.Hud.Toast("CHECKPOINT · Delivery secured"); }
+            }
+        }
+    }
+
+    public static class CourseFactory
+    {
+        static Transform parent;
+        static MatchDirector match;
+        static Color floor, trim;
+        public static CourseRuntime Build(MatchDirector director, int index)
+        {
+            match = director;
+            var info = GameCatalog.Courses[index];
+            var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
+            parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
+            if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
+            Scenery(course);
+            return course;
+        }
+        static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)
+        {
+            WorldArt.Shape(name, PrimitiveType.Cube, pos + Vector3.down * .55f, new Vector3(size.x + .35f, .65f, size.z + .35f), trim, parent);
+            WorldArt.Shape(name + " surface", PrimitiveType.Cube, pos + Vector3.down * .12f, new Vector3(size.x, .3f, size.z), color ?? floor, parent);
+        }
+        static void BuildRace(CourseRuntime course)
+        {
+            int index = course.Index;
+            if (index == 5)
+            {
+                Platform("Departure", new Vector3(0, 0, 3), new Vector3(14, 1, 26));
+                for (int i = 0; i < 7; i++) Platform("Cloud island " + i, new Vector3(0, 0, 25 + i * 16), new Vector3(12 - (i % 3), 1, 13));
+                Platform("Arrivals", new Vector3(0, 0, 139), new Vector3(14, 1, 16));
+                course.Checkpoints.Add(52); course.Checkpoints.Add(100);
+            }
+            else
+            {
+                Platform("Departure deck", new Vector3(0, 0, 15), new Vector3(14, 1, 50));
+                Platform("Transfer deck", new Vector3(0, 0, 63), new Vector3(14, 1, 40));
+                Platform("Arrivals deck", new Vector3(0, 0, 117), new Vector3(14, 1, 62));
+                course.Checkpoints.Add(48); course.Checkpoints.Add(93);
+            }
+            Arch(3, "DEPARTURES", GameCatalog.Cream);
+            for (int i = 0; i < course.Checkpoints.Count; i++)
+            {
+                float z = course.Checkpoints[i]; Arch(z, "CHECKPOINT " + (i + 1), GameCatalog.Cream);
+                Zone(new Vector3(0, 2, z), new Vector3(14, 5, 1.2f), i, false, false);
+            }
+            Arch(course.FinishZ, "DELIVERED!", GameCatalog.Cream);
+            Zone(new Vector3(0, 2, course.FinishZ), new Vector3(14, 5, 2), -1, true, false);
+            for (int i = 0; i < 14; i++)
+                WorldArt.Shape("Finish stripe", PrimitiveType.Cube, new Vector3(-6.5f + i, .055f, 139.5f), new Vector3(.95f, .04f, 2), i % 2 == 0 ? GameCatalog.Cream : GameCatalog.Ink, parent, false);
+            for (int z = 12; z < 138; z += 12)
+            {
+                foreach (int side in new[] { -1, 1 })
+                {
+                    WorldArt.Shape("Edge beacon", PrimitiveType.Cylinder, new Vector3(side * 7.25f, .55f, z), new Vector3(.2f, .65f, .2f), GameCatalog.Cream, parent, false);
+                    WorldArt.Shape("Beacon light", PrimitiveType.Sphere, new Vector3(side * 7.25f, 1.24f, z), Vector3.one * .3f, floor, parent, false);
+                }
+            }
+            if (index == 0)
+            {
+                Spinner(0, 23, 58, 11); Spinner(0, 65, -73, 12); Spinner(0, 112, 88, 12);
+                Bumper(-3.4f, 34); Bumper(3.4f, 34); Slider(57, 38); Slider(102, 45); Slider(127, 55);
+            }
+            else if (index == 1)
+            {
+                for (int z = 20; z < 135; z += 18) Slider(z, 32 + z * .15f);
+                for (int z = 27; z < 130; z += 34) { Bumper(-4, z); Bumper(4, z); }
+            }
+            else if (index == 2)
+            {
+                Spinner(0, 26, 95, 10); Spinner(0, 64, -110, 12); Spinner(0, 115, 118, 12);
+                for (int z = 15; z < 139; z += 29) { ChargePad(z); Bumper((z % 2 == 0 ? -1 : 1) * 3, z + 6); }
+            }
+            else
+            {
+                Spinner(0, 27, 50, 8); Spinner(0, 74, -65, 8); Spinner(0, 121, 75, 8);
+                Bumper(-3.5f, 57); Bumper(3.5f, 89); ChargePad(104);
+            }
+            for (int z = 10; z < 140; z += 20)
+                WorldArt.Sign("▲", new Vector3(0, .08f, z), .26f, parent, GameCatalog.Cream);
+        }
+        static void BuildArena(CourseRuntime course)
+        {
+            var root = new GameObject("Shrinking arena").transform; root.SetParent(parent);
+            course.Arena = root;
+            WorldArt.Shape("Arena foundation", PrimitiveType.Cylinder, new Vector3(0, -.6f, 0), new Vector3(18.4f, .5f, 18.4f), trim, root);
+            WorldArt.Shape("Arena surface", PrimitiveType.Cylinder, new Vector3(0, -.12f, 0), new Vector3(18, .2f, 18), floor, root);
+            for (int i = 0; i < 24; i++)
+            {
+                float angle = i * Mathf.PI * 2 / 24;
+                var stripe = WorldArt.Shape("Safety edge", PrimitiveType.Cube, new Vector3(Mathf.Sin(angle) * 8.75f, .1f, Mathf.Cos(angle) * 8.75f), new Vector3(.6f, .12f, .35f), GameCatalog.Cream, root, false);
+                stripe.transform.localRotation = Quaternion.Euler(0, i * 15, 0);
+            }
+            if (course.Index == 3)
+            {
+                Spinner(0, 0, 51, 18);
+                var overhead = Hazard("Upper sweeper", new Vector3(0, 2.4f, 0), CourseHazard.Motion.Spin, -28);
+                WorldArt.Shape("Upper bar", PrimitiveType.Cube, Vector3.zero, new Vector3(18, .5f, .6f), GameCatalog.Orange, overhead.transform);
+            }
+            else
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    var wall = Hazard("Parcel wave " + i, new Vector3(0, .7f, 0), CourseHazard.Motion.Wall, 4.2f);
+                    wall.Amplitude = i * 9.3f;
+                    float gapX = (i - 1) * 4;
+                    WorldArt.Shape("Left parcels", PrimitiveType.Cube, new Vector3((gapX - 11) / 2, .05f, 0), new Vector3(gapX + 7, 1.4f, .9f), GameCatalog.Orange, wall.transform);
+                    WorldArt.Shape("Right parcels", PrimitiveType.Cube, new Vector3((gapX + 11) / 2, .05f, 0), new Vector3(7 - gapX, 1.4f, .9f), GameCatalog.Cream, wall.transform);
+                }
+            }
+            WorldArt.Sign("STAY IN THE CIRCUIT", new Vector3(0, 7, 13), .25f, parent, GameCatalog.Cream);
+        }
+        static CourseHazard Hazard(string name, Vector3 pos, CourseHazard.Motion motion, float speed)
+        {
+            var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.localPosition = pos;
+            var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+            var h = go.AddComponent<CourseHazard>(); h.Pattern = motion; h.Speed = speed; h.Configure(match); return h;
+        }
+        static void Spinner(float x, float z, float speed, float width)
+        {
+            var h = Hazard("Sweeper", new Vector3(x, .7f, z), CourseHazard.Motion.Spin, speed);
+            WorldArt.Shape("Padded sweep arm", PrimitiveType.Cube, Vector3.zero, new Vector3(width, .48f, .65f), GameCatalog.Orange, h.transform);
+            WorldArt.Shape("Pivot", PrimitiveType.Cylinder, Vector3.zero, new Vector3(.9f, .9f, .9f), GameCatalog.Ink, h.transform);
+            WorldArt.Shape("Pivot cap", PrimitiveType.Sphere, new Vector3(0, 1, 0), new Vector3(1.05f, .45f, 1.05f), GameCatalog.Cream, h.transform, false);
+        }
+        static void Slider(float z, float speed)
+        {
+            var h = Hazard("Sliding gate", new Vector3(0, 1.1f, z), CourseHazard.Motion.Slide, speed);
+            WorldArt.Shape("Padded gate", PrimitiveType.Cube, Vector3.zero, new Vector3(4, 2.2f, 1.1f), GameCatalog.Orange, h.transform);
+            WorldArt.Shape("Gate stripe", PrimitiveType.Cube, new Vector3(0, .15f, -.57f), new Vector3(3.4f, .23f, .02f), GameCatalog.Cream, h.transform, false);
+        }
+        static void Bumper(float x, float z)
+        {
+            var h = Hazard("Bumper", new Vector3(x, .9f, z), CourseHazard.Motion.Static, 0);
+            var prefab = Resources.Load<GameObject>("InflatableBumper");
+            if (prefab)
+            {
+                var visual = Object.Instantiate(prefab, h.transform); visual.transform.localPosition = Vector3.down * .9f;
+                var collider = h.gameObject.AddComponent<CapsuleCollider>(); collider.radius = .78f; collider.height = 1.8f;
+            }
+            else
+            {
+                WorldArt.Shape("Bumper cushion", PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.6f, .8f, 1.6f), GameCatalog.Orange, h.transform);
+                WorldArt.Shape("Bumper band", PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.7f, .15f, 1.7f), GameCatalog.Cream, h.transform, false);
+            }
+        }
+        static void ChargePad(float z)
+        {
+            WorldArt.Shape("Charge lane", PrimitiveType.Cube, new Vector3(0, .07f, z), new Vector3(3, .08f, 3), GameCatalog.Cream, parent, false);
+            Zone(new Vector3(0, .4f, z), new Vector3(3, 1, 3), -1, false, true);
+        }
+        static void Zone(Vector3 pos, Vector3 scale, int checkpoint, bool finish, bool charge)
+        {
+            var go = new GameObject(finish ? "Finish trigger" : "Course trigger"); go.transform.SetParent(parent, false); go.transform.localPosition = pos;
+            var col = go.AddComponent<BoxCollider>(); col.size = scale; col.isTrigger = true;
+            var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+            var zone = go.AddComponent<CourseZone>(); zone.Match = match; zone.Checkpoint = checkpoint; zone.Finish = finish; zone.Charge = charge;
+        }
+        static void Arch(float z, string words, Color color)
+        {
+            foreach (int side in new[] { -1, 1 })
+                WorldArt.Shape("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Ink, parent);
+            WorldArt.Shape("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
+            WorldArt.Sign(words, new Vector3(0, 5.5f, z - .33f), .135f, parent, GameCatalog.Ink);
+        }
+        static void Scenery(CourseRuntime course)
+        {
+            var random = new System.Random(72 + course.Index);
+            for (int i = 0; i < 25; i++)
+            {
+                float x = (i % 2 == 0 ? -1 : 1) * (17 + random.Next(22));
+                float z = course.Kind == CourseKind.Race ? i * 7 - 10 : random.Next(-35, 40);
+                WorldArt.Shape("Cloud", PrimitiveType.Sphere, new Vector3(x, -5 - random.Next(8), z), new Vector3(9 + random.Next(8), 3, 6 + random.Next(7)), new Color(.78f, .92f, .96f), parent, false);
+                if (i % 4 == 0)
+                {
+                    WorldArt.Shape("Transit float", PrimitiveType.Cube, new Vector3(x, -2, z), new Vector3(5, 1, 5), floor, parent, false);
+                    WorldArt.Shape("Parcel", PrimitiveType.Cube, new Vector3(x, 0, z), Vector3.one * 2.5f, GameCatalog.Cream, parent, false);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,28 @@
+{
+  "original": true,
+  "source": "Procedural original meshes, no third-party model inputs",
+  "unity_forward": "+Z",
+  "unity_up": "+Y",
+  "assets": {
+    "CourierRobot": {
+      "meshes": 27,
+      "triangles": 6756,
+      "fbx": "CourierRobot.fbx"
+    },
+    "InflatableBumper": {
+      "meshes": 12,
+      "triangles": 3536,
+      "fbx": "InflatableBumper.fbx"
+    },
+    "CheckpointArch": {
+      "meshes": 17,
+      "triangles": 2644,
+      "fbx": "CheckpointArch.fbx"
+    },
+    "HexTrophy": {
+      "meshes": 6,
+      "triangles": 1329,
+      "fbx": "HexTrophy.fbx"
+    }
+  }
+}
