@@ -35,6 +35,7 @@ namespace TumbleCircuit
                 game.StartMatch(PlayMode.Practice,course,15);
                 for(int i=0;i<2;i++)yield return null;
                 if(game.Course.BlockDash)game.Course.BlockDash.Advance(6,false);
+                if(game.Course.Prism)game.Course.Prism.Advance(20,false);
                 if(game.Course.Battle)game.Course.Battle.AdvanceWaves(6,false);
                 var pond=game.Course.Root.transform.Find("Pond garden");
                 if(pond)foreach(var r in pond.GetComponentsInChildren<Renderer>())Debug.Log("TC_POND_BOUND "+r.name+" center="+r.bounds.center+" size="+r.bounds.size);
@@ -118,8 +119,8 @@ namespace TumbleCircuit
         IEnumerator CaptureCourseCards(MatchDirector game)
         {
             string folder=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");Directory.CreateDirectory(folder);
-            Vector3[] positions={new Vector3(15,15,0),new Vector3(22,23,-5),new Vector3(14,16,13),new Vector3(15,17,-21),new Vector3(16,15,-19),new Vector3(16,18,16),new Vector3(13,13,18),new Vector3(15,18,-22),new Vector3(28,31,-37)};
-            Vector3[] targets={new Vector3(0,.5f,34),new Vector3(0,1,50),new Vector3(0,.5f,44),Vector3.zero,new Vector3(0,1,2),new Vector3(0,-1,52),new Vector3(0,1,48),Vector3.zero,Vector3.zero};
+            Vector3[] positions={new Vector3(15,15,0),new Vector3(22,23,-5),new Vector3(14,16,13),new Vector3(15,17,-21),new Vector3(16,15,-19),new Vector3(16,18,16),new Vector3(13,13,18),new Vector3(15,18,-22),new Vector3(28,31,-37),new Vector3(17,22,-25)};
+            Vector3[] targets={new Vector3(0,.5f,34),new Vector3(0,1,50),new Vector3(0,.5f,44),Vector3.zero,new Vector3(0,1,2),new Vector3(0,-1,52),new Vector3(0,1,48),Vector3.zero,Vector3.zero,Vector3.zero};
             var target=new RenderTexture(768,432,24,RenderTextureFormat.ARGB32);target.Create();
             var picture=new Texture2D(768,432,TextureFormat.RGB24,false);var previous=RenderTexture.active;
             try {
@@ -133,6 +134,7 @@ namespace TumbleCircuit
                     if(game.Course.BlockDash)game.Course.BlockDash.Advance(6,false);
                     if(game.Course.Rush)game.Course.Rush.Advance(2.4f,false);
                     if(game.Course.Battle)game.Course.Battle.AdvanceWaves(6,false);
+                    if(game.Course.Prism)game.Course.Prism.Advance(27,false);
                     var camera=game.Camera;camera.transform.position=positions[course];camera.transform.LookAt(targets[course]);camera.fieldOfView=52;camera.aspect=16f/9;camera.targetTexture=target;
                     for(int warmup=0;warmup<3;warmup++)yield return null;
                     RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});

@@ -15,6 +15,7 @@ namespace TumbleCircuit
         public BlockDashArena BlockDash;
         public BloomHunt Collection;
         public BloomBattle Battle;
+        public PrismPond Prism;
         public BlockRushCourse Rush;
         public CourseHazard[] Hazards;
     }
@@ -84,7 +85,7 @@ namespace TumbleCircuit
             authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
             if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course);
-            bool pond=(course.Index==4||course.Index==7||course.Index==8)&&PondGarden.Build(parent,director.Camera);
+            bool pond=(course.Index==4||course.Index==7||course.Index==8||course.Index==9)&&PondGarden.Build(parent,director.Camera);
             if(pond)PondGarden.ApplyArena(course.Arena);
             if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             return course;
@@ -166,6 +167,10 @@ namespace TumbleCircuit
         }
         static void BuildArena(CourseRuntime course)
         {
+            if(course.Index==9){
+                course.Arena=new GameObject("Prism garden arena").transform;course.Arena.SetParent(parent,false);course.ArenaRadius=9;
+                course.Prism=course.Arena.gameObject.AddComponent<PrismPond>();course.Prism.Initialize(match);return;
+            }
             if(course.Index==8){
                 course.Arena=new GameObject("Twin garden courts").transform;course.Arena.SetParent(parent,false);
                 course.Battle=course.Arena.gameObject.AddComponent<BloomBattle>();course.Battle.Initialize(match);return;

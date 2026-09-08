@@ -14,7 +14,7 @@ export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; 
 const uuid = z.string().uuid().transform(value=>value.toLowerCase());
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams','endless']), maxPlayers: z.number().int().min(2).max(32),
-  playlist: z.array(z.number().int().min(0).max(8)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
+  playlist: z.array(z.number().int().min(0).max(9)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
 const name = z.string().trim().min(2).max(20).regex(/^[\p{L}\p{N} _-]+$/u);
 function secretMatches(value: string, expected: string) {
   const a = Buffer.from(value), b = Buffer.from(expected); return a.length === b.length && timingSafeEqual(a,b);

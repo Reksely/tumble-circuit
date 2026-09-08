@@ -1,0 +1,17 @@
+# Prism Pond — light-hazard survival
+
+The full game still lacks laser-survival rounds. The official [0.86 update](https://live.web.stumbleguys.com/news/update86), dated 29 April 2025, describes sweeping walls with a safe opening and expanding pulse rings. The article and its character/laser artwork were inspected in the browser. These establish the mechanic family, not proprietary timing or collision values.
+
+Prism Pond is an original pastel crystal garden, using our round couriers, an editable Blender GUI-authored crystal emitter, the existing authored pond surroundings, a fixed raised arena and glowing light ribbons. It is course 9 and initially supports Practice, Knockout and Grand Prix through local selection and private online playlists. Existing public Classic/Teams queues keep their established playlists. Team revival and Endless variants require their own rules and are not implied by this course.
+
+The fixed 18 × 18 arena supports three patterns: low ribbons that can be jumped, tall segmented walls with a four-unit safe opening, and low expanding rings that can be jumped. Waves start at 3 + 6.5 × wave ID seconds, with 1.25 seconds of harmless warning. Active sweeps accelerate from 6.4 to a minimum 3.4 seconds over successive waves. The first two waves introduce low ribbons; subsequent waves alternate ribbon axes, walls and rings. Wall openings rotate among three readable lanes. No wall requires a paid ability or a frame-perfect trick.
+
+Only the authority eliminates runners. Contacts test the relative movement of runners and hazards over each tick, including continuous ring crossings. Replicas reconstruct visuals from the authoritative elapsed time and never apply local hits. A late join reconstructs only currently active waves; geometry is bounded and removed after each wave. The round ends through the existing survival qualification/timeout rules, with no client-written rewards.
+
+The presentation uses a centered arena camera, an instructional hazard label, warning colors distinct from active hazards, a real rendered course card, and the existing result screens. Bots and the development network client receive ordinary steering/jump commands. Verification must cover warning windows, ribbon jump clearance, wall-gap margins, swept ring hits, replica authority, late-join reconstruction, terminal outcomes, course selection and private network play with reconnect.
+
+The native preview exposed an over-bright plain floor. The court now uses the existing soft Garden Surface shader with blue-green slate variation and seams; the foundation uses a darker stone treatment. Its visible surface meets the collision plane. The light shader is a separate transparent, unlit surface so the moving hazards remain distinct against the court. The Blender source contains a rounded base and three asymmetric faceted crystals, exported as four meshes and instanced eight times around the arena.
+
+Assisted jump inputs are limited to one per wave, including when a client still sees an older grounded snapshot. Their 0.39-second lead centers the airborne interval over the complete contact band. An earlier 0.48-second lead cleared the front of a slow pulse ring but landed into its trailing edge; the full-duration motor test caught that failure. This steering uses the same movement and collision rules as player input.
+
+This is one missing mechanic family within the unchanged full game goal. Ranked, further content, production services and App Store readiness remain separate unfinished requirements.

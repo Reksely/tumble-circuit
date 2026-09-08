@@ -132,7 +132,8 @@ namespace TumbleCircuit
             new CourseInfo("CLOUD HOP", "Floating islands. Commit to the jump.", CourseKind.Race, Hex("8AC9FF")),
             new CourseInfo("PETAL RUSH", "Moving walls, crumbling bridges, and ribbon lasers.", CourseKind.Race, Hex("B8DF8A")),
             new CourseInfo("BLOOM HUNT", "Gather blooms. Chase bonuses. Top scores qualify.", CourseKind.Collection, Hex("F590B9")),
-            new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE"))
+            new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE")),
+            new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA"))
         };
         public static Color Hex(string value) { ColorUtility.TryParseHtmlString("#" + value, out Color c); return c; }
     }

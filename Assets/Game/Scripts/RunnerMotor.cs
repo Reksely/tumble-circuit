@@ -107,6 +107,7 @@ namespace TumbleCircuit
         {
             var result = new RunnerCommand();
             var pos = transform.position;
+            if(match.Course.Prism)return match.Course.Prism.Assist(this);
             if(match.IsBattle)return match.Course.Battle.Assist(this);
             if(match.Course.Collection)return match.Course.Collection.Assist(this);
             if(match.Course.BlockDash)return match.Course.BlockDash.Assist(this);

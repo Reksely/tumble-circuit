@@ -40,7 +40,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -205,10 +205,11 @@ namespace TumbleCircuit
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
                 if(Course.Collection)Course.Collection.Tick();
+                if(Course.Prism)Course.Prism.Advance(Elapsed,true);
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = (Course.BlockDash||IsBattle)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
-                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = (Course.BlockDash||IsBattle)?8:9 * size;
+                    float size = (Course.BlockDash||IsBattle||Course.Prism)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
                     else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
@@ -227,7 +228,7 @@ namespace TumbleCircuit
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,origin+new Vector3(0,17,-22),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(origin+new Vector3(0,0,1));cameraSnap=0;return;
             }
-            if((Course.BlockDash&&Course.Kind==CourseKind.Survival)||IsCollection) {
+            if((Course.BlockDash&&Course.Kind==CourseKind.Survival)||IsCollection||Course.Prism) {
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
             }
