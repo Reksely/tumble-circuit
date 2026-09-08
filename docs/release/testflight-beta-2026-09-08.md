@@ -2,6 +2,8 @@
 
 App Store Connect app: **Tumble Circuit**, ID `6809970185`, bundle ID `com.courierclub.tumblecircuit`, team `T5AFCHT6YV` (Korpi AI Inc.). The intended external tester is `notreksely@gmail.com`. Distribution is invite-only; do not enable a public link or submit the public App Store version as part of this beta.
 
+**Owner update after this submission:** use internal TestFlight testing for future builds; do not submit subsequent builds for external beta review. The existing submission was already Waiting for Review when this preference arrived and has not been cancelled. Internal testing requires an eligible App Store Connect team account. At setup time `notreksely@gmail.com` was not an available internal tester; resolve its team access before claiming a future internal invitation has been delivered. Do not silently substitute another email or grant broad team permissions merely to avoid review.
+
 ## Build and upload
 
 Build `0.1.0 (1)` was exported by Unity with zero errors and archived successfully by Xcode 26.6. The archive, including local debugging symbols, is `Builds/TestFlight/TumbleCircuit-1.xcarchive`. The public API origin embedded in this release is `https://tumble-api.korpi.ai`.
