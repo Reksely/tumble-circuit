@@ -8,6 +8,8 @@ Date: 8 September 2026. Baseline: local `game/tumble-circuit`, commit `ff931ca`.
 
 **Boundary:** This checkpoint is analysis and a plan only. No gameplay, character or UI implementation changes were made for this audit. Execute directly in the current task when work resumes; no mandatory delegation or formal review loop.
 
+**Resumed execution:** The owner subsequently requested continued implementation, with native play before any coding. That gate was completed and recorded in `docs/release/hands-on-audit-2026-09-08.md` (all 11 courses entered; coverage limitations retained). HUD implementation and signed native evidence are in `docs/release/gameplay-hud-verification-2026-09-08.md`; a newly discovered eliminated-body bug and its verification are in `docs/release/runner-participation-verification-2026-09-08.md`. Character design remains approved and unchanged.
+
 **Architecture:** Keep Unity 6/URP, the existing runner motor, server authority and backend services. Replace bot decision policy without changing human movement to disguise its defects. Separate gameplay HUD presentation from its input handling; preserve current ownership, rewards and party behavior during page redesigns.
 
 Project root: `/Volumes/HermesData/Unity/Projects/stumble_game`. File paths below are relative to that root.
@@ -43,10 +45,10 @@ Audit evidence: owner's attached Prism screenshot, current native spectator scre
 
 Files: `Assets/Game/Scripts/GameHud.cs`, `GameHud.Battle.cs`, `MatchDirector.cs`; introduce `GameHud.Race.cs` only to contain the revised race presentation if needed.
 
-- [ ] Replace the large objective panels with compact qualification/elimination/score counters and a small relevant clock. Show the course objective during the intro, then fade it.
-- [ ] Replace Jump/Dive and Dash rectangles with original icon controls and a radial cooldown. Use transparent circular touch controls; show them for touch or an explicit touch-preview setting. Keyboard/controller hints appear during onboarding or on request.
-- [ ] Replace the persistent YOU plaque with a small player marker. Suppress movement/ability controls during spectating and show target switching instead.
-- [ ] Let world telegraphs and short sounds communicate ribbon/wall/tile danger. Remove repeated instructional toasts, bottom keyboard copy and the incorrect generic delivery start message in survival.
+- [x] Replace the large objective panels with compact qualification/elimination/score counters and a small relevant clock. Show the course objective during the intro, then fade it.
+- [x] Replace Jump/Dive and Dash rectangles with original icon controls and a radial cooldown. Use transparent circular touch controls; show them for touch or an explicit touch-preview setting. Keyboard/controller hints appear during onboarding or on request.
+- [x] Replace the persistent YOU plaque with a small player marker. Suppress movement/ability controls during spectating and show target switching instead.
+- [x] Let world telegraphs and short sounds communicate ribbon/wall/tile danger. Remove repeated instructional toasts, bottom keyboard copy and the incorrect generic delivery start message in survival.
 - [ ] Retain optional readable control labels, non-color danger cues and usable touch hit regions. Empty space in the center is reserved for play.
 
 Acceptance: compare intro, live play, cooldown, elimination, spectating and pause at desktop and phone landscape sizes. No duplicated instructions, persistent center banner, clipped counter or spectator movement button. Gameplay remains legible without reading a paragraph. Use a focused HUD-state check plus actual screenshots, not tests for decorative coordinates.

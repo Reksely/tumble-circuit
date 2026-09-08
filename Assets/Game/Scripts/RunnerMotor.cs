@@ -42,6 +42,7 @@ namespace TumbleCircuit
         public float Progress => transform.position.z;
         CharacterController controller;
         MatchDirector match;
+        BotBrain brain;
         RunnerCommand command;
         Vector3 knockback;
         float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime;
@@ -55,6 +56,7 @@ namespace TumbleCircuit
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;
             Visual = WorldArt.Robot(transform, paint, game.OutfitFor(id));
+            if(bot)brain=new BotBrain(game,this);
             RefreshParticipation();
         }
         void RefreshParticipation()
@@ -85,7 +87,7 @@ namespace TumbleCircuit
         {
             if (!match || !match.HasSimulationAuthority || controller==null || !controller.enabled || match.Phase!=MatchPhase.Playing || !Active) return;
             dt=Mathf.Clamp(dt,0,.05f);
-            var inputCommand=IsBot ? RouteAssistCommand() : TakeCommand();
+            var inputCommand=IsBot ? (brain??(brain=new BotBrain(match,this))).Command() : TakeCommand();
             dashBurst=Mathf.Max(0,dashBurst-dt);
             DashCooldown = Mathf.Max(0, DashCooldown - dt); Stun = Mathf.Max(0, Stun - dt); hitCooldown -= dt;
             if (Grounded) { groundedTime = .12f; if (vertical < 0) vertical = -3; if (diveTime <= 0) hasDived = false; }

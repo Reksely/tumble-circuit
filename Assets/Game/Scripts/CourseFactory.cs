@@ -183,8 +183,8 @@ namespace TumbleCircuit
             if(course.Index==4||course.Index==7){BuildBlockArena(course);return;}
             var root = new GameObject("Shrinking arena").transform; root.SetParent(parent);
             course.Arena = root;
-            WorldArt.Shape("Arena foundation", PrimitiveType.Cylinder, new Vector3(0, -.6f, 0), new Vector3(18.4f, .5f, 18.4f), trim, root);
-            WorldArt.Shape("Arena surface", PrimitiveType.Cylinder, new Vector3(0, -.12f, 0), new Vector3(18, .2f, 18), floor, root);
+            DiskPlatform("Arena foundation",new Vector3(0,-.6f,0),new Vector3(18.4f,.5f,18.4f),trim,root);
+            DiskPlatform("Arena surface",new Vector3(0,-.12f,0),new Vector3(18,.2f,18),floor,root);
             for (int i = 0; i < 24; i++)
             {
                 float angle = i * Mathf.PI * 2 / 24;
@@ -198,6 +198,13 @@ namespace TumbleCircuit
                 WorldArt.Shape("Upper bar", PrimitiveType.Cube, Vector3.zero, new Vector3(18, .5f, .6f), GameCatalog.Orange, overhead.transform);
             }
             WorldArt.Sign("STAY IN THE CIRCUIT", new Vector3(0, 7, 13), .25f, parent, GameCatalog.Cream);
+        }
+        static void DiskPlatform(string name,Vector3 position,Vector3 scale,Color color,Transform root)
+        {
+            // Unity's cylinder primitive uses a capsule collider. A wide, flat
+            // capsule has a rounded top far above this rendered floor.
+            var disk=WorldArt.Shape(name,PrimitiveType.Cylinder,position,scale,color,root,false);
+            var collider=disk.AddComponent<MeshCollider>();collider.sharedMesh=disk.GetComponent<MeshFilter>().sharedMesh;collider.convex=true;
         }
         static void BuildBlockArena(CourseRuntime course)
         {

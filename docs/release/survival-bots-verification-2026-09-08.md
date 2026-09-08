@@ -1,0 +1,15 @@
+# Survival opponents and Orbital floor — 8 September 2026
+
+Prism Pond and Orbital Sweep now use individual BotBrain decisions instead of fixed orbit destinations and periodic jumping. Bots select short-lived destinations using travel and crowd costs, stagger decisions, respond to approaching hazards and recover when progress stops. Prism uses several positions within a wall opening, plants its feet for an approaching ribbon/ring and completes its jump before changing course. The ordinary RunnerMotor still controls movement and collision. Deterministic route assistance remains available separately for traversal tests. Other course planners are not yet migrated.
+
+The native Orbital check discovered a separate, substantial collision defect: the cylinder primitive's capsule collider formed a rounded physical surface above the flat visual disk. The two arena disks now use convex mesh collision matching their rendered geometry. A focused regression checks support height (0.08 units), edge bounds, three shrink scales and actual grounded runner feet.
+
+## Verification
+
+- `Verification/bot-survival-tests.xml`: 21/21 initial bot, course traversal and Prism fixture tests passed. Its first balance experiment was rejected despite passing: too many Prism bots lost during the opening.
+- `Verification/bot-survival-tuned-tests.xml`: 2/2 behavior checks passed after approach/jump tuning, covering 18 seeded rounds across 8/16/32 runners and both courses. Prism radial spread averaged 1.49–1.77 units for the 16-runner cases; the earlier constant-radius formation is absent. Sampled close pairs below 0.55 units were zero in Prism.
+- `Verification/orbital-floor-tests.xml`: 4/4 passed after the floor correction, rerunning the 18 seeded rounds, empty-arena jump check, floor geometry and normal Orbital terminal-state check. Orbital can still reach its time cap; this is not evidence of final difficulty tuning.
+- `Verification/bot-survival-metrics.csv` records the current run. Upward impulses include jumps and knockback, not exclusively jump commands. The recorder was clarified afterward to report unreached physical elimination milestones as -1 rather than counting administrative timeout placements; that reporting-only clarification awaits its next run.
+- Signed macOS builds passed deep strict signature checks. Native Prism ran to Waffle's result with varied paths, visible departures and no persistent live ring (`Verification/bot-native-20260908/prism-0.png` through `prism-30.png`). The corrected Orbital ran to Pogo's result (`orbital-flat-0.png` through `orbital-flat-26.png`); bodies now stand and land on the disk as it shrinks. Earlier `orbital-3.png` and `orbital-6.png` show the floating-floor defect. `orbital-flat-movement.png` is already a spectator frame, not proof that the attempted keyboard taps moved the player.
+
+No character assets, backend or packet schema changed. Human control and multiplayer device QA remain broader release requirements. Petal pacing, remaining bot planners, world art and secondary pages are still unfinished.

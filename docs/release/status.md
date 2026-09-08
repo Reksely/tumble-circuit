@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Survival opponent checkpoint: Prism and Orbital use individual spatial/hazard decisions; a native-discovered Orbital capsule-floor defect is corrected. Seeded simulations, physical floor checks and signed native full-round evidence are in `docs/release/survival-bots-verification-2026-09-08.md`. Remaining course planners and Petal balance are still active.
+
 Courier departure checkpoint: eliminated visuals and colliders now leave play, revival and replica authority remain correct, and Petal tier changes cannot restore departed bodies. Focused tests and signed native Prism spectator captures are recorded in `docs/release/runner-participation-verification-2026-09-08.md`. Bot policy and floor balance are next.
 
 Gameplay readability checkpoint: shared HUD, spectator/touch states, settings overlap and Orbital framing are updated; 43 focused checks and the signed native walkthrough pass. Evidence and remaining limitations: `docs/release/gameplay-hud-verification-2026-09-08.md`. Bot behavior, floor balance, world art and broader release scope remain active.
