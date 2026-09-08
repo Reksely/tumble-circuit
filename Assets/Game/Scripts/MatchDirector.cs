@@ -13,6 +13,12 @@ namespace TumbleCircuit
         public ProfileData Profile { get; private set; }
         public GameHud Hud { get; private set; }
         public GameSound Sound { get; private set; }
+        public int AppearancePaint {
+            get {
+                string paint=Hud?.OnlineService?.Profile?.equipment?.FirstOrDefault(e=>e.slot=="paint")?.cosmetic_id;
+                int index=Array.IndexOf(GameCatalog.PaintIds,paint);return index>=0?index:Profile.selectedPaint;
+            }
+        }
         public CourseRuntime Course { get; private set; }
         public Camera Camera { get; private set; }
         public readonly List<RunnerMotor> Runners = new List<RunnerMotor>();
@@ -38,7 +44,6 @@ namespace TumbleCircuit
         GameObject homeWorld;
         Transform homeRobot;
         float phaseClock, cameraSnap;
-        int earnedQualifies;
         bool settled;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -70,7 +75,7 @@ namespace TumbleCircuit
             WorldArt.Shape("Stage", PrimitiveType.Cylinder, new Vector3(2.3f, -.32f, 0), new Vector3(4.5f, .25f, 4.5f), GameCatalog.Mint, homeWorld.transform);
             WorldArt.Shape("Stage rim", PrimitiveType.Cylinder, new Vector3(2.3f, -.52f, 0), new Vector3(4.7f, .14f, 4.7f), GameCatalog.Ink, homeWorld.transform);
             var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
-            homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[Profile.selectedPaint]);
+            homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[AppearancePaint]);
             modelRoot.rotation = Quaternion.Euler(0, 165, 0);
             for (int i = 0; i < 12; i++)
                 WorldArt.Shape("Showcase parcel", PrimitiveType.Cube, new Vector3(-6 + i * 1.4f, -1.7f + Mathf.Sin(i) * .6f, 4 + i % 3), Vector3.one * (.4f + i % 3 * .2f), i % 2 == 0 ? GameCatalog.Orange : GameCatalog.Cream, homeWorld.transform, false);
@@ -83,14 +88,14 @@ namespace TumbleCircuit
             if (homeRobot)
             {
                 var root = homeRobot.parent; Destroy(homeRobot.gameObject);
-                homeRobot = WorldArt.Robot(root, GameCatalog.Paints[Profile.selectedPaint]);
+                homeRobot = WorldArt.Robot(root, GameCatalog.Paints[AppearancePaint]);
             }
             ProfileStore.Save(Profile);
         }
         public void StartMatch(PlayMode mode, int courseIndex = 0, int bots = 15, int rounds = 3)
         {
             Mode = mode; RoundNumber = 0; RoundCount = mode == PlayMode.Practice ? 1 : Mathf.Clamp(rounds, 1, 3);
-            entrants.Clear(); Scores.Clear(); playlist.Clear(); earnedQualifies = 0; settled = false; Winner = -1;
+            entrants.Clear(); Scores.Clear(); playlist.Clear(); settled = false; Winner = -1;
             for (int id = 0; id < Mathf.Clamp(bots + 1, 1, 32); id++) { entrants.Add(id); Scores[id] = 0; }
             playlist.Add(Mathf.Clamp(courseIndex, 0, 5));
             playlist.Add(courseIndex == 1 ? 2 : 1);
@@ -115,7 +120,7 @@ namespace TumbleCircuit
                     spawn = new Vector3(Mathf.Sin(angle) * (3 + i % 3), .2f, Mathf.Cos(angle) * (3 + i % 3));
                 }
                 int id = entrants[i]; var go = new GameObject(id == 0 ? "Player Courier" : "Bot Courier " + id);
-                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, id != 0, GameCatalog.Paints[id == 0 ? Profile.selectedPaint : id % GameCatalog.Paints.Length], spawn); Runners.Add(motor);
+                var motor = go.AddComponent<RunnerMotor>(); motor.Initialize(this, id, id != 0, GameCatalog.Paints[id == 0 ? AppearancePaint : id % GameCatalog.Paints.Length], spawn); Runners.Add(motor);
             }
             CameraTarget = Player ? Player : Runners.FirstOrDefault(); cameraSnap = 1;
             Camera.fieldOfView = 56; Hud.Race(); Hud.Toast("ROUND " + RoundNumber + " · " + GameCatalog.Courses[Course.Index].Subtitle, 4);
@@ -185,7 +190,6 @@ namespace TumbleCircuit
             if (!runner.IsBot)
             {
                 Sound.Play(SoundCue.Finish); Hud.Toast("DELIVERED! · Place " + Standings.FinishOrder.Count, 5);
-                if (Mode != PlayMode.Practice) { earnedQualifies++; Profile.finishes++; Profile.dailyFinishes++; }
             }
             if (Standings.FinishOrder.Count >= Standings.Capacity) EndRound();
         }
@@ -208,7 +212,7 @@ namespace TumbleCircuit
         {
             foreach (var runner in Runners.Where(r => r.Active).OrderBy(r => r.transform.position.sqrMagnitude).ThenBy(r => r.Id))
             {
-                if (Standings.Qualify(runner.Id)) { runner.Qualified = true; nextEntrants.Add(runner.Id); Scores[runner.Id] += 100; if (runner.Id == 0 && Mode != PlayMode.Practice) earnedQualifies++; }
+                if (Standings.Qualify(runner.Id)) { runner.Qualified = true; nextEntrants.Add(runner.Id); Scores[runner.Id] += 100; }
             }
             foreach (int id in eliminatedOrder) Scores[id] += eliminatedOrder.IndexOf(id) * 5;
             EndRound();
@@ -241,10 +245,8 @@ namespace TumbleCircuit
             Winner = Mode == PlayMode.GrandPrix ? Scores.OrderByDescending(x => x.Value).ThenBy(x => x.Key).First().Key : nextEntrants.Count > 0 ? nextEntrants[0] : -1;
             if (!settled)
             {
-                settled = true; LastBolts = Mode == PlayMode.Practice ? 0 : 20 + earnedQualifies * 25 + (Winner == 0 ? 80 : 0);
-                LastXP = Mode == PlayMode.Practice ? 0 : 50 + earnedQualifies * 60 + (Winner == 0 ? 120 : 0);
-                Profile.bolts += LastBolts; Profile.experience += LastXP;
-                if (Mode != PlayMode.Practice) { Profile.matches++; if (Winner == 0) Profile.wins++; }
+                // Local simulations never mint the online wallet. Trusted game servers settle online results through the backend.
+                settled = true; LastBolts = 0; LastXP = 0;
                 if (!ProfileStore.Save(Profile)) Hud.Toast("Storage is full. Progress is not saved.", 8);
             }
             Sound.Play(Winner == 0 ? SoundCue.Win : SoundCue.Finish); Hud.Podium();

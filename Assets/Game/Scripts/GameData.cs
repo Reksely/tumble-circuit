@@ -117,6 +117,7 @@ namespace TumbleCircuit
 
     public static class GameCatalog
     {
+        public static readonly string[] PaintIds = { "paint_tangerine", "paint_seaglass", "paint_lilac", "paint_solar", "paint_bubblegum", "paint_moondust" };
         public static readonly Color Ink = Hex("172B45"), Mint = Hex("6FE4CE"), Orange = Hex("FF8752"), Cream = Hex("FFF4DB");
         public static readonly Color[] Paints = { Orange, Mint, Hex("B49AFF"), Hex("F9D65C"), Hex("F17CA8"), Hex("DAE5F1") };
         public static readonly string[] PaintNames = { "TANGERINE", "SEA GLASS", "LILAC", "SOLAR", "BUBBLEGUM", "MOON DUST" };

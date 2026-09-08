@@ -1,6 +1,6 @@
 # Multiplayer implementation requirements
 
-Status: PostgreSQL/Fastify service implemented and locally verified; Unity client/server integration is not implemented. Online remains part of the release boundary.
+Status: PostgreSQL/Fastify service implemented and locally verified; Unity lobby, inventory and event client integration is locally verified; authoritative gameplay integration is not implemented. Online remains part of the release boundary.
 
 ## Infrastructure choice
 

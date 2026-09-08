@@ -15,6 +15,18 @@ namespace TumbleCircuit.Editor
         {
             Directory.CreateDirectory("Assets/Game/Scenes"); Directory.CreateDirectory("Assets/Game/Resources"); Directory.CreateDirectory("Assets/Game/Art/Materials");
             AssetDatabase.Refresh();
+            var keychain=AssetImporter.GetAtPath("Assets/Game/Plugins/macOS/libCircuitKeychain.dylib") as PluginImporter;
+            if(keychain) {
+                keychain.SetCompatibleWithAnyPlatform(false);keychain.SetCompatibleWithEditor(true);
+                keychain.SetEditorData("OS","OSX");keychain.SetEditorData("CPU","AnyCPU");
+                keychain.SetCompatibleWithPlatform(BuildTarget.StandaloneOSX,true);keychain.SetPlatformData(BuildTarget.StandaloneOSX,"CPU","AnyCPU");keychain.SaveAndReimport();
+            }
+            var iosKeychain=AssetImporter.GetAtPath("Assets/Game/Plugins/iOS/CircuitKeychain.mm") as PluginImporter;
+            if(iosKeychain) {
+                iosKeychain.SetCompatibleWithAnyPlatform(false);iosKeychain.SetCompatibleWithEditor(false);
+                iosKeychain.SetCompatibleWithPlatform(BuildTarget.iOS,true);
+                iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
+            }
             var names = new[] { "CourierRobot", "InflatableBumper", "CheckpointArch", "HexTrophy" };
             foreach (string name in names)
             {
@@ -56,7 +68,8 @@ namespace TumbleCircuit.Editor
             else EditorSceneManager.OpenScene(Scene);
             PlayerSettings.companyName = "Courier Club"; PlayerSettings.productName = "Tumble Circuit";
             PlayerSettings.bundleVersion = "0.1.0";
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.courierclub.tumblecircuit");
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.courierclub.tumblecircuit");
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone, "com.courierclub.tumblecircuit");
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
@@ -64,6 +77,7 @@ namespace TumbleCircuit.Editor
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            PlayerSettings.insecureHttpOption=InsecureHttpOption.DevelopmentOnly;
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
             AssetDatabase.SaveAssets(); Debug.Log("TUMBLE_CIRCUIT_PREPARED");
         }
@@ -76,17 +90,17 @@ namespace TumbleCircuit.Editor
         [MenuItem("Tumble Circuit/Build macOS Playtest")]
         public static void BuildMac()
         {
-            Prepare(); Build("Builds/macOS/Tumble Circuit.app", BuildTarget.StandaloneOSX);
+            Prepare(); Build("Builds/macOS/Tumble Circuit.app", BuildTarget.StandaloneOSX, BuildOptions.Development);
         }
         [MenuItem("Tumble Circuit/Export iOS")]
         public static void BuildIOS()
         {
             Prepare(); Build("Builds/iOS", BuildTarget.iOS);
         }
-        static void Build(string output, BuildTarget target)
+        static void Build(string output, BuildTarget target, BuildOptions options=BuildOptions.None)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output));
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = output, target = target, options = BuildOptions.None });
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Scene }, locationPathName = output, target = target, options = options });
             Directory.CreateDirectory("Verification");
             File.WriteAllText("Verification/build-" + target + ".txt", DateTime.UtcNow.ToString("O") + "\n" + report.summary.result + "\nErrors: " + report.summary.totalErrors + "\nWarnings: " + report.summary.totalWarnings + "\nSize: " + report.summary.totalSize);
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed for " + target);

@@ -29,7 +29,7 @@ namespace TumbleCircuit
         public void OnPointerDown(PointerEventData e) { Press?.Invoke(); }
     }
 
-    public sealed class GameHud : MonoBehaviour
+    public sealed partial class GameHud : MonoBehaviour
     {
         MatchDirector game;
         RectTransform safe, page, overlay;
@@ -89,6 +89,7 @@ namespace TumbleCircuit
         }
         void Clear()
         {
+            servicePage = ServicePage.None; navigationVersion++;
             for (int i = page.childCount - 1; i >= 0; i--) { page.GetChild(i).gameObject.SetActive(false); Destroy(page.GetChild(i).gameObject); }
             clockText = counterText = countdownText = raceLabel = dashText = runnerTag = null; tagRect = null; stick = null; jump = dash = false;
         }
@@ -97,7 +98,8 @@ namespace TumbleCircuit
             Box(page, 0, 0, 1600, 95, ink);
             Label(page, "TC / TUMBLE CIRCUIT", 50, 30, 550, 48, 27, cream);
             Label(page, section, 560, 36, 400, 36, 17, mint);
-            Label(page, "LV " + game.Profile.Level + "     /     " + game.Profile.bolts + " BOLTS", 1110, 32, 440, 45, 23, cream, TextAnchor.UpperRight);
+            var account=service?.Profile;
+            Label(page,account!=null?"LV "+(1+account.xp/250)+"  /  "+account.bolts+" BOLTS":"LOCAL PLAYTEST",1110,32,440,45,23,cream,TextAnchor.UpperRight);
         }
         void Footer(string value)
         {
@@ -111,16 +113,16 @@ namespace TumbleCircuit
             Label(page, "THE SKY IS YOUR PLAYGROUND", 62, 162, 650, 30, 18, mint);
             Label(page, "DELIVER\nSOME CHAOS.", 58, 211, 720, 190, 76, cream);
             Label(page, "Jump. Dive. Dash.\nOne wild route to the podium.", 65, 423, 620, 95, 29, new Color(.75f, .83f, .88f));
-            Button(page, "PLAY KNOCKOUT   →", 65, 561, 630, 92, mint, () => game.StartMatch(PlayMode.Knockout, 0, selectedBots));
+            Button(page, "ONLINE COURIER CLUB   →", 65, 561, 630, 92, mint, OpenClub);
             Button(page, "PRACTICE & CUSTOM", 65, 673, 304, 64, cream, () => CourseSelect());
-            Button(page, "GARAGE", 389, 673, 306, 64, orange, Garage);
+            Button(page, "GARAGE", 389, 673, 306, 64, orange, OpenOnlineGarage);
             Button(page, "HOW TO PLAY", 65, 766, 210, 45, ink, Tutorial, 18);
             Button(page, "SETTINGS", 287, 766, 175, 45, ink, Settings, 18);
-            Button(page, "DAILY ROUTE", 469, 766, 226, 45, ink, Daily, 18);
+            Button(page, "EVENTS", 469, 766, 226, 45, ink, OpenEvents, 18);
             var badge = Box(page, 1050, 680, 330, 74, cream);
-            Label(badge, GameCatalog.PaintNames[game.Profile.selectedPaint], 0, 9, 330, 30, 23, ink, TextAnchor.MiddleCenter);
-            Label(badge, "COURIER / " + game.Profile.playerName.ToUpperInvariant(), 0, 39, 330, 25, 15, ink, TextAnchor.MiddleCenter);
-            Footer("LOCAL PLAYTEST  /  AI opponents are marked BOT     ·     6 original courses     ·     Keyboard, controller & touch");
+            Label(badge, GameCatalog.PaintNames[game.AppearancePaint], 0, 9, 330, 30, 23, ink, TextAnchor.MiddleCenter);
+            Label(badge, "COURIER / " + (service?.Profile?.name ?? game.Profile.playerName).ToUpperInvariant(), 0, 39, 330, 25, 15, ink, TextAnchor.MiddleCenter);
+            Footer("PLAYTEST  /  Online club, cosmetics & parties     ·     Local practice with marked AI opponents     ·     6 original courses");
         }
         void FullPage(string title, string subtitle)
         {
@@ -143,7 +145,7 @@ namespace TumbleCircuit
             Button(page, "PRACTICE →", 380, 654, 350, 60, mint, () => game.StartMatch(PlayMode.Practice, selectedCourse, selectedBots));
             Button(page, "GRAND PRIX →", 770, 654, 350, 60, orange, () => game.StartMatch(PlayMode.GrandPrix, selectedCourse, selectedBots, selectedRounds));
             Button(page, "ROUNDS: " + selectedRounds, 1160, 654, 350, 60, cream, () => { selectedRounds = selectedRounds % 3 + 1; CourseSelect(); });
-            Footer("PRACTICE awards no progression. GRAND PRIX scores finish placement across its playlist. All opponents here are local AI.");
+            Footer("LOCAL ROUTES  /  Practice and Grand Prix don't award online progression. Grand Prix scores placement across its playlist.");
         }
         public void Garage()
         {
@@ -181,7 +183,7 @@ namespace TumbleCircuit
             Button(page, game.Profile.sound > 0 ? "ON — TAP TO MUTE" : "MUTED — TAP TO ENABLE", 840, 305, 640, 65, mint, () => { game.Profile.sound = game.Profile.sound > 0 ? 0 : .7f; game.Sound.SetVolume(game.Profile.sound); ProfileStore.Save(game.Profile); Settings(); });
             Label(page, "REDUCED CAMERA MOTION", 65, 430, 700, 60, 30, cream);
             Button(page, game.Profile.reducedMotion ? "ON" : "OFF", 840, 420, 640, 65, cream, () => { game.Profile.reducedMotion = !game.Profile.reducedMotion; ProfileStore.Save(game.Profile); Settings(); });
-            Label(page, "Progress saves on this device.\nThis development build has no account, ads, purchases or online matchmaking yet.", 65, 560, 1300, 120, 23, mint);
+            Label(page, "Your club account saves online.\nSound and camera preferences stay on this device.", 65, 560, 1300, 120, 23, mint);
             Footer("Build 0.1 / Unity 6 LTS / Original game content");
         }
         public void Daily()
@@ -243,8 +245,8 @@ namespace TumbleCircuit
             bool win = game.Winner == 0;
             Label(panel, game.Mode == PlayMode.Practice ? "PRACTICE COMPLETE" : win ? "SPECIAL DELIVERY!" : "THAT'S A WRAP", 30, 40, 1000, 90, 56, win ? mint : cream, TextAnchor.MiddleCenter);
             Label(panel, game.Winner < 0 ? "NO FINISHERS THIS TIME" : "1ST / " + game.NameOf(game.Winner).ToUpperInvariant(), 40, 159, 980, 60, 35, orange, TextAnchor.MiddleCenter);
-            Label(panel, "+" + game.LastXP + " XP       +" + game.LastBolts + " BOLTS", 40, 260, 980, 70, 37, cream, TextAnchor.MiddleCenter);
-            Label(panel, game.Mode == PlayMode.Practice ? "Practice doesn't award progression. Ready for the main event?" : "Level " + game.Profile.Level + " courier  /  " + game.Profile.wins + " wins  /  " + game.Profile.bolts + " bolts", 40, 350, 980, 70, 22, mint, TextAnchor.MiddleCenter);
+            Label(panel,"LOCAL RUN COMPLETE",40,260,980,70,37,cream,TextAnchor.MiddleCenter);
+            Label(panel,"Practice runs don't award online progression. Keep refining your route.",40,350,980,70,22,mint,TextAnchor.MiddleCenter);
             Button(panel, "HOME", 60, 475, 310, 85, cream, game.GoHome);
             Button(panel, "ANOTHER DELIVERY →", 410, 475, 590, 85, mint, () => game.StartMatch(game.Mode, selectedCourse, selectedBots, selectedRounds));
         }
@@ -270,6 +272,7 @@ namespace TumbleCircuit
         }
         void Update()
         {
+            TickServices();
             if (!safe) return;
             if (Screen.safeArea != lastSafe || safe.rect.size != lastCanvasSize || page.localScale.x == 0) UpdateSafe();
             if (toast && Time.unscaledTime > toastUntil) toast.transform.parent.gameObject.SetActive(false);

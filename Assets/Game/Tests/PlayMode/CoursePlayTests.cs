@@ -77,6 +77,15 @@ namespace TumbleCircuit.Tests
             foreach (var runner in game.Runners)
                 Assert.IsTrue(Physics.Raycast(runner.transform.position + Vector3.up * .1f, Vector3.down, 1, ~0, QueryTriggerInteraction.Ignore), "Spawn lacks floor: " + runner.Id);
         }
+        [UnityTest] public IEnumerator OfflineGrandPrixCannotMintOnlineCurrency()
+        {
+            int bolts=game.Profile.bolts,xp=game.Profile.experience;
+            game.StartMatch(PlayMode.GrandPrix,0,0,1);game.Player.IsBot=true;
+            for(int frame=0;frame<5700&&game.Phase!=MatchPhase.Podium;frame++)yield return null;
+            Assert.AreEqual(MatchPhase.Podium,game.Phase);
+            Assert.AreEqual(0,game.LastBolts);Assert.AreEqual(0,game.LastXP);
+            Assert.AreEqual(bolts,game.Profile.bolts);Assert.AreEqual(xp,game.Profile.experience);
+        }
         [UnityTest] public IEnumerator OverheadGateDoesNotOccludeTheFollowedCourier()
         {
             game.StartMatch(PlayMode.Practice, 0, 0);

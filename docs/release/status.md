@@ -11,16 +11,16 @@ The goal is ACTIVE. This is not yet a finished or store-ready game.
 | Six original courses | Four races and two survival arenas pass traversal/terminal-state tests | Implemented; balance/polish pending |
 | Mobile touch, controller, keyboard | Implemented, motor tests pass; physical touch/controller QA pending | Partial verification |
 | Public online 32-player play | Backend queue/allocation contract implemented; NGO/MPS packages installed | Unity game server, client integration and deployment pending |
-| Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Backend verified locally; proper Unity lobby UI/network play pending |
+| Private code lobbies and editable playlists | PostgreSQL-backed parties, codes, ready states, revisions, host transfer; 32-player concurrent capacity test passes | Backend and Unity lobby UI implemented locally; online race connections pending |
 | Teams, Grand Prix, ranked | Local Grand Prix implemented; teams/ranked pending | Partial |
-| Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Client integration, wearable art and broader systems pending |
-| Events, tournaments, workshop feature breadth | Backend schedules, server-derived progress and transactional event rewards implemented/tested | Event client/content, tournaments and workshop pending |
+| Cosmetics, goals, abilities, progression | Local paints/dash plus persistent backend inventory, equipment, wallet ledger and server-priced purchases | Unity garage integration implemented; wearable art and broader systems pending |
+| Events, tournaments, workshop feature breadth | Backend schedules, server-derived progress and transactional event rewards implemented/tested | Unity event board and two local schedules implemented; live event operations, tournaments and workshop pending |
 | Original art/audio/interface | Original Blender art, procedural SFX and Canvas interface | Initial implementation; polish pending |
 | Privacy/support/store metadata/icon/screenshots | Not yet prepared | Pending |
-| iOS export and native build | Unity export succeeded; Xcode Release build succeeded unsigned with iOS 26.5 SDK | Native build verified; signed archive pending |
+| iOS export and native build | Earlier Unity export and unsigned Xcode Release build succeeded with iOS 26.5 SDK; predate current client changes | Native build verified; signed archive pending |
 | Signing and real device validation | Apple Development identity exists; no connected devices | Pending |
 | Production multiplayer and device performance QA | No evidence yet | Pending |
 
-Backend evidence and known limits: `docs/release/backend-verification-2026-09-08.md`. The user explicitly reaffirmed that proper lobby/backend, cosmetics, events and much better graphics are mandatory; the local prototype is not production-ready.
+Client evidence and known limits: `docs/release/client-verification-2026-09-08.md`. Backend evidence and known limits: `docs/release/backend-verification-2026-09-08.md`. The user explicitly reaffirmed that proper lobby/backend, cosmetics, events and much better graphics are mandatory; the local prototype is not production-ready.
 
 Environment: internal disk approximately 121 MiB free at initial inspection, external drive approximately 211 GiB. Chrome launch failed with no-space error. Keep build/download outputs external; do not delete unrelated owner data. No remote repository configured; all work local in branch `game/tumble-circuit`.

@@ -1,0 +1,13 @@
+# Apple credential storage
+
+`Assets/Game/Plugins/iOS/CircuitKeychain.mm` is original bridge code to Apple's generic-password Keychain API. It is compiled as source on iOS; `sh NativeSource/build-keychain.sh` builds the universal arm64/x86_64 macOS plugin used by the editor and Mac playtest, with macOS 11.0 minimum matching the player. `GameBuild.Prepare` limits plugin compatibility and links Foundation/Security for iOS.
+
+The client stores only its backend player ID and rotating refresh token in a Keychain item named from a SHA-256 hash of the endpoint and optional development client profile. Access tokens stay in memory. No token is stored in PlayerPrefs, the JSON game profile, Unity Resources or logs. Keys are scoped under service `com.courierclub.tumblecircuit`; no other application's Keychain items are queried. Locked/inaccessible items fail visibly rather than falling back to plaintext storage.
+
+Keychain work runs on background tasks, under the client authentication lock. The native bridge serializes its operations and scopes/restores the legacy macOS interaction flag; without that flag, legacy Keychain ignores the SecItem no-UI option and can block while checking an app changed by an ad hoc rebuild. Access denial returns visibly and does not discard credentials.
+
+`sh NativeSource/sign-mac-playtest.sh <Apple-Development-certificate-SHA1>` signs the local Mac playtest with a stable development identity. Use the same identity after subsequent builds. This is not App Store signing or notarization. Previously created ad hoc test items may need owner authorization in Keychain Access; a separate `TC_CLIENT_PROFILE` can isolate new development test accounts without deleting the prior item.
+
+The native round-trip test creates and deletes an isolated random test item. Both a native process and the Unity PlayMode test verified create/read/update/delete on this Mac. The bridge uses Apple's deprecated `kSecUseAuthenticationUIFail` query option and macOS legacy interaction APIs; the SDK emits deprecation warnings. It still functions on the tested Mac. iOS device behavior and signed archive integration require verification.
+
+References: [Apple: SecItemCopyMatching blocks its calling thread](https://developer.apple.com/documentation/security/secitemcopymatching(_:_:)), [Apple: Mac Keychain implementations](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), [Unity native plugins](https://docs.unity3d.com/6000.0/Documentation/Manual/plug-ins-native.html), [Apple Keychain updates/deletion](https://developer.apple.com/documentation/security/updating-and-deleting-keychain-items).
