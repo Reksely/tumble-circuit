@@ -44,8 +44,8 @@ namespace TumbleCircuit
             Vector3 delta=runner.transform.position+Vector3.up*.75f-Position(id);
             if(delta.sqrMagnitude>1.05f*1.05f)return false;
             Collected|=1u<<id;points[runner.Id]=Math.Min(65535,Points(runner.Id)+Value(id));
-            if(runner.IsLocalHuman){match.Sound.Play(SoundCue.Checkpoint);match.Hud.Toast("+"+Value(id)+" BLOOM"+(Value(id)>1?" BONUS!":""),.8f);}
-            if((Collected&StageMask)==StageMask){Stage++;Collected=0;match.Hud.Toast("A FRESH BLOOM · STAGE "+Stage,2);}
+            if(runner.IsLocalHuman){match.Sound.Play(SoundCue.Checkpoint);}
+            if((Collected&StageMask)==StageMask){Stage++;Collected=0;}
             RefreshVisuals();return true;
         }
         public void Tick() {

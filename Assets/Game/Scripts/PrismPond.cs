@@ -27,7 +27,6 @@ namespace TumbleCircuit
         readonly Dictionary<int,PrismVisual> visuals=new Dictionary<int,PrismVisual>();
         readonly List<int> expired=new List<int>();
         float previousTime;
-        int announced=-1;
         public int ActiveWaveCount=>visuals.Count;
         public static PrismWave Wave(int id)
         {
@@ -47,7 +46,6 @@ namespace TumbleCircuit
                 var wave=Wave(id);if(time>=wave.End)continue;
                 if(!visuals.TryGetValue(id,out var visual)){visual=CreateVisual(wave);visuals.Add(id,visual);}
                 PoseVisual(visual,wave,time);
-                if(id>announced&&match.Phase==MatchPhase.Playing){announced=id;match.Hud.Toast(Instruction(wave.Pattern),2.4f);}
                 if(collide&&match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing)
                     foreach(var runner in match.Runners) {
                         var current=runner.transform.position;

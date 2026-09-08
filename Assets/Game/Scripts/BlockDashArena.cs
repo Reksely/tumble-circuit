@@ -107,7 +107,6 @@ namespace TumbleCircuit
                     if(collide&&match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing){Physics.SyncTransforms();ResolveSweptContacts(w,oldZ,z);}
                     if(id+1>WaveNumber) {
                         WaveNumber=id+1;
-                        if(!IsRush&&TeamFilter<0&&match.Phase==MatchPhase.Playing)match.Hud.Toast("WAVE "+WaveNumber+" · "+Instruction(id),3);
                     }
                 }
             }

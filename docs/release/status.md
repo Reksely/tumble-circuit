@@ -2,6 +2,8 @@
 
 The goal is ACTIVE. This is not yet a finished or store-ready game.
 
+Gameplay readability checkpoint: shared HUD, spectator/touch states, settings overlap and Orbital framing are updated; 43 focused checks and the signed native walkthrough pass. Evidence and remaining limitations: `docs/release/gameplay-hud-verification-2026-09-08.md`. Bot behavior, floor balance, world art and broader release scope remain active.
+
 Hands-on audit completed before further implementation, 8 September: every course was entered, representative rounds and menu/session flows captured, and input/online coverage limits recorded in `docs/release/hands-on-audit-2026-09-08.md`. It confirms extreme Petal pacing, bot formations, HUD clutter, camera obstruction and inconsistent pages/results. This is evidence of outstanding work, not a production readiness pass.
 
 Owner playtest correction, 8 September: the current character is approved as cute; preserve its design. Next work prioritizes HUD clutter, scripted bot formations, disappearing-floor density/pacing, environment presentation and consistent secondary pages before adding modes. The analysis-only checkpoint and revised work order are in `docs/superpowers/plans/2026-09-08-playtest-quality-reset.md`; no gameplay fixes are claimed by that audit.

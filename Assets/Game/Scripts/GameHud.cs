@@ -35,7 +35,7 @@ namespace TumbleCircuit
         MatchDirector game;
         RectTransform safe, page, overlay;
         Font font;
-        Text toast, clockText, counterText, countdownText, raceLabel, dashText, runnerTag;
+        Text toast, clockText, counterText, countdownText, raceLabel;
         RectTransform tagRect;
         TouchStick stick;
         bool jump, dash;
@@ -55,8 +55,8 @@ namespace TumbleCircuit
             safe = new GameObject("Safe Area", typeof(RectTransform)).GetComponent<RectTransform>(); safe.SetParent(canvasGO.transform, false);
             Fit(safe); page = Container("Page", safe); overlay = Container("Overlay", safe);
             if (!FindFirstObjectByType<EventSystem>()) new GameObject("Input Events", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            var toastRect = Box(overlay, 420, 118, 760, 54, ink);
-            toast = Label(toastRect, "", 0, 0, 760, 54, 22, cream, TextAnchor.MiddleCenter);
+            var toastRect = Box(overlay, 450, 128, 700, 54, ink);
+            toast = Label(toastRect, "", 0, 0, 700, 54, 22, cream, TextAnchor.MiddleCenter);
             toastRect.gameObject.SetActive(false); Canvas.ForceUpdateCanvases(); UpdateSafe();
         }
         static void Fit(RectTransform r) { r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero; }
@@ -92,7 +92,9 @@ namespace TumbleCircuit
         {
             servicePage = ServicePage.None; navigationVersion++;
             for (int i = page.childCount - 1; i >= 0; i--) { page.GetChild(i).gameObject.SetActive(false); Destroy(page.GetChild(i).gameObject); }
-            clockText = counterText = countdownText = raceLabel = dashText = runnerTag = null; tagRect = null; stick = null; jump = dash = false;
+            clockText = counterText = countdownText = raceLabel = null; tagRect = null; stick = null; jump = dash = false;
+            touchControls = spectatorControls = raceIntro = desktopAbility = null;
+            if(toast)toast.transform.parent.gameObject.SetActive(false);
         }
         void Header(string section)
         {
@@ -145,14 +147,14 @@ namespace TumbleCircuit
         }
         public void Settings()
         {
-            FullPage("SETTINGS", "Make yourself comfortable.");
-            Label(page, "SOUND EFFECTS", 65, 315, 700, 60, 30, cream);
-            Button(page, game.Profile.sound > 0 ? "ON — TAP TO MUTE" : "MUTED — TAP TO ENABLE", 840, 305, 640, 65, mint, () => { game.Profile.sound = game.Profile.sound > 0 ? 0 : .7f; game.Sound.SetVolume(game.Profile.sound); ProfileStore.Save(game.Profile); Settings(); });
-            Label(page, "REDUCED CAMERA MOTION", 65, 430, 700, 60, 30, cream);
-            Button(page, game.Profile.reducedMotion ? "ON" : "OFF", 840, 420, 640, 65, cream, () => { game.Profile.reducedMotion = !game.Profile.reducedMotion; ProfileStore.Save(game.Profile); Settings(); });
-            Label(page, "Your club account saves online.\nSound and camera preferences stay on this device.", 65, 560, 1300, 120, 23, mint);
-            Button(page,"HOW TO PLAY",65,723,420,64,mint,Tutorial,24);
-            Footer("Build 0.1 / Unity 6 LTS / Original game content");
+            PartyHeader("SETTINGS",Home);
+            LobbyText(page,"SOUND",250,220,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,game.Profile.sound>0?"ON":"OFF",1040,220,300,70,lobbyBlue,()=>{game.Profile.sound=game.Profile.sound>0?0:.7f;game.Sound.SetVolume(game.Profile.sound);ProfileStore.Save(game.Profile);Settings();});
+            LobbyText(page,"REDUCED CAMERA MOTION",250,340,740,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,game.Profile.reducedMotion?"ON":"OFF",1040,340,300,70,lobbyBlue,()=>{game.Profile.reducedMotion=!game.Profile.reducedMotion;ProfileStore.Save(game.Profile);Settings();});
+            LobbyText(page,"TOUCH CONTROLS",250,460,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,460,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
+            LobbyButton(page,"HOW TO PLAY",535,665,530,80,lobbyYellow,Tutorial,30);
         }
         public void Daily()
         {
@@ -161,30 +163,6 @@ namespace TumbleCircuit
             Label(page, "MAKE THREE DELIVERIES", 65, 340, 1350, 70, 45, cream);
             Label(page, Mathf.Min(3, game.Profile.dailyFinishes) + " / 3 FINISHES     →     100 BOLTS", 65, 445, 1350, 70, 34, mint);
             Button(page, game.Profile.dailyClaimed ? "REWARD CLAIMED" : "CLAIM REWARD", 65, 570, 640, 85, orange, () => { if (game.Profile.ClaimDaily()) { ProfileStore.Save(game.Profile); Daily(); } else Toast(game.Profile.dailyClaimed ? "Come back tomorrow for a new route." : "Finish 3 races in Knockout or Grand Prix first."); });
-        }
-        public void Race()
-        {
-            Clear();
-            var a = Box(page, 35, 28, 550, 83, ink);
-            Label(a, game.Course.Petal?"KEEP MOVING · TILES FALL!":game.IsBattle?"CHARGE ATTACKS · SURVIVE":game.IsCollection?"COLLECT BLOOMS":game.IsEndless?"ENDLESS · KEEP GOING!":game.IsTeamRace?"FINISH TO SCORE FOR YOUR TEAM":game.IsTeamMatch?"KEEP YOUR TEAM IN!":game.Course.Kind == CourseKind.Race ? "RACE TO THE FINISH" : "STAY ON THE PLATFORM", 20, 12, 520, 34, 26, cream);
-            Label(a, "ROUND " + game.RoundNumber + " / " + game.RoundCount + "   ·   " + GameCatalog.Courses[game.Course.Index].Name, 20, 50, 520, 26, 15, mint);
-            var b = Box(page, 1165, 28, 400, 83, ink);
-            counterText = Label(b, "", 18, 12, 362, 36, 27, cream, TextAnchor.MiddleCenter);
-            clockText = Label(b, "", 18, 49, 362, 26, 17, mint, TextAnchor.MiddleCenter);
-            countdownText = Label(page, "", 450, 270, 700, 180, 120, cream, TextAnchor.MiddleCenter);
-            if(game.IsCollection){var info=Box(page,35,192,550,68,ink);raceLabel=Label(info,"",18,6,514,56,20,cream,TextAnchor.MiddleLeft);raceLabel.resizeTextForBestFit=true;raceLabel.resizeTextMinSize=16;raceLabel.resizeTextMaxSize=20;}
-            else if(game.IsBattle){var info=Box(page,35,289,720,42,ink);raceLabel=Label(info,"",16,3,688,36,18,cream,TextAnchor.MiddleLeft);}
-            else raceLabel = Label(page, "", 500, 790, 600, 50, 22, cream, TextAnchor.MiddleCenter);
-            if(game.IsBattle)BattleMeters();
-            var touch = Box(page, 55, 650, 170, 170, new Color(.08f, .18f, .27f, .55f)); touch.GetComponent<Image>().raycastTarget = true;
-            touch.pivot = new Vector2(.5f, .5f); touch.anchoredPosition = new Vector2(140, -735);
-            stick = touch.gameObject.AddComponent<TouchStick>();
-            var knob = Box(touch, 0, 0, 65, 65, cream); knob.anchorMin = knob.anchorMax = knob.pivot = new Vector2(.5f, .5f); knob.anchoredPosition = Vector2.zero; stick.Knob = knob;
-            var j = Button(page, "JUMP / DIVE", 1290, 688, 260, 128, cream, () => {}, 24); j.gameObject.AddComponent<PressAction>().Press = () => jump = true;
-            var d = Button(page, "", 1055, 726, 205, 90, mint, () => {}); d.gameObject.AddComponent<PressAction>().Press = () => dash = true;
-            dashText = Label(d.transform, "DASH", 0, 0, 205, 90, 24, ink, TextAnchor.MiddleCenter);
-            Button(page, "II", 760, 30, 80, 60, ink, Pause, 25);
-            tagRect = Box(page, 0, 0, 140, 29, ink); runnerTag = Label(tagRect, "YOU", 0, 0, 140, 29, 15, cream, TextAnchor.MiddleCenter);
         }
         public RunnerCommand ReadInput()
         {
@@ -225,27 +203,7 @@ namespace TumbleCircuit
             if (!safe) return;
             if (Screen.safeArea != lastSafe || safe.rect.size != lastCanvasSize || page.localScale.x == 0) UpdateSafe();
             if (toast && Time.unscaledTime > toastUntil) toast.transform.parent.gameObject.SetActive(false);
-            if (!clockText) return;
-            counterText.text = game.IsCollection?"BLOOMS "+game.Course.Collection.Points(game.LocalPlayerId)+" · STAGE "+game.Course.Collection.Stage:game.Course.Kind == CourseKind.Race ? "QUALIFIED " + game.Standings.FinishOrder.Count + " / " + game.Standings.Capacity : "LEFT " + game.Standings.ActiveCount;
-            clockText.text = game.IsEndless?"SURVIVED "+MatchDirector.SurvivalTime(game.SurvivalTicks(game.LocalPlayerId)):"TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
-            if(game.IsTeamRace)counterText.text="FINISHED "+game.Standings.FinishOrder.Count+" / "+game.Runners.Count;
-            if(game.Teams)counterText.text="TEAMS LEFT "+game.Teams.ActiveTeams;
-            if(game.Course.BlockDash&&game.Course.Kind==CourseKind.Survival&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;
-            countdownText.text = game.Phase == MatchPhase.Countdown ? Mathf.CeilToInt(game.Countdown).ToString() : "";
-            var p = game.Player;
-            raceLabel.text = p && p.Active ? "WASD / MOVE     SPACE / JUMP + DIVE     SHIFT / DASH" : "SPECTATING " + (game.CameraTarget ? game.CameraTarget.DisplayName : "");
-            if(game.IsCollection){var order=game.Course.Collection.Order();raceLabel.text="TOP "+game.Standings.Capacity+" QUALIFY · "+(game.Course.Collection.BonusesOpen?"BONUSES OPEN":"BONUSES AFTER 12")+"\nLEADER: "+game.NameOf(order[0])+" · "+game.Course.Collection.Points(order[0])+" BLOOMS";}
-            else if(game.IsTeamRace)raceLabel.text=game.TeamRaceSummary();
-            else if(game.IsTeamMatch&&p)raceLabel.text="TEAM "+MatchDirector.TeamName(game.TeamOf(p.Id))+" · "+(p.Active?"COLLECT ORBS TO REVIVE YOUR TEAM":"WAITING FOR A TEAMMATE’S REVIVAL ORB");
-            if(game.IsBattle)RefreshBattleMeters();
-            if (dashText && p) dashText.text = p.DashCooldown > 0 ? "DASH " + Mathf.CeilToInt(p.DashCooldown) + "s" : "DASH";
-            if (tagRect && p)
-            {
-                Vector3 screen = game.Camera.WorldToScreenPoint(p.transform.position + Vector3.up * 2.4f);
-                tagRect.gameObject.SetActive(screen.z > 0 && p.Active);
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(page, screen, null, out var local);
-                tagRect.anchoredPosition = new Vector2(local.x + 800 - 70, local.y - 450 + 35);
-            }
+            UpdateRace();
         }
     }
 }

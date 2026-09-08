@@ -99,7 +99,7 @@ namespace TumbleCircuit
             if(newRound||previous!=Phase) {
                 if(Phase==MatchPhase.RoundResults)Hud.RoundResults();
                 else if(Phase==MatchPhase.Podium)Hud.Podium();
-                else if(Phase==MatchPhase.Playing) {Sound.Play(SoundCue.Go);Hud.Toast("GO! Make the delivery");}
+                else if(Phase==MatchPhase.Playing) {Sound.Play(SoundCue.Go);}
             }
         }
         public void Forfeit(int slot)

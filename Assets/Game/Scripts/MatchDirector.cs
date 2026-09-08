@@ -159,7 +159,7 @@ namespace TumbleCircuit
                 if(IsOnline){reachedRound[id]=RoundNumber;if(forfeited.Contains(id)){motor.Eliminated=true;Standings.Eliminate(id);}}
             }
             CameraTarget = Player ? Player : Runners.FirstOrDefault(); cameraSnap = 1;
-            Camera.fieldOfView = 56; Hud.Race(); Hud.Toast("ROUND " + RoundNumber + " · " + GameCatalog.Courses[Course.Index].Subtitle, 4);
+            Camera.fieldOfView = 56; Hud.Race();
         }
         void Update()
         {
@@ -193,7 +193,7 @@ namespace TumbleCircuit
             if (Phase==MatchPhase.Countdown)
             {
                 Countdown-=dt;
-                if(Countdown<=0) { Phase=MatchPhase.Playing;Sound.Play(SoundCue.Go);Hud.Toast("GO! Make the delivery"); }
+                if(Countdown<=0) { Phase=MatchPhase.Playing;Sound.Play(SoundCue.Go); }
             }
             else if(Phase==MatchPhase.Playing)
             {
@@ -236,7 +236,7 @@ namespace TumbleCircuit
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,origin+new Vector3(0,17,-22),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(origin+new Vector3(0,0,1));cameraSnap=0;return;
             }
-            if((Course.BlockDash&&Course.Kind==CourseKind.Survival)||IsCollection||Course.Prism) {
+            if(Course.Kind==CourseKind.Survival||IsCollection) {
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
             }
