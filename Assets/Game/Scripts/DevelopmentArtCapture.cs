@@ -24,8 +24,9 @@ namespace TumbleCircuit
             {
                 game.StartMatch(PlayMode.Practice,course,15);
                 for(int i=0;i<2;i++)yield return null;
-                game.Camera.transform.position=new Vector3(17,16,-20);
-                game.Camera.transform.LookAt(new Vector3(0,0,25));
+                if(game.Course.BlockDash)game.Course.BlockDash.Advance(6,false);
+                game.Camera.transform.position=game.Course.BlockDash?new Vector3(15,16,-22):new Vector3(17,16,-20);
+                game.Camera.transform.LookAt(new Vector3(0,0,game.Course.BlockDash?1:25));
                 // Freeze the follow camera while capturing the authored course overview.
                 game.enabled=false;
             }

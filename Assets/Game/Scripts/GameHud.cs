@@ -263,6 +263,7 @@ namespace TumbleCircuit
             if (!clockText) return;
             counterText.text = game.Course.Kind == CourseKind.Race ? "QUALIFIED " + game.Standings.FinishOrder.Count + " / " + game.Standings.Capacity : "LEFT " + game.Standings.ActiveCount;
             clockText.text = "TIME " + Mathf.CeilToInt(game.TimeLeft) + "s";
+            if(game.Course.BlockDash&&game.Course.BlockDash.WaveNumber>0)counterText.text += " · WAVE "+game.Course.BlockDash.WaveNumber;
             countdownText.text = game.Phase == MatchPhase.Countdown ? Mathf.CeilToInt(game.Countdown).ToString() : "";
             var p = game.Player;
             raceLabel.text = p && p.Active ? "WASD / MOVE     SPACE / JUMP + DIVE     SHIFT / DASH" : "SPECTATING " + (game.CameraTarget ? game.CameraTarget.DisplayName : "");

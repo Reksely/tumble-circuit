@@ -126,7 +126,7 @@ namespace TumbleCircuit
             new CourseInfo("PUNCHLINE PIER", "Time the gates. Take the outside line.", CourseKind.Race, Hex("B49AFF")),
             new CourseInfo("TURBO TRANSIT", "Charge lanes and a leap of faith.", CourseKind.Race, Hex("FF8752")),
             new CourseInfo("ORBITAL SWEEP", "Keep your feet. The floor is shrinking.", CourseKind.Survival, Hex("F9D65C")),
-            new CourseInfo("PARCEL PANIC", "Moving walls. One safe delivery lane.", CourseKind.Survival, Hex("F17CA8")),
+            new CourseInfo("PARCEL PANIC", "Dodge, jump, and dive through cracked blocks.", CourseKind.Survival, Hex("F17CA8")),
             new CourseInfo("CLOUD HOP", "Floating islands. Commit to the jump.", CourseKind.Race, Hex("8AC9FF"))
         };
         public static Color Hex(string value) { ColorUtility.TryParseHtmlString("#" + value, out Color c); return c; }

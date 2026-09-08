@@ -23,6 +23,8 @@ namespace TumbleCircuit
         public float Stun { get; private set; }
         public bool Grounded => replica ? replicaGrounded : controller && controller.isGrounded;
         public bool IsLocalHuman => !IsBot && match && Id==match.LocalPlayerId;
+        public bool IsBreaking => Stun<=0&&(diveTime>0||dashBurst>0);
+        float dashBurst;
         public bool Active => !Qualified && !Eliminated;
         public float Progress => transform.position.z;
         CharacterController controller;
@@ -74,6 +76,7 @@ namespace TumbleCircuit
             if (!match || !match.HasSimulationAuthority || controller==null || !controller.enabled || match.Phase!=MatchPhase.Playing || !Active) return;
             dt=Mathf.Clamp(dt,0,.05f);
             var inputCommand=IsBot ? RouteAssistCommand() : TakeCommand();
+            dashBurst=Mathf.Max(0,dashBurst-dt);
             DashCooldown = Mathf.Max(0, DashCooldown - dt); Stun = Mathf.Max(0, Stun - dt); hitCooldown -= dt;
             if (Grounded) { groundedTime = .12f; if (vertical < 0) vertical = -3; if (diveTime <= 0) hasDived = false; }
             else groundedTime -= dt;
@@ -95,7 +98,7 @@ namespace TumbleCircuit
             }
             if (match.AbilitiesEnabled && inputCommand.Dash && DashCooldown <= 0 && Stun <= 0)
             {
-                DashCooldown = 6; knockback = transform.forward * 17; vertical = Mathf.Max(vertical, 2);
+                dashBurst=.3f; DashCooldown = 6; knockback = transform.forward * 17; vertical = Mathf.Max(vertical, 2);
                 if (IsLocalHuman) match.Sound.Play(SoundCue.Dive);
             }
             Vector2 input = Vector2.ClampMagnitude(inputCommand.Move, 1);
@@ -116,6 +119,7 @@ namespace TumbleCircuit
         {
             var result = new RunnerCommand();
             var pos = transform.position;
+            if(match.Course.BlockDash)return match.Course.BlockDash.Assist(this);
             if (match.Course.Kind == CourseKind.Race)
             {
                 float lane = Mathf.Sin(Id * 2.73f + pos.z * .032f) * match.Course.SafeWidth * .65f;
@@ -168,10 +172,16 @@ namespace TumbleCircuit
         public void Teleport(Vector3 point)
         {
             controller.enabled = false; transform.position = point; controller.enabled = true;
-            vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; hasDived = false;
+            vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; dashBurst=0; hasDived = false;
+        }
+        public void MoveWithObstacle(Vector3 movement)
+        {
+            if(match.HasSimulationAuthority&&Active&&controller.enabled)controller.Move(movement);
         }
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            var block=hit.collider.GetComponent<DashBlock>();
+            if(block){block.Arena.Touch(block,this);return;}
             var hazard = hit.collider.GetComponentInParent<CourseHazard>();
             if (hazard) hazard.Hit(this);
         }

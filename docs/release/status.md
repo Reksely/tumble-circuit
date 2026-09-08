@@ -34,3 +34,7 @@ The owner rejected the earlier pear courier and marketing-card lobby. `docs/desi
 ### Lobby checkpoint — 8 September, 06:44 UTC
 
 The rejected marketing-card lobby has been replaced and verified in the signed native app. Profile, Shop/Customize, real events, mode selection and direct matchmaking entry are connected; the test queue was left cleanly. Full social/seasonal/competitive systems remain incomplete. Evidence and scope: `docs/release/lobby-verification-2026-09-08.md`. Migration 004 updates the retired base cosmetic labels without changing ownership IDs; all 15 backend checks passed. The overall goal remains active.
+
+### Block-wave survival checkpoint — 8 September, 07:13 UTC
+
+Course 4 now has a fixed rectangular arena, escalating block-grid waves, physical dive destruction, jumpable/rideable blocks, and snapshot recovery for broken cells. The rounded block mesh was authored/exported through Blender GUI. All 27 PlayMode checks passed. The signed macOS build completed a real two-client dedicated match with reconnect and backend settlement; native menu/camera/spectator flows were also inspected. See `docs/release/block-dash-verification-2026-09-08.md`. Protocol v2 requires matching client/server builds. Team/Battle/Rush/Endless/Legendary variants and the rest of the release scope remain outstanding.

@@ -22,13 +22,13 @@ namespace TumbleCircuit.Tests
         }
         [Test]public void Full32RunnerSnapshotFitsOneUnreliablePacketAndRoundTrips()
         {
-            var snapshot=new RaceSnapshot{Tick=42,Phase=MatchPhase.Playing,Round=2,Rounds=3,Course=1,Mode=PlayMode.GrandPrix,Capacity=32,Winner=-1,Elapsed=4.2f,Countdown=0,
+            var snapshot=new RaceSnapshot{Tick=42,Phase=MatchPhase.Playing,Round=2,Rounds=3,Course=4,BlockWaves=new[]{new BlockWaveState{Id=3,Broken=5},new BlockWaveState{Id=4,Broken=0xABC},new BlockWaveState{Id=5,Broken=0xFFFFFF}},Mode=PlayMode.GrandPrix,Capacity=32,Winner=-1,Elapsed=4.2f,Countdown=0,
                 FinishOrder=Enumerable.Range(0,32).Select(i=>(byte)i).ToArray(),Runners=Enumerable.Range(0,32).Select(i=>new RaceRunnerState{Slot=(byte)i,Flags=1,Position=new Vector3(i,2,30),Velocity=new Vector3(1,2,3),Yaw=120,Dash=4.5f,Stun=.2f,Score=300,Ack=50}).ToArray()};
             var writer=new FastBufferWriter(RaceProtocol.MaxSnapshotBytes,Allocator.Temp);
             try {
                 RaceProtocol.WriteSnapshot(ref writer,snapshot);Assert.LessOrEqual(writer.Length,1200);
                 var reader=new FastBufferReader(writer,Allocator.Temp);
-                try {var restored=RaceProtocol.ReadSnapshot(ref reader);Assert.AreEqual(32,restored.Runners.Length);Assert.AreEqual(42,restored.Tick);Assert.AreEqual(-1,restored.Winner);CollectionAssert.AreEqual(snapshot.FinishOrder,restored.FinishOrder);Assert.AreEqual(snapshot.Runners[31].Position,restored.Runners[31].Position);Assert.AreEqual(4.5f,restored.Runners[31].Dash,.002f);}
+                try {var restored=RaceProtocol.ReadSnapshot(ref reader);Assert.AreEqual(3,restored.BlockWaves.Length);Assert.AreEqual(0xFFFFFF,restored.BlockWaves[2].Broken);Assert.AreEqual(32,restored.Runners.Length);Assert.AreEqual(42,restored.Tick);Assert.AreEqual(-1,restored.Winner);CollectionAssert.AreEqual(snapshot.FinishOrder,restored.FinishOrder);Assert.AreEqual(snapshot.Runners[31].Position,restored.Runners[31].Position);Assert.AreEqual(4.5f,restored.Runners[31].Dash,.002f);}
                 finally{reader.Dispose();}
             }finally{writer.Dispose();}
         }

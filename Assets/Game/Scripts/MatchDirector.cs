@@ -132,6 +132,7 @@ namespace TumbleCircuit
             {
                 Vector3 spawn;
                 if (Course.Kind == CourseKind.Race) spawn = new Vector3((i % 6 - 2.5f) * 1.5f, .15f, 1 - i / 6 * 1.65f);
+                else if(Course.BlockDash)spawn=new Vector3((i%8-3.5f)*1.7f,.2f,-1-i/8*1.6f);
                 else
                 {
                     float angle = i * Mathf.PI * 2 / entrants.Count;
@@ -183,12 +184,13 @@ namespace TumbleCircuit
             {
                 Elapsed+=dt;
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
+                if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
                 Physics.SyncTransforms();
                 foreach(var runner in Runners) runner.Simulate(dt);
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
-                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = 9 * size;
+                    float size = Course.BlockDash?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.BlockDash?8:9 * size;
                     if (Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
@@ -200,6 +202,10 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
+            if(Course.BlockDash) {
+                Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
+                Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
+            }
             Vector3 target = CameraTarget.transform.position + Vector3.up * .8f;
             Vector3 offset = Course.Kind == CourseKind.Survival ? new Vector3(0, 10, -13) : new Vector3(0, 7.5f, -11.5f);
             float smoothing = cameraSnap > 0 || Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 7);

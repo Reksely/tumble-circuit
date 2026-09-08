@@ -53,6 +53,7 @@ namespace TumbleCircuit
         {
             return new RaceSnapshot { Tick=tick,Phase=Phase,Round=(byte)RoundNumber,Rounds=(byte)RoundCount,Course=(byte)Course.Index,Mode=Mode,
                 Capacity=(byte)Standings.Capacity,Winner=Winner,Elapsed=Elapsed,Countdown=Countdown,
+                BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
                 Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)),
                     Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
@@ -77,7 +78,8 @@ namespace TumbleCircuit
                 var motor=Runners.First(r=>r.Id==state.Slot);motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
             }
-            if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
+            if(Course.BlockDash)Course.BlockDash.Apply(s.Elapsed,s.BlockWaves);
+            else if(Course.Kind==CourseKind.Survival) {float size=Mathf.Lerp(1,.37f,Mathf.Clamp01((Elapsed-15)/60));Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:Runners.FirstOrDefault(r=>r.Active)??Player??Runners.FirstOrDefault();
             if(newRound)Hud.Race();
             if(newRound||previous!=Phase) {

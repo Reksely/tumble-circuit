@@ -44,10 +44,10 @@ namespace TumbleCircuit.Online
     }
     public sealed class RaceSnapshot {
         public uint Tick;public MatchPhase Phase;public byte Round,Rounds,Course,Capacity;public PlayMode Mode;
-        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;
+        public int Winner;public float Elapsed,Countdown;public RaceRunnerState[] Runners;public byte[] FinishOrder;public BlockWaveState[] BlockWaves;
     }
     public static class RaceProtocol {
-        public const ushort Version=1;
+        public const ushort Version=2;
         public const int MaxSnapshotBytes=1200;
         public static void WriteInput(ref FastBufferWriter w,RaceInput i) {
             w.WriteValueSafe(Version);w.WriteValueSafe(i.Sequence);w.WriteValueSafe(i.Jump);w.WriteValueSafe(i.Dash);w.WriteValueSafe(i.Round);w.WriteValueSafe(i.Move);
@@ -71,6 +71,10 @@ namespace TumbleCircuit.Online
                 w.WriteValueSafe(p.Score);w.WriteValueSafe(p.Ack);
             }
             foreach(byte slot in s.FinishOrder)w.WriteValueSafe(slot);
+            var waves=s.BlockWaves??Array.Empty<BlockWaveState>();
+            if(waves.Length>BlockDashArena.MaxActiveWaves)throw new FormatException("Too many block waves");
+            w.WriteValueSafe((byte)waves.Length);
+            foreach(var wave in waves){w.WriteValueSafe(wave.Id);w.WriteValueSafe(wave.Broken);}
         }
         public static RaceSnapshot ReadSnapshot(ref FastBufferReader r) {
             r.ReadValueSafe(out ushort version);if(version!=Version)throw new FormatException("Protocol mismatch");
@@ -90,6 +94,14 @@ namespace TumbleCircuit.Online
             for(int n=0;n<finishCount;n++) {
                 r.ReadValueSafe(out byte slot);if(slot>=32||(slots&(1u<<slot))==0||(finishSlots&(1u<<slot))!=0)throw new FormatException("Invalid finish order");
                 finishSlots|=1u<<slot;s.FinishOrder[n]=slot;
+            }
+            r.ReadValueSafe(out byte waveCount);
+            if(waveCount>BlockDashArena.MaxActiveWaves||(waveCount>0&&s.Course!=4))throw new FormatException("Invalid block waves");
+            s.BlockWaves=new BlockWaveState[waveCount];
+            for(int n=0;n<waveCount;n++) {
+                r.ReadValueSafe(out ushort id);r.ReadValueSafe(out uint broken);
+                if(id>=128||(broken&~BlockDashArena.ValidMask)!=0||(n>0&&id<=s.BlockWaves[n-1].Id))throw new FormatException("Invalid block wave state");
+                s.BlockWaves[n]=new BlockWaveState{Id=id,Broken=broken};
             }
             if(r.Position!=r.Length)throw new FormatException("Unexpected snapshot payload");return s;
         }

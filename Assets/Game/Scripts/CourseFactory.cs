@@ -11,6 +11,7 @@ namespace TumbleCircuit
         public float FinishZ = 142, SafeWidth = 6.5f, ArenaRadius = 9;
         public readonly List<float> Checkpoints = new List<float>();
         public Transform Arena;
+        public BlockDashArena BlockDash;
         public CourseHazard[] Hazards;
     }
 
@@ -153,6 +154,7 @@ namespace TumbleCircuit
         }
         static void BuildArena(CourseRuntime course)
         {
+            if(course.Index==4){BuildBlockArena(course);return;}
             var root = new GameObject("Shrinking arena").transform; root.SetParent(parent);
             course.Arena = root;
             WorldArt.Shape("Arena foundation", PrimitiveType.Cylinder, new Vector3(0, -.6f, 0), new Vector3(18.4f, .5f, 18.4f), trim, root);
@@ -169,18 +171,23 @@ namespace TumbleCircuit
                 var overhead = Hazard("Upper sweeper", new Vector3(0, 2.4f, 0), CourseHazard.Motion.Spin, -28);
                 WorldArt.Shape("Upper bar", PrimitiveType.Cube, Vector3.zero, new Vector3(18, .5f, .6f), GameCatalog.Orange, overhead.transform);
             }
-            else
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    var wall = Hazard("Parcel wave " + i, new Vector3(0, .7f, 0), CourseHazard.Motion.Wall, 4.2f);
-                    wall.Amplitude = i * 9.3f;
-                    float gapX = (i - 1) * 4;
-                    WorldArt.Shape("Left parcels", PrimitiveType.Cube, new Vector3((gapX - 11) / 2, .05f, 0), new Vector3(gapX + 7, 1.4f, .9f), GameCatalog.Orange, wall.transform);
-                    WorldArt.Shape("Right parcels", PrimitiveType.Cube, new Vector3((gapX + 11) / 2, .05f, 0), new Vector3(7 - gapX, 1.4f, .9f), GameCatalog.Cream, wall.transform);
-                }
-            }
             WorldArt.Sign("STAY IN THE CIRCUIT", new Vector3(0, 7, 13), .25f, parent, GameCatalog.Cream);
+        }
+        static void BuildBlockArena(CourseRuntime course)
+        {
+            course.Arena=new GameObject("Fixed block arena").transform;course.Arena.SetParent(parent,false);
+            course.ArenaRadius=8;
+            WorldArt.Shape("Block arena foundation",PrimitiveType.Cube,new Vector3(0,-.58f,0),new Vector3(16.5f,1,18.5f),new Color(.25f,.22f,.47f),course.Arena);
+            WorldArt.Shape("Block arena floor",PrimitiveType.Cube,new Vector3(0,-.12f,0),new Vector3(16,.3f,18),new Color(.39f,.68f,.69f),course.Arena);
+            for(int col=0;col<=8;col++)WorldArt.Shape("Lane seam",PrimitiveType.Cube,new Vector3(-8+col*2,.035f,0),new Vector3(.035f,.01f,18),new Color(.69f,.92f,.85f),course.Arena,false);
+            for(int row=0;row<=9;row++)WorldArt.Shape("Tile seam",PrimitiveType.Cube,new Vector3(0,.035f,-9+row*2),new Vector3(16,.01f,.035f),new Color(.69f,.92f,.85f),course.Arena,false);
+            foreach(int side in new[]{-1,1}) {
+                WorldArt.Shape("Arena edge ribbon",PrimitiveType.Cube,new Vector3(side*8.12f,.03f,0),new Vector3(.22f,.13f,18.4f),GameCatalog.Cream,course.Arena,false);
+                WorldArt.Shape("Wave gate post",PrimitiveType.Cylinder,new Vector3(side*8.7f,2.5f,12),new Vector3(.6f,2.5f,.6f),GameCatalog.Mint,parent,false);
+            }
+            WorldArt.Shape("Wave gate header",PrimitiveType.Cube,new Vector3(0,5.3f,12),new Vector3(18,.65f,.7f),GameCatalog.Cream,parent,false);
+            WorldArt.Sign("PARCEL PANIC",new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink);
+            course.BlockDash=course.Root.AddComponent<BlockDashArena>();course.BlockDash.Initialize(match);
         }
         static CourseHazard Hazard(string name, Vector3 pos, CourseHazard.Motion motion, float speed)
         {
