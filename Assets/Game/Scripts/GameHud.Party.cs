@@ -125,10 +125,7 @@ namespace TumbleCircuit
             LobbyText(page,draft.mode=="endless"?"ENDLESS USES PARCEL PANIC":"SELECT A ROUND TO CHOOSE ITS MAP",830,290,710,31,18,TextAnchor.MiddleRight,tint:mint);
             for(int i=0;i<draft.playlist.Length;i++){
                 int round=i;var course=GameCatalog.Courses[draft.playlist[i]];
-                var card=LobbyButton(page,"",440+i%5*224,348+i/5*179,210,162,Color.Lerp(course.Color,new Color(.14f,.30f,.50f),.4f),()=>PartyMapPicker(round));card.name="Round "+(i+1);card.interactable=draft.mode!="endless";
-                LobbyText(card.transform,"ROUND "+(i+1),10,10,190,31,18,tint:lobbyYellow);
-                LobbyText(card.transform,course.Name,12,51,186,62,23);
-                LobbyText(card.transform,draft.mode=="endless"?"ENDLESS":course.Kind==CourseKind.Race?"RACE  ›":"SURVIVAL  ›",10,119,190,32,17);
+                var card=CourseCard(page,draft.playlist[i],440+i%5*224,348+i/5*179,210,162,()=>PartyMapPicker(round),false,"ROUND "+(i+1));card.name="Round "+(i+1);card.interactable=draft.mode!="endless";
             }
             LobbyButton(page,"− ROUND",440,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length>1;
             LobbyButton(page,"+ ROUND",700,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length<10;
@@ -142,12 +139,7 @@ namespace TumbleCircuit
             var courses=Enumerable.Range(0,GameCatalog.Courses.Length).Where(i=>draft.mode!="teams"||MatchDirector.SupportsTeams(i)).ToArray();
             for(int n=0;n<courses.Length;n++){
                 int id=courses[n];var course=GameCatalog.Courses[id];bool selected=draft.playlist[round]==id;
-                var tile=LobbyButton(page,"",50+n%4*379,170+n/4*291,360,263,Color.Lerp(course.Color,new Color(.13f,.27f,.46f),.45f),()=>{draft.playlist[round]=id;RouteDraftScreen();});tile.name="Choose map "+id;
-                if(selected)tile.GetComponent<LobbyPanel>().Border=lobbyYellow;
-                LobbyText(tile.transform,course.Kind==CourseKind.Race?"RACE":"SURVIVAL",20,17,320,36,21,tint:lobbyYellow);
-                LobbyText(tile.transform,course.Name,23,71,314,67,31);
-                LobbyText(tile.transform,course.Subtitle,23,151,314,58,20);
-                LobbyText(tile.transform,selected?"SELECTED":"SELECT MAP  ›",20,221,320,29,20,tint:mint);
+                var tile=CourseCard(page,id,50+n%4*379,170+n/4*291,360,263,()=>{draft.playlist[round]=id;RouteDraftScreen();},selected);tile.name="Choose map "+id;
             }
             LobbyText(page,draft.mode=="teams"?"Maps that support team play are shown.":"Pick a map for this round. You can use a map more than once.",55,809,1470,57,24);
         }

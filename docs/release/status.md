@@ -74,3 +74,7 @@ Parcel Panic Endless now supports solo/bot practice and private dedicated play, 
 ### Private party UI checkpoint — 8 September
 
 Create/join panels, real equipped-character roster previews, ready/team states, code sharing and explicit mode/map selection now share the lobby presentation. All 61 PlayMode checks passed, followed by both focused UI checks including 32-member pagination. The signed native app verified creation, saved map selection and six-member team/readiness updates. Final visual fixes remove the background bleed and retain the host marker in teams. Evidence and limits: `docs/release/private-party-ui-verification-2026-09-08.md`. Full social features, authored map previews, remaining modes and release preparation are still outstanding.
+
+### Course preview checkpoint — 8 September
+
+All seven courses now have actual in-engine preview images in local selection, private map selection, and private round cards. The local selector shares the main lobby's presentation and explicitly disables unsupported team practice. Three focused UI checks and a signed native build pass; native selection-to-course launch and private route save were verified. Evidence: `docs/release/course-preview-verification-2026-09-08.md`. These previews show the current environment art; distinct race-world art, remaining mode families, production hosting and store preparation are still pending.

@@ -114,23 +114,6 @@ namespace TumbleCircuit
             Label(page, subtitle, 67, 210, 1400, 55, 21, mint);
             Button(page, "← BACK", 65, 772, 200, 58, cream, Home, 21);
         }
-        public void CourseSelect()
-        {
-            FullPage("PICK YOUR ROUTE", "Choose a course, practice with bots, or run a three-round Grand Prix.");
-            for (int i = 0; i < GameCatalog.Courses.Length; i++)
-            {
-                int index = i; var c = GameCatalog.Courses[i]; float x = 65 + (i % 4) * 370, y = 294 + (i / 4) * 165;
-                var tile = Box(page, x, y, 348, 143, selectedCourse == i ? c.Color : new Color(.16f, .25f, .35f));
-                Label(tile, (i + 1).ToString("00") + " / " + c.Kind.ToString().ToUpperInvariant(), 22, 17, 420, 25, 16, selectedCourse == i ? ink : mint);
-                Button(tile, c.Name, 12, 52, 324, 65, selectedCourse == i ? c.Color : cream, () => { selectedCourse = index; CourseSelect(); }, 22);
-            }
-            Button(page, "BOTS: " + selectedBots, 65, 654, 270, 60, cream, () => { selectedBots = selectedBots == 0 ? 7 : selectedBots == 7 ? 15 : selectedBots == 15 ? 31 : 0; CourseSelect(); });
-            Button(page, "PRACTICE →", 380, 654, 350, 60, mint, () => game.StartMatch(PlayMode.Practice, selectedCourse, selectedBots));
-            Button(page, "GRAND PRIX →", 770, 654, 350, 60, orange, () => game.StartMatch(PlayMode.GrandPrix, selectedCourse, selectedBots, selectedRounds));
-            Button(page, "ROUNDS: " + selectedRounds, 1160, 654, 350, 60, cream, () => { selectedRounds = selectedRounds % 3 + 1; CourseSelect(); });
-            Button(page,"TEAM PRACTICE →",1110,773,410,65,mint,()=>game.StartMatch(PlayMode.Teams,selectedCourse,Mathf.Max(3,selectedBots),1),23);
-            Footer("LOCAL ROUTES  /  Practice and Grand Prix don't award online progression. Grand Prix scores placement across its playlist.");
-        }
         public void Garage()
         {
             FullPage("THE GARAGE", "Choose your courier's paint. Every finish brings more bolts. All paints have identical movement.");

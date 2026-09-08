@@ -20,6 +20,15 @@ namespace TumbleCircuit
         {
             for(int i=0;i<30;i++)yield return null;
             var game=MatchDirector.Instance;
+            if(Environment.GetEnvironmentVariable("TC_ART_COURSE")=="all") {
+                yield return CaptureCourseCards(game);
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(0);
+#else
+                Application.Quit(0);
+#endif
+                yield break;
+            }
             if(int.TryParse(Environment.GetEnvironmentVariable("TC_ART_COURSE"),out int course)&&course>=0&&course<GameCatalog.Courses.Length)
             {
                 game.StartMatch(PlayMode.Practice,course,15);
@@ -90,6 +99,32 @@ namespace TumbleCircuit
 #else
             Application.Quit(0);
 #endif
+        }
+        IEnumerator CaptureCourseCards(MatchDirector game)
+        {
+            string folder=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");Directory.CreateDirectory(folder);
+            Vector3[] positions={new Vector3(15,15,0),new Vector3(15,15,12),new Vector3(14,16,13),new Vector3(15,17,-21),new Vector3(16,15,-19),new Vector3(16,18,16),new Vector3(13,13,18)};
+            Vector3[] targets={new Vector3(0,.5f,34),new Vector3(0,.5f,44),new Vector3(0,.5f,44),Vector3.zero,new Vector3(0,1,2),new Vector3(0,-1,52),new Vector3(0,1,48)};
+            var target=new RenderTexture(768,432,24,RenderTextureFormat.ARGB32);target.Create();
+            var picture=new Texture2D(768,432,TextureFormat.RGB24,false);var previous=RenderTexture.active;
+            try {
+                for(int course=0;course<GameCatalog.Courses.Length;course++) {
+                    game.StartMatch(PlayMode.Practice,course,0);game.enabled=false;
+                    foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))canvas.gameObject.SetActive(false);
+                    foreach(var runner in game.Runners)runner.gameObject.SetActive(false);
+                    yield return null;
+                    foreach(var hazard in game.Course.Hazards)hazard.ApplyMotion(2.4f);
+                    if(game.Course.BlockDash)game.Course.BlockDash.Advance(6,false);
+                    if(game.Course.Rush)game.Course.Rush.Advance(2.4f,false);
+                    var camera=game.Camera;camera.transform.position=positions[course];camera.transform.LookAt(targets[course]);camera.fieldOfView=52;camera.aspect=16f/9;camera.targetTexture=target;
+                    for(int warmup=0;warmup<3;warmup++)yield return null;
+                    RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
+                    RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,768,432),0,0);picture.Apply();
+                    File.WriteAllBytes(Path.Combine(folder,"Course"+course+".png"),picture.EncodeToPNG());
+                    Debug.Log("TC_COURSE_CARD_CAPTURED "+course+" "+GameCatalog.Courses[course].Name);
+                    camera.targetTexture=null;
+                }
+            }finally{RenderTexture.active=previous;game.Camera.targetTexture=null;Destroy(picture);target.Release();Destroy(target);}
         }
     }
 }
