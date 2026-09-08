@@ -3,7 +3,7 @@ Shader "Tumble Circuit/Garden Surface"
     Properties
     {
         [MainColor] _BaseColor("Body color", Color) = (1,0.58,0.33,1)
-        _ShadeColor("Soft shadow tint", Color) = (0.64,0.72,0.85,1)
+        _ShadeColor("Soft shadow tint", Color) = (0.82,0.87,0.97,1)
         _RimColor("Warm edge light", Color) = (1,0.87,0.76,1)
         _AccentColor("Secondary color", Color) = (.6,.75,.3,1)
         _Kind("Surface type", Float) = 0
@@ -46,7 +46,7 @@ Shader "Tumble Circuit/Garden Surface"
             return lerp(lerp(Hash(i),Hash(i+float2(1,0)),f.x),lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
         }
         half3 Surface(float3 p,half3 n) {
-            float broad=Noise(p.xz*.28),fine=Noise(p.xz*14);
+            float broad=Noise(p.xz*.28),fine=Noise(p.xz*5);
             half3 c=lerp(_BaseColor.rgb,_AccentColor.rgb,broad);
             if(_Kind<.5) {
                 c*=lerp(1,.87+fine*.20,_DetailStrength);
@@ -55,13 +55,14 @@ Shader "Tumble Circuit/Garden Surface"
             } else if(_Kind<1.5) {
                 float2 cell=floor((p.xz+float2(8,9))*.5);
                 float2 edge=min(frac((p.xz+float2(8,9))*.5),1-frac((p.xz+float2(8,9))*.5));
-                float seam=1-smoothstep(.007,.017,min(edge.x,edge.y));
-                c*=.93+Hash(cell)*.12+fine*.025;
-                c=lerp(c,half3(.35,.44,.39),seam*.52);
+                float edgeDistance=min(edge.x,edge.y);
+                float seam=1-smoothstep(.008,.018+fwidth(edgeDistance),edgeDistance);
+                c*=.95+Hash(cell)*.08+fine*.012;
+                c=lerp(c,_CliffColor.rgb*.75,seam*.24);
             } else if(_Kind<2.5) {
                 c*=.87+Noise(p.xz*.8+p.y)*.18;
                 c*=.96+.04*sin(p.y*16+Noise(p.xz)*3);
-            } else if(_Kind<3.5) c*=lerp(1,.86+fine*.12+max(0,n.y)*.12,_DetailStrength);
+            } else if(_Kind<3.5) c*=lerp(1,.86+Noise(p.xz*1.4)*.12+max(0,n.y)*.12,_DetailStrength);
             else if(_Kind<4.5) {
                 float grain=sin(p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5)*.5+.5;
                 c=lerp(_BaseColor.rgb,_AccentColor.rgb,Hash(float2(floor(p.z+.5),0))*.7);
@@ -86,6 +87,7 @@ Shader "Tumble Circuit/Garden Surface"
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -111,7 +113,9 @@ Shader "Tumble Circuit/Garden Surface"
                     light+=SoftLight(GetAdditionalLight(lightIndex,input.positionWS,half4(1,1,1,1)),normal);
                 LIGHT_LOOP_END
                 #endif
-                half3 ambient=max(SampleSH(normal),half3(0.10,0.10,0.10));
+                AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(input.positionCS));
+                half3 ambient=max(SampleSH(normal),half3(.16,.18,.22))*ao.indirectAmbientOcclusion;
+                light*=ao.directAmbientOcclusion;
                 half3 color=Surface(input.positionWS,normal)*(ambient*_ShadeColor.rgb+light*0.68);
                 half edge=pow(1-saturate(dot(normal,view)),3)*_Rim;
                 color+=_RimColor.rgb*edge*saturate(dot(normal,main.direction)*0.5+0.5);

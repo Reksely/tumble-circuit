@@ -12,9 +12,9 @@ namespace TumbleCircuit
             var sky=Resources.Load<Shader>("FestivalSky");
             if(sky){RenderSettings.skybox=new Material(sky);camera.clearFlags=CameraClearFlags.Skybox;}
             RenderSettings.ambientMode=AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor=new Color(.43f,.57f,.72f);
-            RenderSettings.ambientEquatorColor=new Color(.31f,.38f,.45f);
-            RenderSettings.ambientGroundColor=new Color(.16f,.20f,.27f);
+            RenderSettings.ambientSkyColor=new Color(.50f,.62f,.76f);
+            RenderSettings.ambientEquatorColor=new Color(.37f,.46f,.56f);
+            RenderSettings.ambientGroundColor=new Color(.23f,.30f,.40f);
             RenderSettings.fogColor=new Color(.65f,.80f,.87f);
             var fill=new GameObject("Soft storybook fill").AddComponent<Light>();fill.transform.SetParent(owner);fill.type=LightType.Directional;
             fill.intensity=.7f;fill.color=new Color(.82f,.90f,1);fill.shadows=LightShadows.None;fill.transform.rotation=Quaternion.Euler(25,145,0);
@@ -24,9 +24,9 @@ namespace TumbleCircuit
             camera.allowHDR=true;
             var volume=new GameObject("Festival color and bloom").AddComponent<Volume>();volume.transform.SetParent(owner);volume.isGlobal=true;
             volume.profile=ScriptableObject.CreateInstance<VolumeProfile>();
-            var tone=volume.profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.ACES);
-            var bloom=volume.profile.Add<Bloom>(true);bloom.threshold.Override(1.1f);bloom.intensity.Override(.12f);bloom.scatter.Override(.45f);
-            var color=volume.profile.Add<ColorAdjustments>(true);color.postExposure.Override(.2f);color.contrast.Override(8);color.saturation.Override(8);
+            var tone=volume.profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.Neutral);
+            var bloom=volume.profile.Add<Bloom>(true);bloom.threshold.Override(1.1f);bloom.intensity.Override(.10f);bloom.scatter.Override(.45f);
+            var color=volume.profile.Add<ColorAdjustments>(true);color.postExposure.Override(0);color.contrast.Override(4);color.saturation.Override(4);
         }
         public static void Showcase(Transform root)
         {

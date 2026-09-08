@@ -1,5 +1,9 @@
 # Release evidence ledger
 
+### Graphics and obstacle pacing — 8 September 2026
+
+The signed `20260908-garden-pace` client and matching two-slot local server allocator are deployed. Moving course hazards and block waves are 20% slower, warnings and wave spacing are longer, and standard round limits are extended while player movement stays unchanged. The visual pass adds softer shading, functional desktop SSAO in the custom shaders, more colorful sky/water, quieter paving, textured banks and grouped Blender-authored shrubs/flowers. Nine focused Unity checks pass; the final build and signature checks passed, actual renders were inspected, and the connected native lobby shows the owner's preserved profile. This remains an incremental polish pass. Details and limits: [graphics and pacing](graphics-and-pacing-2026-09-08.md).
+
 ### Bot decisions and leaving spectate — 8 September, 20:40 UTC
 
 Public Play now leaves an existing playing public room and starts a fresh queue, correcting the owner-reported spectate loop. Explicit Leave Match releases membership; old match receipts remain available and departed entry tickets are denied. Bot destination awareness, collection reservations, tall-gate routing and floor probes are improved. Two focused Unity checks and three targeted backend checks passed; the signed combined build passed. The backend is live, a second local server slot runs on UDP 57772, and the owner's player was relaunched from `Builds/releases/20260908-bot-and-leave/Tumble Circuit.app` with the existing profile. Details and verification limits: `docs/release/bot-intent-and-leaving-2026-09-08.md`.

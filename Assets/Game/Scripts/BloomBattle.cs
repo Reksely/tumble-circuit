@@ -18,7 +18,7 @@ namespace TumbleCircuit
     public sealed partial class BloomBattle : MonoBehaviour
     {
         public const int PickupCount=4,AttackCost=8,MaxPlayers=8;
-        public const float WarningTime=1,AttackDuration=8,PickupInterval=6,RoundSeconds=180;
+        public const float WarningTime=1.5f,AttackDuration=8,PickupInterval=6,RoundSeconds=180;
         readonly BattleSideState[] sides=new BattleSideState[2];
         readonly BlockDashArena[] courts=new BlockDashArena[2];
         readonly TeamSurvival[] revival=new TeamSurvival[2];

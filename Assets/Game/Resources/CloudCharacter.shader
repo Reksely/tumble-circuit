@@ -3,7 +3,7 @@ Shader "Tumble Circuit/Cloud Character"
     Properties
     {
         [MainColor] _BaseColor("Body color", Color) = (1,0.58,0.33,1)
-        _ShadeColor("Soft shadow tint", Color) = (0.64,0.72,0.85,1)
+        _ShadeColor("Soft shadow tint", Color) = (0.82,0.87,0.97,1)
         _RimColor("Warm edge light", Color) = (1,0.87,0.76,1)
         _Wrap("Light wrap", Range(0,1)) = 0.35
         _Rim("Edge softness", Range(0,0.3)) = 0.09
@@ -48,6 +48,7 @@ Shader "Tumble Circuit/Cloud Character"
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -73,7 +74,9 @@ Shader "Tumble Circuit/Cloud Character"
                     light+=SoftLight(GetAdditionalLight(lightIndex,input.positionWS,half4(1,1,1,1)),normal);
                 LIGHT_LOOP_END
                 #endif
-                half3 ambient=max(SampleSH(normal),half3(0.10,0.10,0.10));
+                AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(input.positionCS));
+                half3 ambient=max(SampleSH(normal),half3(.16,.18,.22))*ao.indirectAmbientOcclusion;
+                light*=ao.directAmbientOcclusion;
                 half3 color=_BaseColor.rgb*(ambient*_ShadeColor.rgb+light*0.68);
                 half edge=pow(1-saturate(dot(normal,view)),3)*_Rim;
                 color+=_RimColor.rgb*edge*saturate(dot(normal,main.direction)*0.5+0.5);

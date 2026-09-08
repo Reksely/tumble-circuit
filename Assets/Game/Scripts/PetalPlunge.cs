@@ -12,7 +12,7 @@ namespace TumbleCircuit
     public sealed partial class PetalPlunge:MonoBehaviour
     {
         public const int Layers=3,HexRings=8,TilesPerLayer=1+3*HexRings*(HexRings+1),TileCount=Layers*TilesPerLayer,PackedBytes=(TileCount+1)/2;
-        public const float Radius=1.4f,LayerGap=4.5f,WarningSeconds=1.6f,RoundSeconds=90,StateQuantum=.125f;
+        public const float Radius=1.4f,LayerGap=4.5f,WarningSeconds=2,RoundSeconds=105,StateQuantum=.15625f;
         public int PlayableRings{get;private set;}
         public int PlayableTiles=>1+3*PlayableRings*(PlayableRings+1);
         const float Spacing=1.46f;

@@ -7,7 +7,7 @@ namespace TumbleCircuit
     public sealed class BlockRushCourse : MonoBehaviour
     {
         public const int TileCount=14;
-        public const float CollapseDelay=.65f, RecoveryDelay=4.65f;
+        public const float CollapseDelay=.95f, RecoveryDelay=4.95f;
         readonly Transform[] tiles=new Transform[TileCount];
         readonly BoxCollider[] floors=new BoxCollider[TileCount];
         readonly float[] activated=new float[TileCount];
@@ -63,7 +63,7 @@ namespace TumbleCircuit
             }
             previousTime=elapsed;
         }
-        static float LaserX(int i,float t)=>Mathf.Sin(t*(i==0?.8f:1.2f)+i)*4;
+        static float LaserX(int i,float t)=>Mathf.Sin(t*(i==0?.64f:.96f)+i)*4;
         public bool NearLaser(Vector3 p,float distance)
         {
             foreach(var laser in lasers)if(laser.position.z>p.z&&laser.position.z-p.z<distance&&Mathf.Abs(laser.position.x-p.x)<3)return true;

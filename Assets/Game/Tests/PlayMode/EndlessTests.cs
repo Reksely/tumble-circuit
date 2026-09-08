@@ -54,8 +54,9 @@ namespace TumbleCircuit.Tests
             game.Profile.endlessBestTicks=prior;ProfileStore.Save(game.Profile);yield return null;
         }
         [UnityTest] public IEnumerator WaveScheduleContinuesBeyondOldAndUshortLimitsWithBoundedGeometry() {
-            foreach(int id in new[]{0,19,127,128,999,65535,70000}) {
+            foreach(int id in new[]{0,1,18,19,20,127,128,999,65535,70000}) {
                 float time=BlockDashArena.StartTime(id)+.05f;Assert.AreEqual(id,BlockDashArena.WaveAtTime(time));
+                Assert.AreEqual(id-1,BlockDashArena.WaveAtTime(BlockDashArena.StartTime(id)-.05f));
                 game.Course.BlockDash.Advance(time,false);Assert.AreEqual(id+1,game.Course.BlockDash.WaveNumber);
                 var states=game.Course.BlockDash.Capture();Assert.LessOrEqual(states.Length,BlockDashArena.MaxActiveWaves);
                 Assert.IsTrue(states.Any(w=>w.Id==id));Assert.LessOrEqual(game.Course.BlockDash.ActiveBlocks.Count,72);yield return null;

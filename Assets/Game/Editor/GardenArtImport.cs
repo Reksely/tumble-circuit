@@ -26,6 +26,27 @@ namespace TumbleCircuit.Editor
             if(!positiveSourceY)for(int i=0;i<triangles.Length;i+=3){int swap=triangles[i+1];triangles[i+1]=triangles[i+2];triangles[i+2]=swap;}
             mesh.vertices=vertices;mesh.normals=normals;mesh.tangents=tangents;mesh.triangles=triangles;
         }
+        // Reuse a crown already authored in Blender as a low rounded bank shrub.
+        // This creates a reusable prop from the original asset, without new procedural modeling.
+        public static void ExtractMeadowShrub(GameObject source)
+        {
+            MeshFilter crown=null;
+            foreach(var f in source.GetComponentsInChildren<MeshFilter>())if(f.name.StartsWith("Rounded tree crown")){crown=f;break;}
+            if(!crown)return;
+            var mesh=new Mesh{name="Meadow shrub"};
+            mesh.CombineMeshes(new[]{new CombineInstance{mesh=crown.sharedMesh,transform=crown.transform.localToWorldMatrix}},true,true);
+            var bounds=mesh.bounds;var vertices=mesh.vertices;
+            float scale=1/Mathf.Max(.01f,bounds.size.y);
+            for(int i=0;i<vertices.Length;i++)vertices[i]=(vertices[i]-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z))*scale;
+            mesh.vertices=vertices;mesh.RecalculateBounds();
+            const string path="Assets/Game/Art/Meshes/MeadowShrub.asset";
+            var saved=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if(saved){EditorUtility.CopySerialized(mesh,saved);Object.DestroyImmediate(mesh);mesh=saved;EditorUtility.SetDirty(saved);}
+            else AssetDatabase.CreateAsset(mesh,path);
+            var prop=new GameObject("MeadowShrub");prop.AddComponent<MeshFilter>().sharedMesh=mesh;
+            prop.AddComponent<MeshRenderer>().sharedMaterial=crown.GetComponent<MeshRenderer>().sharedMaterial;
+            PrefabUtility.SaveAsPrefabAsset(prop,"Assets/Game/Resources/MeadowShrub.prefab");Object.DestroyImmediate(prop);
+        }
         public static GameObject BuildPrefabSource(GameObject source,string name)
         {
             var groups=new Dictionary<Material,List<CombineInstance>>();

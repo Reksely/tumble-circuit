@@ -92,6 +92,7 @@ namespace TumbleCircuit
             if(course.Petal)pondRoot.localScale=new Vector3(1.7f,1,1.7f);
             if(pond)PondGarden.ApplyArena(course.Arena);
             if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            foreach(var hazard in course.Hazards)hazard.Speed*=.8f;
             return course;
         }
         static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)

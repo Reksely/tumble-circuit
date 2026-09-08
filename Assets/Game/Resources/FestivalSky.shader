@@ -1,6 +1,6 @@
 Shader "TumbleCircuit/FestivalSky"
 {
-    Properties { _Zenith("Zenith",Color)=(.16,.43,.72,1) _Horizon("Horizon",Color)=(.77,.89,.92,1) _Nadir("Below",Color)=(.32,.55,.69,1) }
+    Properties { _Zenith("Zenith",Color)=(.07,.35,.74,1) _Horizon("Horizon",Color)=(.52,.81,.94,1) _Nadir("Below",Color)=(.12,.43,.66,1) }
     SubShader {
         Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" "RenderPipeline"="UniversalPipeline" }
         Cull Off ZWrite Off

@@ -26,24 +26,24 @@ namespace TumbleCircuit
         public int WaveNumber {get;private set;}
         public IReadOnlyList<DashBlock> ActiveBlocks=>waves.SelectMany(w=>w.Cells).Where(b=>b&&b.gameObject.activeSelf).ToArray();
         public void Initialize(MatchDirector director,bool rush=false,int team=-1) {match=director;IsRush=rush;TeamFilter=team;}
-        public static float RushStart(int id)=>2+(id/3)*5.5f+(id%3)*.7f;
-        public static float RushSpeed(int id)=>4+(id%3)*.9f;
+        public static float RushStart(int id)=>3+(id/3)*6.875f+(id%3)*.875f;
+        public static float RushSpeed(int id)=>(4+(id%3)*.9f)*.8f;
         public static float RushFront(int id)=>id%3==0?36:id%3==1?78:132;
         public static float RushBack(int id)=>id%3==0?8:id%3==1?51:96;
         public static DashBlockKind RushKind(int id,int column,int row)=>CellKind((id/3+id%3)%6,(id*3+2)%5+1,column,row);
         DashBlockKind Cell(int id,int column,int row)=>IsRush?RushKind(id,column,row):Kind(id,column,row);
-        public static float Interval(int id)=>Mathf.Max(2.8f,5.2f-id*.13f);
-        public static float Speed(int id)=>Mathf.Min(8,3.7f+id*.19f);
+        public static float Interval(int id)=>Mathf.Max(2.8f,5.2f-id*.13f)*1.25f;
+        public static float Speed(int id)=>Mathf.Min(8,3.7f+id*.19f)*.8f;
         // Closed-form ramp plus constant spacing: late joins never scan the entire run.
-        public static float StartTime(int id) {int ramp=Mathf.Min(19,Mathf.Max(0,id));return 2+ramp*5.2f-.13f*ramp*(ramp-1)/2+Mathf.Max(0,id-19)*2.8f;}
+        public static float StartTime(int id) {int ramp=Mathf.Min(19,Mathf.Max(0,id));return 3+(ramp*5.2f-.13f*ramp*(ramp-1)/2+Mathf.Max(0,id-19)*2.8f)*1.25f;}
         public static int WaveAtTime(float elapsed) {
-            if(elapsed<2)return -1;
+            if(elapsed<3)return -1;
             if(elapsed<StartTime(19)){int id=0;while(id<18&&StartTime(id+1)<=elapsed)id++;return id;}
-            int latest=19+Mathf.FloorToInt((elapsed-StartTime(19))/2.8f);
+            int latest=19+Mathf.FloorToInt((elapsed-StartTime(19))/3.5f);
             if(StartTime(latest)>elapsed)latest--;else if(StartTime(latest+1)<=elapsed)latest++;
             return latest;
         }
-        float WaveSpeed(int id)=>!IsRush&&match.IsEndless?Mathf.Min(12,Speed(id)+Mathf.Max(0,id-24)*.025f):IsRush?RushSpeed(id):Speed(id);
+        float WaveSpeed(int id)=>!IsRush&&match.IsEndless?Mathf.Min(9.6f,Speed(id)+Mathf.Max(0,id-24)*.02f):IsRush?RushSpeed(id):Speed(id);
         public static int Pattern(int id)=>id%6;
         public static float LaneX(int column)=>(column-3.5f)*CellWidth;
         public static DashBlockKind Kind(int id,int column,int row)

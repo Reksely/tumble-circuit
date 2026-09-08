@@ -47,9 +47,11 @@ namespace TumbleCircuit.Tests
                     game.StartMatch(PlayMode.Practice,9,0);Set(game,"Phase",MatchPhase.Playing);var runner=game.Player;
                     runner.Teleport(new Vector3(0,.1f,0));runner.SetCommand(new RunnerCommand());
                     for(int i=0;i<20;i++)runner.Simulate(.02f);
-                    game.Course.Prism.Advance(6,false);float peak=0;
+                    var wave=PrismPond.Wave(0);float crossing=wave.ActiveStart+wave.Duration*.5f;
+                    float start=crossing-1.45f;game.Course.Prism.Advance(start,false);float peak=0;bool jumped=false;
                     for(int i=1;i<=110;i++) {
-                        float t=6+i*.02f;Set(game,"Elapsed",t);runner.SetCommand(new RunnerCommand{Jump=jump&&t>=6.96f&&t<=7.04f});runner.Simulate(.02f);peak=Mathf.Max(peak,runner.transform.position.y);game.Course.Prism.Advance(t,true);
+                        float t=start+i*.02f;Set(game,"Elapsed",t);bool press=jump&&!jumped&&t>=crossing-.39f;
+                        if(press)jumped=true;runner.SetCommand(new RunnerCommand{Jump=press});runner.Simulate(.02f);peak=Mathf.Max(peak,runner.transform.position.y);game.Course.Prism.Advance(t,true);
                     }
                     Assert.AreEqual(jump,runner.Active);if(jump)Assert.Greater(peak,1.2f);
                     Assert.AreEqual(Vector3.one,game.Course.Arena.localScale);yield return null;

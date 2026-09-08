@@ -99,7 +99,7 @@ namespace TumbleCircuit.Tests
             bool enabled=game.enabled;game.enabled=false;
             try {
                 game.StartMatch(PlayMode.Practice,10,31);Physics.SyncTransforms();
-                for(int i=0;i<4700&&game.Phase!=MatchPhase.Podium;i++) {
+                for(int i=0;i<5500&&game.Phase!=MatchPhase.Podium;i++) {
                     if(game.Phase==MatchPhase.Playing&&game.Player.Active)game.Player.SetCommand(game.Course.Petal.Assist(game.Player));
                     game.SendMessage("FixedUpdate");
                 }
@@ -174,7 +174,7 @@ namespace TumbleCircuit.Tests
             UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="Local course 10").onClick.Invoke();
             Assert.IsFalse(UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="TEAM PRACTICE →").interactable);
             UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="PRACTICE →").onClick.Invoke();yield return null;Assert.AreEqual(10,game.Course.Index);
-            game.ConfigureOnline(Allocation(),0,true);game.Player.Teleport(PetalPlunge.Center(2*PetalPlunge.TilesPerLayer));game.Runners[1].Teleport(PetalPlunge.Center(15));Set(game,"Phase",MatchPhase.Playing);Set(game,"Elapsed",89.99f);game.SendMessage("FixedUpdate");
+            game.ConfigureOnline(Allocation(),0,true);game.Player.Teleport(PetalPlunge.Center(2*PetalPlunge.TilesPerLayer));game.Runners[1].Teleport(PetalPlunge.Center(15));Set(game,"Phase",MatchPhase.Playing);Set(game,"Elapsed",PetalPlunge.RoundSeconds-.01f);game.SendMessage("FixedUpdate");
             Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreEqual(1,game.Winner);game.GoHome();yield return null;
         }
     }

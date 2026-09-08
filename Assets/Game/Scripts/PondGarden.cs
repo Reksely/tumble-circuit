@@ -17,8 +17,8 @@ namespace TumbleCircuit
         static void Materials()
         {
             if(grass)return;
-            grass=Surface("Meadow grass",new Color(.38f,.62f,.35f),new Color(.57f,.76f,.43f),0);
-            grass.SetFloat("_DetailStrength",.18f);grass.SetColor("_CliffColor",new Color(.68f,.68f,.54f));
+            grass=Surface("Meadow grass",new Color(.27f,.57f,.19f),new Color(.49f,.73f,.31f),0);
+            grass.SetFloat("_DetailStrength",.6f);grass.SetColor("_CliffColor",new Color(.68f,.62f,.45f));
             stone=Surface("Garden paving",new Color(.76f,.79f,.65f),new Color(.87f,.85f,.73f),1);
             foundation=Surface("River stone",new Color(.38f,.47f,.44f),new Color(.55f,.62f,.53f),2);
             leaves=Surface("Pond leaves",new Color(.30f,.52f,.35f),new Color(.42f,.66f,.38f),3);
@@ -26,7 +26,7 @@ namespace TumbleCircuit
             leaves.SetFloat("_DetailStrength",.25f);lightLeaves.SetFloat("_DetailStrength",.25f);
             blossoms=WorldArt.Material(new Color(1,.69f,.74f));flowerCenters=WorldArt.Material(new Color(1,.85f,.39f));
             water=new Material(Resources.Load<Shader>("GardenWater")){name="Pond water"};
-            water.SetColor("_BaseColor",new Color(.10f,.55f,.62f));water.SetColor("_ShallowColor",new Color(.39f,.79f,.72f));
+            water.SetColor("_BaseColor",new Color(.045f,.49f,.57f));water.SetColor("_ShallowColor",new Color(.26f,.73f,.72f));
         }
         public static bool Build(Transform root,Camera camera)
         {
@@ -45,11 +45,13 @@ namespace TumbleCircuit
                 var vertices=f.sharedMesh.vertices;
                 foreach(int i in f.sharedMesh.triangles)triangles.Add(root.InverseTransformPoint(f.transform.TransformPoint(vertices[i])));
             }
-            Scatter(root,triangles,"GardenPlant",leaves,241,100,.55f,1.05f);
-            Scatter(root,triangles,"GardenPlant",lightLeaves,359,42,.45f,.85f);
+            Scatter(root,triangles,"GardenPlant",leaves,241,60,.45f,.85f);
+            Scatter(root,triangles,"GardenPlant",lightLeaves,359,35,.40f,.70f);
+            Scatter(root,triangles,"MeadowShrub",leaves,487,20,1.7f,2.8f);
+            Scatter(root,triangles,"MeadowShrub",lightLeaves,541,16,1.3f,2.2f);
             Scatter(root,triangles,"SoftBlock",foundation,719,28,.45f,.85f);
-            Scatter(root,triangles,"BloomPickup",blossoms,811,32,.7f,1.15f,"BloomPetals","Pond blossoms");
-            Scatter(root,triangles,"BloomPickup",flowerCenters,811,32,.7f,1.15f,"BloomCenter","Pond flower centers");
+            Scatter(root,triangles,"BloomPickup",blossoms,811,58,.85f,1.3f,"BloomPetals","Pond blossoms");
+            Scatter(root,triangles,"BloomPickup",flowerCenters,811,58,.85f,1.3f,"BloomCenter","Pond flower centers");
             return true;
         }
         public static void ApplyArena(Transform arena)
@@ -89,7 +91,16 @@ namespace TumbleCircuit
                 float size=Mathf.Lerp(min,max,(float)random.NextDouble());
                 var scale=asset=="SoftBlock"?new Vector3(size,size*.6f,size):Vector3.one*size;
                 var matrix=Matrix4x4.TRS(new Vector3(x,y+(asset=="BloomPickup"?.12f:-.14f),z),Quaternion.Euler(0,(float)random.NextDouble()*360,0),scale);
-                foreach(var f in filters)pieces.Add(new CombineInstance{mesh=f.sharedMesh,transform=matrix*f.transform.localToWorldMatrix});
+                if(asset=="MeadowShrub") {
+                    // Compose low overlapping clumps from the retained Blender crown.
+                    // The broad silhouette reads as planting instead of isolated upright balls.
+                    for(int lobe=0;lobe<3;lobe++) {
+                        var offset=new Vector3((lobe-1)*.36f,0,lobe==1?.16f:0);
+                        var shape=new Vector3(lobe==1?1.05f:.82f,lobe==1?.68f:.46f,.86f);
+                        var cluster=Matrix4x4.TRS(offset,Quaternion.identity,shape);
+                        foreach(var f in filters)pieces.Add(new CombineInstance{mesh=f.sharedMesh,transform=matrix*cluster*f.transform.localToWorldMatrix});
+                    }
+                }else foreach(var f in filters)pieces.Add(new CombineInstance{mesh=f.sharedMesh,transform=matrix*f.transform.localToWorldMatrix});
                 i++;
             }
             var mesh=new Mesh{name=material.name+" authored foliage batch",indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(pieces.ToArray(),true,true);

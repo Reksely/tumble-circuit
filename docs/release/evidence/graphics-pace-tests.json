@@ -1,0 +1,40 @@
+{
+  "tests": {
+    "TumbleCircuit.Tests.BlockDashTests.EveryWaveHasAnAccessibleRouteAndTheActiveSetIsBounded": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.BlockDashTests.SolidWavePushesAnIdleCourierOffTheFixedFloor": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.BlockRushTests.BridgeCollapsesUnderActualCourierThenRestores": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.BlockRushTests.RaceWavesStayBoundedAndHaveRoutesInsideTheDeck": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.EndlessTests.WaveScheduleContinuesBeyondOldAndUshortLimitsWithBoundedGeometry": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.GardenPresentationTests.PondDressingUsesAuthoredMeshesWithoutChangingArenaCollision": {
+      "result": "Passed",
+      "evidence": "graphics-pace-refined-tests.xml"
+    },
+    "TumbleCircuit.Tests.PetalPlungeTests.AnIdleCourierConsumesThreeFloorsAndFallsThroughTheirPermanentHoles": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.PetalPlungeTests.LateReplicaRestoresHolesWarningsAndLowerTierVisibilityWithoutOwningCollision": {
+      "result": "Passed",
+      "evidence": "graphics-pace-tests.xml"
+    },
+    "TumbleCircuit.Tests.PrismPondTests.AnActualJumpClearsARibbonThatEliminatesAnIdleCourier": {
+      "result": "Passed",
+      "evidence": "graphics-pace-refined-tests.xml"
+    }
+  }
+}

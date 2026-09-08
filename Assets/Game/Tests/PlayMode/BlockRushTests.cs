@@ -23,7 +23,7 @@ namespace TumbleCircuit.Tests
         void Settle(Vector3 p) {game.Player.Teleport(p);game.Player.SetCommand(new RunnerCommand());Physics.SyncTransforms();for(int i=0;i<20;i++)game.Player.Simulate(1f/60);}
         [Test] public void RaceWavesStayBoundedAndHaveRoutesInsideTheDeck() {
             Assert.AreEqual(6,game.Course.Index);Assert.AreEqual(CourseKind.Race,game.Course.Kind);Assert.IsTrue(game.Course.BlockDash.IsRush);
-            game.Course.BlockDash.Advance(2,false);
+            game.Course.BlockDash.Advance(BlockDashArena.RushStart(0),false);
             Assert.IsTrue(game.Course.BlockDash.ActiveBlocks.Any(b=>b.Bit==0));Assert.IsTrue(game.Course.BlockDash.ActiveBlocks.Any(b=>b.Bit==7),"Walls must cover the deck edges as well as the assisted route.");
             for(int id=0;id<128;id++)Assert.IsTrue(Enumerable.Range(1,6).Any(c=>BlockDashArena.RushKind(id,c,0)==DashBlockKind.Empty&&BlockDashArena.RushKind(id,c,1)==DashBlockKind.Empty));
             for(float t=0;t<91;t+=.05f)Assert.LessOrEqual(Enumerable.Range(0,128).Count(id=>BlockDashArena.RushStart(id)<=t&&BlockDashArena.RushFront(id)-(t-BlockDashArena.RushStart(id))*BlockDashArena.RushSpeed(id)>=BlockDashArena.RushBack(id)),BlockDashArena.RushMaxActiveWaves);
@@ -39,7 +39,7 @@ namespace TumbleCircuit.Tests
         [UnityTest] public IEnumerator BridgeCollapsesUnderActualCourierThenRestores() {
             Settle(new Vector3(0,.1f,41.5f));Assert.IsTrue(game.Player.Grounded);
             var rush=game.Course.Rush;rush.Advance(1,true);Assert.Greater(rush.Capture(1)[3],0);
-            rush.Advance(1.7f,true);Physics.SyncTransforms();
+            rush.Advance(1+BlockRushCourse.CollapseDelay+.05f,true);Physics.SyncTransforms();
             Assert.IsFalse(Physics.Raycast(new Vector3(0,1,41.5f),Vector3.down,2,~0,QueryTriggerInteraction.Ignore),"Collapsed bridge must remove its collision.");
             game.Player.SetCommand(new RunnerCommand());for(int i=0;i<55;i++)game.Player.Simulate(.04f);
             Assert.Less(game.Player.transform.position.z,5,"A falling racer must respawn instead of being eliminated.");Assert.IsTrue(game.Player.Active);
@@ -48,7 +48,7 @@ namespace TumbleCircuit.Tests
         }
         [UnityTest] public IEnumerator RibbonLaserRespawnsAtTheEarnedCheckpoint() {
             game.Player.Checkpoint=1;game.Player.RespawnPoint=new Vector3(0,.2f,49.5f);
-            Settle(new Vector3(Mathf.Sin(.8f)*4,.1f,65));game.Course.Rush.Advance(1,true);
+            Settle(new Vector3(Mathf.Sin(.64f)*4,.1f,65));game.Course.Rush.Advance(1,true);
             Assert.AreEqual(49.5f,game.Player.transform.position.z,.1f);Assert.AreEqual(1,game.Player.Checkpoint);Assert.IsTrue(game.Player.Active);yield return null;
         }
         [UnityTest] public IEnumerator DangerBlockConsumesContactAfterCheckpointRespawn() {

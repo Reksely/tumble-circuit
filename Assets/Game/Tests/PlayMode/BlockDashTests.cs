@@ -37,7 +37,8 @@ namespace TumbleCircuit.Tests
         [UnityTest] public IEnumerator SolidWavePushesAnIdleCourierOffTheFixedFloor()
         {
             var arena=game.Course.BlockDash;Settle(new Vector3(-7,.1f,0));
-            for(int i=0;i<230&&game.Player.Active;i++){arena.Advance(2+i*.04f,true);game.Player.Simulate(.04f);}
+            float start=BlockDashArena.StartTime(0),duration=(BlockDashArena.Front-BlockDashArena.Back)/BlockDashArena.Speed(0)+2;
+            for(int i=0;i<duration/.04f&&game.Player.Active;i++){arena.Advance(start+i*.04f,true);game.Player.Simulate(.04f);}
             Assert.IsTrue(game.Player.Eliminated,"An idle courier in a blocked column must be pushed off, not tunnel through the wave.");
             Assert.AreEqual(Vector3.one,game.Course.Arena.localScale,"Block Dash has a fixed floor.");
             yield return null;

@@ -48,6 +48,7 @@ namespace TumbleCircuit.Editor
                 importer.importCameras = false; importer.importLights = false; importer.SaveAndReimport();
                 var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (!source) continue;
+                if(name=="MeadowLobby")GardenArtImport.ExtractMeadowShrub(source);
                 var instance = UnityEngine.Object.Instantiate(source); instance.name = name;
                 if(name=="PierSet")PierArtImport.ApplyPalette(instance);
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())

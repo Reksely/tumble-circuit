@@ -19,7 +19,7 @@ namespace TumbleCircuit
     // Immutable time-based hazards. Only the server applies contacts; replicas reconstruct visuals.
     public sealed partial class PrismPond : MonoBehaviour
     {
-        public const float WarningSeconds=1.25f,RoundSeconds=90,HalfWidth=9,GapHalfWidth=2;
+        public const float WarningSeconds=1.65f,RoundSeconds=105,HalfWidth=9,GapHalfWidth=2;
         const float BodyRadius=.36f,BodyHeight=1.7f,BeamHalfWidth=.16f;
         MatchDirector match;
         readonly Dictionary<int,Vector3> previousPositions=new Dictionary<int,Vector3>();
@@ -31,11 +31,11 @@ namespace TumbleCircuit
         public static PrismWave Wave(int id)
         {
             int pattern=id<2?0:id%4;
-            return new PrismWave{Id=id,Start=3+id*6.5f,Duration=Mathf.Max(3.4f,6.4f-id*.1f),
+            return new PrismWave{Id=id,Start=4+id*8.5f,Duration=Mathf.Max(4.25f,8-id*.125f),
                 Pattern=pattern==2?PrismPattern.Wall:pattern==3?PrismPattern.Ring:PrismPattern.Ribbon,
                 Axis=id%2==1?1:(id/4)%2,Gap=((id/4)%3-1)*5};
         }
-        public static int Latest(float time)=>time<3?-1:Mathf.FloorToInt((time-3)/6.5f);
+        public static int Latest(float time)=>time<4?-1:Mathf.FloorToInt((time-4)/8.5f);
         public static string Instruction(PrismPattern pattern)=>pattern==PrismPattern.Wall?"THROUGH THE OPENING":pattern==PrismPattern.Ring?"JUMP THE EXPANDING RING":"JUMP THE LIGHT RIBBON";
         public void Initialize(MatchDirector director){match=director;BuildGarden();}
         public void Advance(float time,bool collide)

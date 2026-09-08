@@ -40,7 +40,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 75 : 90;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 90 : 105;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -215,7 +215,7 @@ namespace TumbleCircuit
                 if(Course.Prism)Course.Prism.Advance(Elapsed,true);
                 if (Course.Kind == CourseKind.Survival)
                 {
-                    float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 15) / 60));
+                    float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:Mathf.Lerp(1, .37f, Mathf.Clamp01((Elapsed - 22) / 68));
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Petal?10:Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
                     else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
