@@ -58,3 +58,7 @@ Mallow adds a second Blender GUI-authored round silhouette, free starter ownersh
 ### Team races — 8 September, 09:34 UTC
 
 All five race courses now support team finish points, whole-team advancement, ties, elimination on falls and early completion once qualifying teams cannot be caught. Custom team playlists can mix races with Parcel Panic. All 48 Unity and 20 backend tests passed. The signed Mac build completed a four-client Petal Rush team match with reconnect in 28.78 seconds, shared placements `[2,2,1,1]` and no private rewards. Protocol v5 requires matching clients and servers. Evidence: `docs/release/team-race-verification-2026-09-08.md`. Other modes, art polish, production hosting and App Store release remain unfinished.
+
+### Creature motion and expressions — 8 September, 09:50 UTC
+
+Both round characters now have blinking, breathing, idle waves, movement/airborne poses, landing squash and celebration. The final 52-test Unity run passed, including visual hand/eye geometry checks, reduced motion, unchanged collision and replicated dive state. The signed Mac build, rendered motion preview and native lobby/touch jump were inspected; 15 practice bots qualified. Evidence: `docs/release/creature-animation-verification-2026-09-08.md`. Full emote/victory content, other modes, environment/interface art, production hosting and App Store release remain unfinished.

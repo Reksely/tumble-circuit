@@ -47,6 +47,7 @@ namespace TumbleCircuit
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);
                 CourierWardrobe.Apply(instance,outfit);
+                instance.gameObject.AddComponent<CourierAnimation>().Initialize();
                 return instance;
             }
             var root = new GameObject("Robot Visual").transform; root.SetParent(parent, false);

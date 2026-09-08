@@ -24,6 +24,7 @@ namespace TumbleCircuit
         public bool Grounded => replica ? replicaGrounded : controller && controller.isGrounded;
         public bool IsLocalHuman => !IsBot && match && Id==match.LocalPlayerId;
         public bool IsBreaking => Stun<=0&&(diveTime>0||dashBurst>0);
+        public bool IsDiving=>replica?replicaDiving:diveTime>0;
         float dashBurst;
         public bool Active => !Qualified && !Eliminated;
         public float Progress => transform.position.z;
@@ -33,10 +34,7 @@ namespace TumbleCircuit
         Vector3 knockback;
         float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime;
         bool hasDived;
-        Transform leftLeg, rightLeg, leftArm, rightArm;
-        Quaternion visualRest, leftLegRest, rightLegRest, leftArmRest, rightArmRest;
-        float animTime;
-        bool replica,replicaGrounded;Vector3 replicaPosition;Quaternion replicaRotation;
+        bool replica,replicaGrounded,replicaDiving;Vector3 replicaPosition;Quaternion replicaRotation;
 
         public void Initialize(MatchDirector game, int id, bool bot, Color paint, Vector3 spawn)
         {
@@ -45,14 +43,6 @@ namespace TumbleCircuit
             controller.center = new Vector3(0, .89f, 0); controller.stepOffset = .28f; controller.skinWidth = .035f; controller.slopeLimit = 48;
             transform.position = spawn; RespawnPoint = spawn;
             Visual = WorldArt.Robot(transform, paint, game.OutfitFor(id));
-            visualRest = Visual.localRotation;
-            foreach (Transform t in Visual.GetComponentsInChildren<Transform>())
-            {
-                if (t.name == "LeftLeg") leftLeg = t; if (t.name == "RightLeg") rightLeg = t;
-                if (t.name == "LeftArm") leftArm = t; if (t.name == "RightArm") rightArm = t;
-            }
-            if (leftLeg) leftLegRest = leftLeg.localRotation; if (rightLeg) rightLegRest = rightLeg.localRotation;
-            if (leftArm) leftArmRest = leftArm.localRotation; if (rightArm) rightArmRest = rightArm.localRotation;
         }
         static string BotName(int id)
         {
@@ -68,8 +58,6 @@ namespace TumbleCircuit
         {
             if(!match) return;
             if(replica) {float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*22);transform.position=Vector3.Lerp(transform.position,replicaPosition,blend);transform.rotation=Quaternion.Slerp(transform.rotation,replicaRotation,blend);}
-            var planar=new Vector2(Velocity.x,Velocity.z);
-            Animate(Active ? Vector2.ClampMagnitude(planar,1) : Vector2.zero,Mathf.Min(Time.deltaTime,.05f));
         }
         public void Simulate(float dt)
         {
@@ -143,22 +131,9 @@ namespace TumbleCircuit
             }
             return result;
         }
-        void Animate(Vector2 input, float dt)
-        {
-            if (!Visual) return;
-            animTime += dt * (input.sqrMagnitude > .01f ? 14 : 2);
-            float stride = input.sqrMagnitude > .01f ? Mathf.Sin(animTime) * 28 : 0;
-            if (leftLeg) leftLeg.localRotation = leftLegRest * Quaternion.Euler(stride, 0, 0);
-            if (rightLeg) rightLeg.localRotation = rightLegRest * Quaternion.Euler(-stride, 0, 0);
-            if (leftArm) leftArm.localRotation = leftArmRest * Quaternion.Euler(-stride * .7f, 0, -8);
-            if (rightArm) rightArm.localRotation = rightArmRest * Quaternion.Euler(stride * .7f, 0, 8);
-            float tilt = diveTime > 0 ? 72 : Stun > 0 ? -25 : 0;
-            Visual.localRotation = Quaternion.Slerp(Visual.localRotation, Quaternion.Euler(tilt, 0, Stun > 0 ? 24 : 0) * visualRest, dt * 12);
-            Visual.localPosition = Vector3.up * (Grounded ? Mathf.Abs(Mathf.Sin(animTime)) * .045f : .04f);
-        }
         public void SetReplica(bool value) {replica=value;controller.enabled=!value;replicaPosition=transform.position;replicaRotation=transform.rotation;}
         public void ApplyReplica(Online.RaceRunnerState state,bool snap) {
-            replicaGrounded=(state.Flags&8)!=0;Qualified=(state.Flags&1)!=0;Eliminated=(state.Flags&2)!=0;Checkpoint=state.Checkpoint;Velocity=state.Velocity;
+            replicaGrounded=(state.Flags&8)!=0;replicaDiving=(state.Flags&16)!=0;Qualified=(state.Flags&1)!=0;Eliminated=(state.Flags&2)!=0;Checkpoint=state.Checkpoint;Velocity=state.Velocity;
             DashCooldown=state.Dash;Stun=state.Stun;replicaPosition=state.Position;replicaRotation=Quaternion.Euler(0,state.Yaw,0);
             if(snap||Vector3.Distance(transform.position,state.Position)>4) {transform.position=replicaPosition;transform.rotation=replicaRotation;}
         }

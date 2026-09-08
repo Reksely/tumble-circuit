@@ -152,7 +152,6 @@ namespace TumbleCircuit
         {
             if (Phase == MatchPhase.Home)
             {
-                if (homeRobot && !Profile.reducedMotion) homeRobot.localPosition = Vector3.up * (Mathf.Sin(Time.time * 1.7f) * .05f);
                 return;
             }
             if (Phase==MatchPhase.Playing) ReadLocalInput();

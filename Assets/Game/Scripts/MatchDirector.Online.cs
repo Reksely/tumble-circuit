@@ -59,7 +59,7 @@ namespace TumbleCircuit
                 BridgeTimers=Course.Rush?Course.Rush.Capture(Elapsed):Array.Empty<float>(),
                 BlockWaves=Course.BlockDash?Course.BlockDash.Capture():Array.Empty<BlockWaveState>(),
                 FinishOrder=Standings.FinishOrder.Select(i=>(byte)i).ToArray(),
-                Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)),
+                Runners=Runners.Select(r=>new RaceRunnerState {Slot=(byte)r.Id,Flags=(byte)((r.Qualified?1:0)|(r.Eliminated?2:0)|(r.IsBot?4:0)|(r.Grounded?8:0)|(r.IsDiving?16:0)),
                     Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
                     Dash=r.DashCooldown,Stun=r.Stun,Score=(ushort)Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id)}).ToArray() };
         }

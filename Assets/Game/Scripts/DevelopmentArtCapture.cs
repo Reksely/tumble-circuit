@@ -48,6 +48,12 @@ namespace TumbleCircuit
                 game.enabled=false;
             }
             yield return null;
+            if(character&&Enum.TryParse<CourierPose>(Environment.GetEnvironmentVariable("TC_ART_POSE"),out var pose))
+                foreach(var animation in FindObjectsByType<CourierAnimation>(FindObjectsSortMode.None)) {
+                    animation.ManualPreview=true;
+                    float blink=Environment.GetEnvironmentVariable("TC_ART_BLINK")=="1"?.04f:1;
+                    animation.RenderPose(pose,8.6f,1.4f,blink);
+                }
             var target=new RenderTexture(1600,900,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=1600f/900;
             foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
@@ -57,10 +63,27 @@ namespace TumbleCircuit
                 canvas.scaleFactor=1;
             }
             Canvas.ForceUpdateCanvases();yield return null;
-            RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
-            var previous=RenderTexture.active;RenderTexture.active=target;
-            var picture=new Texture2D(1600,900,TextureFormat.RGB24,false);picture.ReadPixels(new Rect(0,0,1600,900),0,0);picture.Apply();
-            string path=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,picture.EncodeToPNG());
+            bool animate=character&&Environment.GetEnvironmentVariable("TC_ART_ANIMATION")=="1";
+            string path=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string framesPath=Path.Combine(Path.GetDirectoryName(path),Path.GetFileNameWithoutExtension(path)+"-frames");
+            if(animate)Directory.CreateDirectory(framesPath);
+            var previous=RenderTexture.active;
+            var picture=new Texture2D(1600,900,TextureFormat.RGB24,false);
+            var animations=FindObjectsByType<CourierAnimation>(FindObjectsSortMode.None);
+            CourierPose[] sequence={CourierPose.Idle,CourierPose.Run,CourierPose.Jump,CourierPose.Dive,CourierPose.Fall,CourierPose.Celebrate};
+            for(int frame=0;frame<(animate?180:1);frame++) {
+                if(animate)foreach(var animation in animations) {
+                    animation.ManualPreview=true;
+                    float t=frame/30f,blinkPhase=t%2.4f;
+                    float open=blinkPhase<.18f?1-Mathf.Sin(blinkPhase/.18f*Mathf.PI)*.96f:1;
+                    animation.RenderPose(sequence[frame/30],8.6f,t+1.4f,open,0,false,1f/30);
+                }
+                yield return null;
+                RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
+                RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,1600,900),0,0);picture.Apply();
+                File.WriteAllBytes(animate?Path.Combine(framesPath,"frame-"+frame.ToString("000")+".png"):path,picture.EncodeToPNG());
+                if(animate&&frame==0)File.WriteAllBytes(path,picture.EncodeToPNG());
+            }
             RenderTexture.active=previous;camera.targetTexture=null;Destroy(picture);target.Release();Destroy(target);Debug.Log("TC_ART_CAPTURE_COMPLETE");
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.Exit(0);
