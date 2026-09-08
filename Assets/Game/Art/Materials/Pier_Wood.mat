@@ -25,12 +25,14 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _DetailStrength: 1
     - _Kind: 4
     - _Rim: 0.09
     - _Wrap: 0.45
     m_Colors:
     - _AccentColor: {r: 0.85176474, g: 0.72329414, b: 0.5717647, a: 1}
     - _BaseColor: {r: 0.8235294, g: 0.67058825, b: 0.49019608, a: 1}
+    - _CliffColor: {r: 0.37999994, g: 0.42999998, b: 0.33999997, a: 1}
     - _RimColor: {r: 1, g: 0.87, b: 0.76, a: 1}
     - _ShadeColor: {r: 0.6399999, g: 0.72, b: 0.85, a: 1}
   m_BuildTextureStacks: []

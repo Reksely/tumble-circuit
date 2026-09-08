@@ -7,6 +7,8 @@ Shader "Tumble Circuit/Garden Surface"
         _RimColor("Warm edge light", Color) = (1,0.87,0.76,1)
         _AccentColor("Secondary color", Color) = (.6,.75,.3,1)
         _Kind("Surface type", Float) = 0
+        _DetailStrength("Surface grain", Range(0,1)) = 1
+        _CliffColor("Exposed bank", Color) = (.38,.43,.34,1)
         _Wrap("Light wrap", Range(0,1)) = 0.35
         _Rim("Edge softness", Range(0,0.3)) = 0.09
     }
@@ -17,8 +19,8 @@ Shader "Tumble Circuit/Garden Surface"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            half4 _BaseColor, _ShadeColor, _RimColor, _AccentColor;
-            half _Kind;
+            half4 _BaseColor, _ShadeColor, _RimColor, _AccentColor, _CliffColor;
+            half _Kind, _DetailStrength;
             half _Wrap, _Rim;
         CBUFFER_END
         struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -47,8 +49,8 @@ Shader "Tumble Circuit/Garden Surface"
             float broad=Noise(p.xz*.28),fine=Noise(p.xz*14);
             half3 c=lerp(_BaseColor.rgb,_AccentColor.rgb,broad);
             if(_Kind<.5) {
-                c*=.87+fine*.20;
-                half3 rock=half3(.38,.43,.34)*(0.85+Noise(p.xy*1.3)*.3);
+                c*=lerp(1,.87+fine*.20,_DetailStrength);
+                half3 rock=_CliffColor.rgb*lerp(1,0.85+Noise(p.xy*1.3)*.3,_DetailStrength);
                 c=lerp(rock,c,smoothstep(.28,.8,n.y));
             } else if(_Kind<1.5) {
                 float2 cell=floor((p.xz+float2(8,9))*.5);
@@ -59,7 +61,7 @@ Shader "Tumble Circuit/Garden Surface"
             } else if(_Kind<2.5) {
                 c*=.87+Noise(p.xz*.8+p.y)*.18;
                 c*=.96+.04*sin(p.y*16+Noise(p.xz)*3);
-            } else if(_Kind<3.5) c*=.86+fine*.12+max(0,n.y)*.12;
+            } else if(_Kind<3.5) c*=lerp(1,.86+fine*.12+max(0,n.y)*.12,_DetailStrength);
             else if(_Kind<4.5) {
                 float grain=sin(p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5)*.5+.5;
                 c=lerp(_BaseColor.rgb,_AccentColor.rgb,Hash(float2(floor(p.z+.5),0))*.7);

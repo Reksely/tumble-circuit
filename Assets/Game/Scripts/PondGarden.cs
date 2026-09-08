@@ -8,7 +8,7 @@ namespace TumbleCircuit
 {
     public static class PondGarden
     {
-        static Material grass,stone,foundation,leaves,lightLeaves,water;
+        static Material grass,stone,foundation,leaves,lightLeaves,water,blossoms,flowerCenters;
         static Material Surface(string name,Color color,Color accent,float kind)
         {
             var m=new Material(Resources.Load<Shader>("GardenSurface")){name=name,color=color};
@@ -17,12 +17,16 @@ namespace TumbleCircuit
         static void Materials()
         {
             if(grass)return;
-            grass=Surface("Meadow grass",new Color(.28f,.52f,.14f),new Color(.48f,.69f,.24f),0);
-            stone=Surface("Garden paving",new Color(.72f,.76f,.59f),new Color(.83f,.83f,.69f),1);
+            grass=Surface("Meadow grass",new Color(.38f,.62f,.35f),new Color(.57f,.76f,.43f),0);
+            grass.SetFloat("_DetailStrength",.18f);grass.SetColor("_CliffColor",new Color(.68f,.68f,.54f));
+            stone=Surface("Garden paving",new Color(.76f,.79f,.65f),new Color(.87f,.85f,.73f),1);
             foundation=Surface("River stone",new Color(.38f,.47f,.44f),new Color(.55f,.62f,.53f),2);
-            leaves=Surface("Pond leaves",new Color(.16f,.42f,.16f),new Color(.36f,.62f,.18f),3);
-            lightLeaves=Surface("Sunlit pond leaves",new Color(.34f,.52f,.13f),new Color(.61f,.73f,.24f),3);
+            leaves=Surface("Pond leaves",new Color(.30f,.52f,.35f),new Color(.42f,.66f,.38f),3);
+            lightLeaves=Surface("Sunlit pond leaves",new Color(.47f,.66f,.42f),new Color(.65f,.78f,.47f),3);
+            leaves.SetFloat("_DetailStrength",.25f);lightLeaves.SetFloat("_DetailStrength",.25f);
+            blossoms=WorldArt.Material(new Color(1,.69f,.74f));flowerCenters=WorldArt.Material(new Color(1,.85f,.39f));
             water=new Material(Resources.Load<Shader>("GardenWater")){name="Pond water"};
+            water.SetColor("_BaseColor",new Color(.10f,.55f,.62f));water.SetColor("_ShallowColor",new Color(.39f,.79f,.72f));
         }
         public static bool Build(Transform root,Camera camera)
         {
@@ -41,9 +45,11 @@ namespace TumbleCircuit
                 var vertices=f.sharedMesh.vertices;
                 foreach(int i in f.sharedMesh.triangles)triangles.Add(root.InverseTransformPoint(f.transform.TransformPoint(vertices[i])));
             }
-            Scatter(root,triangles,"GardenPlant",leaves,241,310,.65f,1.7f);
-            Scatter(root,triangles,"GardenPlant",lightLeaves,359,120,.5f,1.2f);
-            Scatter(root,triangles,"SoftBlock",foundation,719,48,.45f,1.0f);
+            Scatter(root,triangles,"GardenPlant",leaves,241,100,.55f,1.05f);
+            Scatter(root,triangles,"GardenPlant",lightLeaves,359,42,.45f,.85f);
+            Scatter(root,triangles,"SoftBlock",foundation,719,28,.45f,.85f);
+            Scatter(root,triangles,"BloomPickup",blossoms,811,32,.7f,1.15f,"BloomPetals","Pond blossoms");
+            Scatter(root,triangles,"BloomPickup",flowerCenters,811,32,.7f,1.15f,"BloomCenter","Pond flower centers");
             return true;
         }
         public static void ApplyArena(Transform arena)
@@ -70,10 +76,10 @@ namespace TumbleCircuit
             }
             return y> -3.9f;
         }
-        static void Scatter(Transform root,List<Vector3> terrain,string asset,Material material,int seed,int count,float min,float max)
+        static void Scatter(Transform root,List<Vector3> terrain,string asset,Material material,int seed,int count,float min,float max,string partName=null,string label=null)
         {
             var prefab=Resources.Load<GameObject>(asset);if(!prefab)return;
-            var filters=prefab.GetComponentsInChildren<MeshFilter>();
+            var filters=prefab.GetComponentsInChildren<MeshFilter>().Where(f=>partName==null||f.name==partName).ToArray();
             var pieces=new List<CombineInstance>();var random=new System.Random(seed);
             for(int i=0,attempt=0;i<count&&attempt<count*8;attempt++) {
                 float angle=(float)random.NextDouble()*Mathf.PI*2;
@@ -82,12 +88,12 @@ namespace TumbleCircuit
                 if(!Height(terrain,x,z,out float y))continue;
                 float size=Mathf.Lerp(min,max,(float)random.NextDouble());
                 var scale=asset=="SoftBlock"?new Vector3(size,size*.6f,size):Vector3.one*size;
-                var matrix=Matrix4x4.TRS(new Vector3(x,y-.14f,z),Quaternion.Euler(0,(float)random.NextDouble()*360,0),scale);
+                var matrix=Matrix4x4.TRS(new Vector3(x,y+(asset=="BloomPickup"?.12f:-.14f),z),Quaternion.Euler(0,(float)random.NextDouble()*360,0),scale);
                 foreach(var f in filters)pieces.Add(new CombineInstance{mesh=f.sharedMesh,transform=matrix*f.transform.localToWorldMatrix});
                 i++;
             }
             var mesh=new Mesh{name=material.name+" authored foliage batch",indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(pieces.ToArray(),true,true);
-            var part=new GameObject(material.name);part.transform.SetParent(root,false);
+            var part=new GameObject(label??material.name);part.transform.SetParent(root,false);
             part.AddComponent<MeshFilter>().sharedMesh=mesh;part.AddComponent<MeshRenderer>().sharedMaterial=material;
             part.AddComponent<OwnedPresentationMesh>().Value=mesh;
         }
