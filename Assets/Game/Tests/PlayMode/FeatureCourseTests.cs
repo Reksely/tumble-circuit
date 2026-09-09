@@ -54,6 +54,43 @@ namespace TumbleCircuit.Tests
             game.Player.Teleport(target+Vector3.up*.1f);barrage.Advance(8.2f,true);Assert.AreEqual(0,game.Player.Stun);
             yield return null;
         }
+        [UnityTest] public IEnumerator IceCarriesMomentumWhileOrdinaryGroundStopsAtOnce()
+        {
+            game.StartMatch(PlayMode.Practice,12,0);Playing();var player=game.Player;
+            float Slide(Vector3 spot)
+            {
+                player.Teleport(spot);Physics.SyncTransforms();
+                for(int i=0;i<24;i++){player.SetCommand(new RunnerCommand{Move=Vector2.right});player.Simulate(1f/60);}
+                float from=player.transform.position.x;
+                for(int i=0;i<10;i++){player.SetCommand(default);player.Simulate(1f/60);}
+                return player.transform.position.x-from;
+            }
+            float ice=Slide(new Vector3(0,.2f,47));
+            Assert.Less(game.Course.GroundGrip(player.transform.position),1,"The winter landing must read as ice.");
+            float ground=Slide(new Vector3(0,.2f,70));
+            Assert.AreEqual(1,game.Course.GroundGrip(player.transform.position),"The plain landing must keep full grip.");
+            Debug.Log($"ICE_GRIP ice={ice:F3} ground={ground:F3}");
+            Assert.Less(ground,.05f,"Ordinary ground must keep its immediate stop.");
+            Assert.Greater(ice,ground+.25f,"Ice must carry the courier after the stick returns.");
+            yield return null;
+        }
+        [UnityTest] public IEnumerator BarrageOpponentsStepOutOfATelegraphedImpact()
+        {
+            var simulation=Physics.simulationMode;Physics.simulationMode=SimulationMode.Script;var random=Random.state;
+            try {
+                Random.InitState(23);game.StartMatch(PlayMode.Practice,13,7);game.Player.IsBot=true;Playing();Physics.SyncTransforms();
+                for(int i=0;i<Mathf.CeilToInt(6.05f/Time.fixedDeltaTime);i++){game.SendMessage("FixedUpdate");Physics.Simulate(Time.fixedDeltaTime);}
+                Assert.IsTrue(SeedBarrage.Wave(game.Elapsed,0,out _,out float age,out var target));
+                Assert.Less(age,SeedBarrage.ImpactAt,"The wave must still be a warning when the couriers are parked on it.");
+                foreach(var runner in game.Runners)runner.Teleport(target+new Vector3((runner.Id%3-1)*.4f,.1f,(runner.Id/3-1)*.4f));
+                Physics.SyncTransforms();
+                for(int i=0;i<Mathf.CeilToInt(1.5f/Time.fixedDeltaTime);i++){game.SendMessage("FixedUpdate");Physics.Simulate(Time.fixedDeltaTime);}
+                int inside=game.Runners.Count(r=>r.Active&&new Vector2(r.transform.position.x-target.x,r.transform.position.z-target.z).magnitude<SeedBarrage.BlastRadius);
+                Debug.Log($"BARRAGE_DODGE inside={inside} of {game.Runners.Count} elapsed={game.Elapsed:F2}");
+                Assert.LessOrEqual(inside,1,"Opponents must clear a telegraphed blast instead of standing in it.");
+            }finally{Physics.simulationMode=simulation;Random.state=random;}
+            yield return null;
+        }
         [UnityTest] public IEnumerator BarrageUsesIndependentOpponentsAndSettles()
         {
             var random=Random.state;var simulation=Physics.simulationMode;Physics.simulationMode=SimulationMode.Script;

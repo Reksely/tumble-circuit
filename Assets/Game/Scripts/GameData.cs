@@ -141,11 +141,10 @@ namespace TumbleCircuit
             new CourseInfo("SNOWBALL SUMMIT", "Steer on ice. Time the snowball crossings.", CourseKind.Race, Hex("A8DCF0"), 24),
             new CourseInfo("BLOSSOM BARRAGE", "Watch the landing marks. Escape the seed bursts.", CourseKind.Survival, Hex("E9B6D9"), 12)
         };
-        // Courses 11-13 are authored but not yet coordinated with the live worker
-        // protocol, and the backend rejects them in playlists. They stay in the catalog
-        // so client and server capacity tables remain in contract, while every player
-        // facing course list stops at the released range until a coordinated build ships.
-        public const int ReleasedCourses = 11;
+        // Courses 11-13 are released with netcode protocol 5. An older worker refuses a
+        // protocol 5 client outright, so a client offering 14 maps can never reach a
+        // server that only knows 11; the two halves ship as one build.
+        public const int ReleasedCourses = 14;
         public static bool Released(int id) => id >= 0 && id < ReleasedCourses;
         // Knockout cuts the field before each next map. Other modes reserve enough
         // room for the whole roster (including teammates who can be revived).

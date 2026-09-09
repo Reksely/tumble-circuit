@@ -6,11 +6,10 @@ export type PublicMode = typeof publicModes[number];
 export const publicWaitMs = 20000;
 // Indexed by Unity GameCatalog course id; a contract test checks both catalogs.
 export const mapPlayerLimits = [32,24,32,12,16,16,24,12,8,12,16,16,24,12] as const;
-// Courses 11-13 are authored but not yet coordinated with the live worker protocol.
-// Their capacities stay in the table so the client and server catalogs remain in
-// contract, while selection, matchmaking and validation stay on the released range
-// until a coordinated protocol bump ships them.
-export const releasedMapCount = 11;
+// Courses 11-13 are released together with client protocol 5. A worker still on
+// protocol 4 cannot accept a protocol 5 client at all, so the two halves can never
+// disagree about how many maps exist; they must be deployed as one build.
+export const releasedMapCount = 14;
 export const releasedMap = (id: number) => Number.isInteger(id) && id >= 0 && id < releasedMapCount;
 export function playlistCapacity(mode: string, playlist: number[]): number {
   if(!playlist.length||playlist.some(id=>!Number.isInteger(id)||id<0||id>=mapPlayerLimits.length))throw new Error('INVALID_PLAYLIST');

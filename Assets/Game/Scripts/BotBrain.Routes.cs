@@ -74,6 +74,15 @@ namespace TumbleCircuit
                 if(delta.z<0&&delta.z>-1.8f&&Mathf.Abs(delta.x)<1.2f)move.x+=(Mathf.Abs(delta.x)>.1f?Mathf.Sign(delta.x):runner.Id<other.Id?-1:1)*.35f;
             }
             if(Mathf.Abs(p.x)>limit)move.x=-Mathf.Sign(p.x)*.65f;
+            // A slippery landing keeps carrying the courier after the stick returns, so
+            // steer against the drift already in the velocity or the lane is overshot.
+            float grip=game.Course.GroundGrip(runner.transform.position);
+            if(grip<1)move.x=Mathf.Clamp((raceLane-p.x-runner.Velocity.x*(1-grip)*.30f)*(.55f/grip),-1,1);
+            // Snowballs cross the route instead of following it. Waiting out the line is
+            // cheaper than racing it and being knocked off the ice.
+            foreach(var shot in game.Course.Projectiles)
+                if(shot.Threatens(runner.transform.position+Vector3.forward*1.7f,jumpLead)||
+                   shot.Threatens(runner.transform.position+Vector3.forward*1.7f,jumpLead+.35f))move.y=Mathf.Min(move.y,-.2f);
             command.Move=Vector2.ClampMagnitude(move,1)*racePace;
             var pos=runner.transform.position;var forward=new Vector3(command.Move.x,0,command.Move.y).normalized;
             bool gap=!GroundAhead(pos+forward*2);

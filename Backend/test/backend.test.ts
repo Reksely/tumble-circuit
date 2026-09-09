@@ -673,7 +673,7 @@ test('Bloom Battle is a two-team eight-slot course and its allocation keeps the 
 
 test('Prism Pond is available in private individual playlists and rejects unsupported modes and course ids', async () => {
   const a=await guest('Prism Host');
-  const invalid=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[11]});assert.equal(invalid.status,400);
+  const invalid=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[14]});assert.equal(invalid.status,400);
   const team=await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[9],teamCount:2});assert.equal(team.status,400);
   const endless=await request('POST','/v1/parties',a.accessToken,{...options,mode:'endless',playlist:[9]});assert.equal(endless.status,400);
   const room=await request('POST','/v1/parties',a.accessToken,{...options,playlist:[9]});assert.equal(room.status,200);assert.deepEqual(room.body.playlist,[9]);
@@ -708,7 +708,7 @@ test('every public mode fills a lone player after search and keeps compatible fr
   }
   assert.equal(new Set(rooms.map(r=>r.id)).size,6);
   assert.deepEqual(rooms[3].playlist,[4]);assert.equal(rooms[3].mode,'endless');
-  assert.ok(rooms[4].playlist.every((i:number)=>[3,4,9,10].includes(i)));
+  assert.ok(rooms[4].playlist.every((i:number)=>[3,4,9,10,13].includes(i)));
   assert.deepEqual(rooms[5].playlist,[8]);assert.equal(rooms[5].team_count,2);assert.equal(rooms[5].max_players,8);
 });
 

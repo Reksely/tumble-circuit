@@ -31,6 +31,7 @@ namespace TumbleCircuit
             if(game.Course.Petal)return game.Course.Petal.Opponent(runner);
             if(game.IsBattle)return game.Course.Battle.Opponent(runner);
             if(game.Course.BlockDash&&(game.Course.Kind!=CourseKind.Race||runner.Progress<145))return game.Course.BlockDash.Opponent(runner);
+            if(game.Course.Barrage)return game.Course.Barrage.Opponent(runner);
             command.Jump=false;command.Dash=false;
             float time=game.Elapsed;if(time<nextThink)return command;
             nextThink=time+reaction*Range(.85f,1.15f);

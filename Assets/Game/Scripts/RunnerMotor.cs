@@ -48,7 +48,12 @@ namespace TumbleCircuit
         RunnerCommand command;
         Vector3 knockback;
         float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime, airTime;
+        Vector3 glide;
+        float grip = 1;
         bool hasDived;
+        // Ordinary ground answers the stick immediately; ice keeps the last grip sample
+        // through a jump so a slide carries over the hop instead of stopping in the air.
+        public float Grip => grip;
         bool replica,replicaGrounded,replicaDiving;Vector3 replicaPosition;Quaternion replicaRotation;
 
         public void Initialize(MatchDirector game, int id, bool bot, Color paint, Vector3 spawn)
@@ -126,7 +131,12 @@ namespace TumbleCircuit
             if (direction.sqrMagnitude > .01f && Stun <= 0 && diveTime <= 0)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), dt * 15);
             float speed = IsBot ? 8.0f + (Id % 5) * .15f : 8.6f;
-            Vector3 move = direction * speed * (Stun > 0 ? .18f : 1);
+            if (Grounded && match.Course != null) grip = match.Course.GroundGrip(transform.position);
+            Vector3 desired = direction * speed * (Stun > 0 ? .18f : 1);
+            // Full grip must stay bit-identical: every other course was tuned against an
+            // instant response, so only a slippery surface takes the momentum path.
+            glide = grip >= 1 ? desired : Vector3.Lerp(glide, desired, 1 - Mathf.Exp(-dt * 26 * grip));
+            Vector3 move = glide;
             knockback = Vector3.MoveTowards(knockback, Vector3.zero, dt * (diveTime > 0 ? 12 : 23));
             vertical -= 27 * dt;
             Velocity = move + knockback + Vector3.up * vertical;
@@ -194,6 +204,7 @@ namespace TumbleCircuit
             // A respawn starts a new contact/input sequence. Coyote time and queued
             // presses from the old position must not create a midair jump or dive.
             groundedTime = jumpBuffer = airTime = 0; command = default; Velocity = Vector3.zero;
+            glide = Vector3.zero; grip = 1;
         }
         public void MoveWithObstacle(Vector3 movement)
         {

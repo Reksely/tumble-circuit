@@ -40,7 +40,7 @@ namespace TumbleCircuit.Online
             var transport=manager.gameObject.AddComponent<UnityTransport>();transport.SetConnectionData(address,port,listen);
             // Course collision/layout changed in beta 3. Clients and authoritative
             // workers must use the same moving obstacle set.
-            manager.NetworkConfig=new NetworkConfig {ProtocolVersion=4,NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
+            manager.NetworkConfig=new NetworkConfig {ProtocolVersion=5,NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
             manager.OnClientConnectedCallback+=Connected;manager.OnClientDisconnectCallback+=Disconnected;
             if(server)manager.ConnectionApprovalCallback=Approve;
         }
