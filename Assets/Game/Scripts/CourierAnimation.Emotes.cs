@@ -14,6 +14,25 @@ namespace TumbleCircuit
             Initialize();playingEmote=emote;emoteStarted=Time.unscaledTime;emoteCancelled=0;
         }
 
+        public float EmoteDuration(CourierEmote emote)
+        {
+            if(!emoteLibrary)emoteLibrary=Resources.Load<CourierEmoteLibrary>("CourierEmotes");
+            var clip=emoteLibrary?emoteLibrary.Find(emote):null;
+            return clip!=null?clip.duration:0;
+        }
+
+        // Off-screen review needs a clip sampled at an exact phase. The runtime path stays
+        // wall-clock driven, so a still capture cannot step through a performance with it.
+        public bool PreviewEmoteAt(CourierEmote emote,float elapsed)
+        {
+            Initialize();
+            if(!emoteLibrary)emoteLibrary=Resources.Load<CourierEmoteLibrary>("CourierEmotes");
+            var clip=emoteLibrary?emoteLibrary.Find(emote):null;
+            if(clip==null||elapsed<0||elapsed>=clip.duration)return false;
+            Apply(clip,elapsed,Blend(clip,elapsed),emote==CourierEmote.Run);
+            return true;
+        }
+
         void ApplyAuthoredEmote(CourierPose pose,float time,bool reduced,float pace)
         {
             if(!emoteLibrary)emoteLibrary=Resources.Load<CourierEmoteLibrary>("CourierEmotes");

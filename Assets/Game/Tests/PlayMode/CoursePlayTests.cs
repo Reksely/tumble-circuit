@@ -41,7 +41,7 @@ namespace TumbleCircuit.Tests
         IEnumerator RunSurvival(int index)
         {
             game.StartMatch(PlayMode.Practice, index, 15); game.Player.IsBot = true;
-            for (int frame = 0; frame < 4800 && game.Phase != MatchPhase.Podium; frame++) yield return null;
+            for (int frame = 0; frame < Mathf.CeilToInt((game.RoundDuration+MatchDirector.RoundIntroLength+2)*60) && game.Phase != MatchPhase.Podium; frame++) yield return null;
             Assert.AreEqual(MatchPhase.Podium, game.Phase);
             Assert.LessOrEqual(game.Standings.ActiveCount, 1);
             Assert.LessOrEqual(game.Standings.FinishOrder.Count, 1, "Survival awards a single winning place.");

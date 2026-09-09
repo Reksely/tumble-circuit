@@ -117,6 +117,45 @@ namespace TumbleCircuit
             var previous=RenderTexture.active;
             var picture=new Texture2D(width,height,TextureFormat.RGB24,false);
             var animations=FindObjectsByType<CourierAnimation>(FindObjectsSortMode.None);
+            string emoteRequest=Environment.GetEnvironmentVariable("TC_ART_EMOTE");
+            if(!string.IsNullOrEmpty(emoteRequest))
+            {
+                // The authored clips are covered numerically but had never been looked at.
+                // Sample each one at even phases so a whole performance reads from stills.
+                CourierEmote[] wanted;
+                if(emoteRequest=="all")wanted=new[]{CourierEmote.Hop,CourierEmote.Wave,CourierEmote.Cheer,CourierEmote.Run,CourierEmote.Twirl,CourierEmote.Hug,CourierEmote.Shy};
+                else if(Enum.TryParse<CourierEmote>(emoteRequest,out var single))wanted=new[]{single};
+                else wanted=new CourierEmote[0];
+                int samples=int.TryParse(Environment.GetEnvironmentVariable("TC_ART_EMOTE_SAMPLES"),out int requested)?Mathf.Max(2,requested):8;
+                Directory.CreateDirectory(framesPath);
+                foreach(var emote in wanted)
+                {
+                    float duration=animations.Length>0?animations[0].EmoteDuration(emote):0;
+                    if(duration<=0){Debug.Log("TC_ART_EMOTE_MISSING "+emote);continue;}
+                    for(int step=0;step<samples;step++)
+                    {
+                        float elapsed=duration*(step+.5f)/samples;
+                        foreach(var animation in animations)
+                        {
+                            animation.ManualPreview=true;
+                            animation.RenderPose(CourierPose.Idle,0,1.4f,1,0,false,1);
+                            animation.PreviewEmoteAt(emote,elapsed);
+                        }
+                        yield return null;
+                        RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
+                        RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,width,height),0,0);picture.Apply();
+                        File.WriteAllBytes(Path.Combine(framesPath,emote+"-"+step.ToString("00")+".png"),picture.EncodeToPNG());
+                    }
+                    Debug.Log("TC_ART_EMOTE_CAPTURED "+emote+" duration="+duration.ToString("F2")+" samples="+samples);
+                }
+                RenderTexture.active=previous;camera.targetTexture=null;Destroy(picture);target.Release();Destroy(target);Debug.Log("TC_ART_CAPTURE_COMPLETE");
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(0);
+#else
+                Application.Quit(0);
+#endif
+                yield break;
+            }
             CourierPose[] sequence={CourierPose.Idle,CourierPose.Run,CourierPose.Jump,CourierPose.Dive,CourierPose.Fall,CourierPose.Celebrate,CourierPose.Stunned,CourierPose.Out};
             for(int frame=0;frame<(animate?sequence.Length*30:1);frame++) {
                 if(animate)foreach(var animation in animations) {
