@@ -51,6 +51,21 @@ namespace TumbleCircuit.Tests
             game.Player.Eliminated=false;Refresh();
             Assert.IsTrue(game.Hud.TouchControlsVisible);Assert.IsFalse(game.Hud.SpectatorControlsVisible);
         }
+        [UnityTest] public IEnumerator ThumbControlsHaveLargeSeparateTargetsInsideTheSafeCanvas()
+        {
+            game.StartMatch(PlayMode.Practice,9,1);Set(game,"Phase",MatchPhase.Playing);PreviewTouch(true);Refresh();yield return null;
+            var buttons=Object.FindObjectsByType<Button>(FindObjectsSortMode.None);
+            var jump=(RectTransform)buttons.Single(b=>b.name=="Jump and dive").transform;
+            var dash=(RectTransform)buttons.Single(b=>b.name=="Dash").transform;
+            Assert.GreaterOrEqual(jump.rect.width,190);Assert.GreaterOrEqual(dash.rect.width,144);
+            Assert.Less(dash.anchoredPosition.x+dash.rect.width,jump.anchoredPosition.x);
+            foreach(var rect in new[]{jump,dash}) {
+                Assert.GreaterOrEqual(rect.anchoredPosition.x,0);
+                Assert.LessOrEqual(rect.anchoredPosition.x+rect.rect.width,1600);
+                Assert.LessOrEqual(-rect.anchoredPosition.y+rect.rect.height,900);
+            }
+            Assert.GreaterOrEqual(((RectTransform)Object.FindFirstObjectByType<TouchStick>().transform).rect.width,230);
+        }
         [UnityTest] public IEnumerator DisabledAbilitiesDoNotExposeDashControls()
         {
             game.ConfigureOnline(new Online.RaceAllocation{matchId="hud-abilities",mode="knockout",playlist=new[]{9},maxPlayers=2,abilities=false,
@@ -58,6 +73,13 @@ namespace TumbleCircuit.Tests
             Set(game,"Phase",MatchPhase.Playing);PreviewTouch(true);Refresh();yield return null;
             Assert.IsTrue(game.Hud.TouchControlsVisible);
             Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="Dash"));
+        }
+        [UnityTest] public IEnumerator SpectatorWithoutLocalRunnerHidesPlayerMarker()
+        {
+            game.StartMatch(PlayMode.Practice,9,1);Set(game,"Phase",MatchPhase.Playing);Refresh();yield return null;
+            var marker=(RectTransform)typeof(GameHud).GetField("tagRect",Private).GetValue(game.Hud);
+            Object.Destroy(game.Player.gameObject);yield return null;Refresh();
+            Assert.IsFalse(marker.gameObject.activeSelf);
         }
         [UnityTest] public IEnumerator ReturningFromBackgroundAcceptsANewFingerAndClearsQueuedActions()
         {

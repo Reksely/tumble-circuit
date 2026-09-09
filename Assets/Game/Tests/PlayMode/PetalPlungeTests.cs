@@ -35,7 +35,7 @@ namespace TumbleCircuit.Tests
                     foreach(var vertex in vertices)Assert.IsTrue(PetalPlunge.Contains(0,mesh.transform.TransformPoint(vertex),-.025f),"Visual tile extends outside its physical footprint: "+mesh.transform.TransformPoint(vertex));
                 }
 #endif
-                arena.SetViewLayer(2);Assert.IsFalse(model.gameObject.activeSelf);Assert.IsTrue(game.Course.Arena.Find("Petal tile 0").GetComponent<MeshCollider>().enabled,"Hiding an upper tier must not disable authoritative collision.");
+                arena.SetViewLayer(2);Assert.IsTrue(model.gameObject.activeSelf,"Upper tiers remain present; only camera occluders fade.");Assert.IsTrue(game.Course.Arena.Find("Petal tile 0").GetComponent<MeshCollider>().enabled,"Hiding an upper tier must not disable authoritative collision.");
                 Assert.AreEqual(Vector3.one,game.Course.Arena.localScale);
             }finally{game.enabled=enabled;game.GoHome();}
             yield return null;
@@ -89,9 +89,38 @@ namespace TumbleCircuit.Tests
             var arena=game.Course.Petal;Assert.IsTrue(arena.Gone(0,20));Assert.AreEqual(8*PetalPlunge.StateQuantum,arena.Remaining(1,20),.001f);
             arena.Touch(2,game.Player,Vector3.up);Assert.IsTrue(arena.Untouched(2));float expired=20+8*PetalPlunge.StateQuantum+.1f;arena.Advance(expired);Assert.IsTrue(arena.Gone(1,expired));
             Assert.IsTrue(game.Course.Arena.GetComponentsInChildren<MeshCollider>().All(c=>!c.enabled));
-            arena.SetViewLayer(2);Assert.IsFalse(game.Course.Arena.Find("Petal tile 2/Flower tile visual").gameObject.activeSelf);Assert.IsTrue(game.Course.Arena.Find("Petal tile "+(2*PetalPlunge.TilesPerLayer)+"/Flower tile visual").gameObject.activeSelf);
-            Assert.IsFalse(game.Runners[1].Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Active);
+            arena.SetViewLayer(2);Assert.IsTrue(game.Course.Arena.Find("Petal tile 2/Flower tile visual").gameObject.activeSelf);Assert.IsTrue(game.Course.Arena.Find("Petal tile "+(2*PetalPlunge.TilesPerLayer)+"/Flower tile visual").gameObject.activeSelf);
+            Assert.IsTrue(game.Runners[1].Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Visual.gameObject.activeSelf);Assert.IsTrue(game.Player.Active);
             game.GoHome();yield return null;
+        }
+        [UnityTest] public IEnumerator ReplicaWarningsAndHolesNeverRewindBetweenQuantizedSnapshots()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal monotonic snapshot test").AddComponent<MatchDirector>();yield return null;
+            game.ConfigureOnline(Allocation(),0,false);
+            game.ApplyRace(new RaceSnapshot{Tick=1,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=10,Mode=PlayMode.Knockout,Capacity=1,Winner=-1,Elapsed=20,
+                PetalCells=new byte[PetalPlunge.PackedBytes],FinishOrder=Array.Empty<byte>(),Runners=new[]{new RaceRunnerState{Slot=0,Flags=8,Position=PetalPlunge.Center(0)},new RaceRunnerState{Slot=1,Flags=8,Position=PetalPlunge.Center(2)}}});
+            try {
+                var arena=game.Course.Petal;var cells=new byte[PetalPlunge.PackedBytes];cells[0]=8;
+                arena.Apply(20,cells);float deadline=20+arena.Remaining(0,20);
+                arena.Apply(20.1f,cells);Assert.LessOrEqual(20.1f+arena.Remaining(0,20.1f),deadline+.001f);
+                cells[0]=0;arena.Apply(20.2f,cells);Assert.IsFalse(arena.Untouched(0),"A later untouched value cannot reset a running warning.");
+                arena.Advance(22);cells[0]=4;arena.Apply(22.1f,cells);Assert.IsTrue(arena.Gone(0,22.1f),"A predicted permanent hole cannot reappear.");
+            }finally{game.GoHome();}
+        }
+        [UnityTest] public IEnumerator DescendingAndJumpingDoNotToggleTheViewedTier()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal tier transition test").AddComponent<MatchDirector>();yield return null;
+            game.StartMatch(PlayMode.Practice,10,0);
+            try {
+                var arena=game.Course.Petal;
+                Assert.AreEqual(0,arena.UpdateView(Vector3.up*9));
+                Assert.AreEqual(0,arena.UpdateView(Vector3.up*6.6f),"Wait until approaching the next floor before changing camera tier.");
+                Assert.AreEqual(1,arena.UpdateView(Vector3.up*5.2f));
+                Assert.AreEqual(1,arena.UpdateView(Vector3.up*6.5f),"A hop or replicated vertical correction must not return to the upper tier.");
+                Assert.AreEqual(2,arena.UpdateView(Vector3.up*.7f));
+                Assert.AreEqual(2,arena.UpdateView(Vector3.up*1.9f));
+                Assert.AreEqual(0,arena.UpdateView(Vector3.up*9),"Switching spectator target to an upper runner must still restore its view.");
+            }finally{game.GoHome();}
         }
         [UnityTest] public IEnumerator FullCrowdConsumesTheArenaAndCompletesWithoutStalling()
         {
@@ -129,7 +158,7 @@ namespace TumbleCircuit.Tests
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Petal camera test").AddComponent<MatchDirector>();yield return null;
             bool enabled=game.enabled;game.enabled=false;bool motion=game.Profile.reducedMotion;game.Profile.reducedMotion=true;
             try {
-                game.StartMatch(PlayMode.Practice,10,31);
+                game.StartMatch(PlayMode.Practice,10,31);Set(game,"Phase",MatchPhase.Playing);
                 foreach(int tier in new[]{0,1,2}) {
                     var center=PetalPlunge.Center(tier*PetalPlunge.TilesPerLayer+90);game.Player.Teleport(center+Vector3.up*.1f);game.SendMessage("LateUpdate");
                     var camera=game.Camera;var feet=camera.WorldToViewportPoint(center);var head=camera.WorldToViewportPoint(center+Vector3.up*1.8f);

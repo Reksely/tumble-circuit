@@ -136,8 +136,17 @@ namespace TumbleCircuit
             new CourseInfo("BLOOM HUNT", "Gather blooms. Chase bonuses. Top scores qualify.", CourseKind.Collection, Hex("F590B9"), 12),
             new CourseInfo("BLOOM BATTLE", "Gather charge. Send attacks. Keep your team alive.", CourseKind.Survival, Hex("79D9CE"), 8),
             new CourseInfo("PRISM POND", "Jump ribbons. Find openings. Clear the pulse rings.", CourseKind.Survival, Hex("BCA4EA"), 12),
-            new CourseInfo("PETAL PLUNGE", "Tiles crumble underfoot. Keep a path to the next layer.", CourseKind.Survival, Hex("E7A9C7"), 16)
+            new CourseInfo("PETAL PLUNGE", "Tiles crumble underfoot. Keep a path to the next layer.", CourseKind.Survival, Hex("E7A9C7"), 16),
+            new CourseInfo("TILT TOP GARDEN", "Read the tipping bridges. Choose your crossing.", CourseKind.Race, Hex("E8B59D"), 16),
+            new CourseInfo("SNOWBALL SUMMIT", "Steer on ice. Time the snowball crossings.", CourseKind.Race, Hex("A8DCF0"), 24),
+            new CourseInfo("BLOSSOM BARRAGE", "Watch the landing marks. Escape the seed bursts.", CourseKind.Survival, Hex("E9B6D9"), 12)
         };
+        // Courses 11-13 are authored but not yet coordinated with the live worker
+        // protocol, and the backend rejects them in playlists. They stay in the catalog
+        // so client and server capacity tables remain in contract, while every player
+        // facing course list stops at the released range until a coordinated build ships.
+        public const int ReleasedCourses = 11;
+        public static bool Released(int id) => id >= 0 && id < ReleasedCourses;
         // Knockout cuts the field before each next map. Other modes reserve enough
         // room for the whole roster (including teammates who can be revived).
         public static int PlaylistCapacity(string mode, System.Collections.Generic.IEnumerable<int> route)

@@ -32,6 +32,19 @@ beforeEach(async () => {
 });
 after(async () => { if (service) await service.app.close(); await pool.end(); });
 
+test('race load diagnostics require membership and bounded structured input', async () => {
+  const a=await guest('Reporter'), b=await guest('Outsider');
+  const room=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  const match=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.matchId;
+  const url=`/v1/matches/${match}/load-failure`;
+  const report={stage:'apply',errorType:'NullReferenceException',stack:'TumbleCircuit.MatchDirector.ApplyRace',version:'0.1.0',platform:'IPhonePlayer iOS 27.0'};
+  assert.equal((await request('POST',url,undefined,report)).status,401);
+  assert.equal((await request('POST',url,b.accessToken,report)).status,403);
+  assert.equal((await request('POST',url,a.accessToken,{...report,stack:'x'.repeat(4097)})).status,400);
+  assert.equal((await request('POST',url,a.accessToken,report)).body.received,true);
+});
+
 test('auth requires credentials, rotates refresh tokens, and logout revokes access', async () => {
   assert.equal((await request('GET','/v1/me')).status,401);
   assert.equal((await request('POST','/v1/auth/guest',undefined,{ name: '<script>' })).status,400);
@@ -70,6 +83,40 @@ test('party edits require host and revision, clear readiness, and host transfers
   assert.equal((await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.error,'PLAYERS_NOT_READY');
   assert.equal((await request('DELETE',`/v1/parties/${room.id}/membership`,a.accessToken)).status,200);
   assert.equal((await request('GET','/v1/parties/'+room.id,b.accessToken)).body.host_id,b.playerId);
+});
+
+test('complete skins require verified play and concurrent claims never spend bolts', async () => {
+  const a=await guest();
+  const catalog=(await request('GET','/v1/catalog',a.accessToken)).body.cosmetics;
+  assert.equal(catalog.find((c:{id:string})=>c.id==='skin_picnic').unlock_target,3);
+  await pool.query('UPDATE players SET bolts=99999 WHERE id=$1',[a.playerId]);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_picnic'})).body.error,'SKIN_LOCKED');
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_picnic',matches:3})).status,400);
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'skin_picnic'})).status,403);
+  await pool.query('UPDATE players SET bolts=0,matches=3 WHERE id=$1',[a.playerId]);
+  const claims=await Promise.all([1,2].map(()=>request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_picnic'})));
+  assert.ok(claims.every(r=>r.status===200&&!r.body.purchased));
+  assert.equal(claims.filter(r=>r.body.unlocked).length,1);
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'skin_picnic'})).status,200);
+  let profile=(await request('GET','/v1/me',a.accessToken)).body;
+  assert.equal(profile.bolts,0);assert.equal(profile.equipment.find((e:{slot:string})=>e.slot==='body').cosmetic_id,'skin_picnic');
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM wallet_ledger WHERE player_id=$1',[a.playerId])).rows[0].n,0);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_bubble'})).body.error,'SKIN_LOCKED');
+  await pool.query('UPDATE players SET xp=450 WHERE id=$1',[a.playerId]);
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_bubble'})).status,200);
+  profile=(await request('GET','/v1/me',a.accessToken)).body;
+  assert.equal(profile.xp,450);assert.ok(profile.inventory.includes('skin_bubble'));
+});
+
+test('whole-look reward shop spends earned bolts once and preserves ownership', async () => {
+  const a=await guest();
+  assert.equal((await request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_mintpost'})).status,409);
+  await pool.query('UPDATE players SET bolts=600 WHERE id=$1',[a.playerId]);
+  const claims=await Promise.all([1,2].map(()=>request('POST','/v1/cosmetics/buy',a.accessToken,{cosmeticId:'skin_mintpost'})));
+  assert.ok(claims.every(r=>r.status===200));assert.equal(claims.filter(r=>r.body.purchased).length,1);
+  const profile=(await request('GET','/v1/me',a.accessToken)).body;
+  assert.equal(profile.bolts,0);assert.ok(profile.inventory.includes('skin_mintpost'));
+  assert.equal((await request('POST','/v1/cosmetics/equip',a.accessToken,{cosmeticId:'skin_mintpost'})).status,200);
 });
 
 test('cosmetic purchases charge once, reject client prices and require ownership to equip', async () => {
@@ -129,6 +176,22 @@ test('trusted result settlement and event claims are atomic, authenticated and i
   assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,225);
   assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:placements.map(p=>({...p,finished:false}))})).status,409);
   assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'finished');
+});
+
+test('a match whose worker vanishes without results releases its players instead of stranding them', async () => {
+  const a=await guest();
+  let room=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  room=(await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true})).body;
+  const match=(await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).body.matchId;
+  assert.equal((await request('POST',`/internal/matches/${match}/allocate`,serverKey,{endpoint:'udp://127.0.0.1:7777'})).status,200);
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'playing');
+  // A live match must survive maintenance; only an abandoned one is reaped.
+  await service.matches.expireAllocations();
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'playing');
+  await pool.query("UPDATE matches SET started_at=now()-interval '25 minutes' WHERE id=$1",[match]);
+  await service.matches.expireAllocations();
+  assert.equal((await request('GET','/v1/parties/'+room.id,a.accessToken)).body.state,'finished');
+  assert.equal((await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:[{playerId:a.playerId,place:1,finished:true}]})).status,409);
 });
 
 test('private matches never mint progression and allocation expiration releases the lobby', async () => {
@@ -406,7 +469,21 @@ test('public mode selection is validated and concurrent Classic and Teams entran
   const team=rooms[1].body;
   assert.equal(team.mode,'teams');assert.equal(team.max_players,16);assert.equal(team.team_count,4);
   assert.ok([0,1,2,5,6].includes(team.playlist[0]));assert.equal(team.playlist[1],4);assert.equal(team.bot_fill,true);
-  assert.equal((await request('POST','/v1/queue',players[1].accessToken)).body.id,team.id);
+  assert.equal((await request('POST','/v1/queue',players[1].accessToken,{mode:'teams'})).body.id,team.id);
+  const switched=await request('POST','/v1/queue',players[1].accessToken);
+  assert.equal(switched.body.queue_key,'knockout');assert.notEqual(switched.body.id,team.id);
+});
+
+test('solo Play leaves an existing private party and retries only its public queue',async()=>{
+  const a=await guest(),b=await guest();
+  const privateRoom=(await request('POST','/v1/parties',a.accessToken,options)).body;
+  await request('POST','/v1/parties/join',b.accessToken,{code:privateRoom.code});
+  const queued=await request('POST','/v1/queue',a.accessToken);
+  assert.equal(queued.status,200);assert.equal(queued.body.visibility,'public');
+  assert.notEqual(queued.body.id,privateRoom.id);
+  assert.equal((await request('POST','/v1/queue',a.accessToken)).body.id,queued.body.id);
+  const remaining=(await request('GET','/v1/parties/'+privateRoom.id,b.accessToken)).body;
+  assert.equal(remaining.members.length,1);assert.equal(remaining.host_id,b.playerId);
 });
 
 test('concurrent squad queues enforce sixteen slots and four balanced human teams',async()=>{
@@ -646,24 +723,28 @@ test('solo queue maintenance launches without a second human and expired events 
   assert.equal((await request('POST','/v1/queue',b.accessToken,{mode:'event',eventId:id})).status,409);
 });
 
-test('pass rewards use verified seasonal XP, reject stale seasons and charge premium once',async()=>{
+test('pass rewards use verified seasonal XP and both tracks are free without an unlock purchase',async()=>{
   const {a,b,match}=await publicMatch();
   await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
   await request('POST',`/internal/matches/${match}/results`,serverKey,{placements:[{playerId:a.playerId,place:1,finished:true},{playerId:b.playerId,place:2,finished:false}]});
   let pass=(await request('GET','/v1/pass',a.accessToken)).body;
-  assert.equal(pass.xp,230);assert.equal(pass.level,1);assert.equal(pass.tiers.length,12);assert.equal(pass.premium,false);
+  assert.equal(pass.xp,230);assert.equal(pass.level,1);assert.equal(pass.tiers.length,12);assert.equal(pass.premium,true);assert.equal(pass.cost,0);
   const claim={season:pass.season,tier:1,track:'free'};
   assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,tier:12})).body.error,'REWARD_LOCKED');
-  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,track:'premium'})).body.error,'PASS_REQUIRED');
+  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,tier:12,track:'premium'})).body.error,'REWARD_LOCKED');
   assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,season:'2000-01'})).body.error,'SEASON_CHANGED');
   const before=(await service.progression.profile(a.playerId)).bolts;
   const claims=await Promise.all([1,2,3].map(()=>request('POST','/v1/pass/claim',a.accessToken,claim)));
   assert.equal(claims.filter(r=>r.body.awarded).length,1);assert.equal((await service.progression.profile(a.playerId)).bolts,before+40);
-  assert.equal((await request('POST','/v1/pass/unlock',a.accessToken,{season:pass.season})).body.error,'INSUFFICIENT_BOLTS');
-  await pool.query('UPDATE players SET bolts=1000 WHERE id=$1',[a.playerId]);
+  await pool.query('UPDATE players SET bolts=0 WHERE id=$1',[a.playerId]);
+  assert.equal((await request('POST','/v1/pass/unlock',a.accessToken,{season:'2000-01'})).body.error,'SEASON_CHANGED');
   const unlocks=await Promise.all([1,2].map(()=>request('POST','/v1/pass/unlock',a.accessToken,{season:pass.season})));
-  assert.equal(unlocks.filter(r=>r.body.purchased).length,1);assert.equal((await service.progression.profile(a.playerId)).bolts,200);
-  assert.equal((await request('POST','/v1/pass/claim',a.accessToken,{...claim,track:'premium'})).status,200);
+  assert.ok(unlocks.every(r=>r.status===200&&r.body.unlocked&&!r.body.purchased));
+  assert.equal((await service.progression.profile(a.playerId)).bolts,0);
+  const bonus=await Promise.all([1,2,3].map(()=>request('POST','/v1/pass/claim',a.accessToken,{...claim,track:'premium'})));
+  assert.ok(bonus.every(r=>r.status===200));assert.equal(bonus.filter(r=>r.body.awarded).length,1);
+  assert.equal((await service.progression.profile(a.playerId)).bolts,65);
+  assert.equal((await pool.query("SELECT 1 FROM wallet_ledger WHERE player_id=$1 AND reason LIKE 'pass:%:unlock'",[a.playerId])).rowCount,0);
   pass=(await request('GET','/v1/pass',a.accessToken)).body;
   assert.equal(pass.xp,230,'Claiming pass currency cannot generate more pass XP.');assert.equal(pass.tiers[0].freeClaimed,true);assert.equal(pass.tiers[0].premiumClaimed,true);
 });
@@ -741,11 +822,11 @@ test('maintenance safely reduces a legacy public queue before allocation',async(
 });
 
 
-test('Play resumes existing rooms and queues again after a public finish',async()=>{
+test('Play resumes its pending public queue and queues again after a finish',async()=>{
   const {a,b,room,match}=await publicMatch();
   const host=room.host_id===a.playerId?a:b,other=host===a?b:a;
   const resume=()=>request('POST','/v1/queue',host.accessToken,{mode:'survival'});
-  assert.equal((await resume()).body.id,room.id); // Allocation cannot be abandoned by another Play.
+  assert.equal((await request('POST','/v1/queue',host.accessToken)).body.id,room.id);
   await service.matches.allocate(match,'alpha','udp://127.0.0.1:7777');
   assert.ok((await request('GET','/v1/matches/'+match,host.accessToken)).body.ticket);
   await service.matches.settle(match,'alpha',[
@@ -760,8 +841,8 @@ test('Play resumes existing rooms and queues again after a public finish',async(
   assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[room.id])).rows[0].state,'closed');
   const friend=await guest('Private Friend');
   const privateRoom=(await request('POST','/v1/parties',friend.accessToken,options)).body;
-  assert.equal((await request('POST','/v1/queue',friend.accessToken)).body.id,privateRoom.id);
-  assert.equal((await request('GET','/v1/party',friend.accessToken)).body.party.visibility,'private');
+  assert.notEqual((await request('POST','/v1/queue',friend.accessToken)).body.id,privateRoom.id);
+  assert.equal((await request('GET','/v1/party',friend.accessToken)).body.party.visibility,'public');
 });
 
 
@@ -786,4 +867,20 @@ test('leaving a live public match releases matchmaking and preserves its eventua
   assert.equal(receipt.state,'finished');assert.equal(receipt.reward_bolts,20);
   assert.equal((await request('GET','/v1/party',a.accessToken)).body.party.id,next.id);
   assert.equal((await pool.query('SELECT state FROM lobbies WHERE id=$1',[room.id])).rows[0].state,'closed');
+});
+
+test('custom round pools validate every map, persist and freeze an authoritative draw', async () => {
+  const a=await guest('Pool Host');
+  const mapPools=[{maps:[0,1]},{maps:[3,4]}];
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,maxPlayers:32,playlist:[0,3],mapPools})).body.error,'MAP_CAPACITY_EXCEEDED');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,playlist:[0,3],mapPools:[{maps:[0,0]},{maps:[3]}]})).body.error,'INVALID_MAP_POOL');
+  assert.equal((await request('POST','/v1/parties',a.accessToken,{...options,mode:'teams',playlist:[0],mapPools:[{maps:[0,3]}]})).body.error,'TEAM_SETUP_INVALID');
+  const room=(await request('POST','/v1/parties',a.accessToken,{...options,maxPlayers:24,playlist:[0,3],mapPools})).body;
+  assert.deepEqual(room.map_pools,mapPools);
+  await request('POST',`/v1/parties/${room.id}/ready`,a.accessToken,{ready:true});
+  assert.equal((await request('POST',`/v1/parties/${room.id}/start`,a.accessToken)).status,200);
+  const started=(await request('GET',`/v1/parties/${room.id}`,a.accessToken)).body;
+  assert.ok(mapPools.every((p,i)=>p.maps.includes(started.playlist[i])));
+  assert.deepEqual(started.map_pools,mapPools);
+  assert.deepEqual((await request('GET',`/v1/parties/${room.id}`,a.accessToken)).body.playlist,started.playlist);
 });

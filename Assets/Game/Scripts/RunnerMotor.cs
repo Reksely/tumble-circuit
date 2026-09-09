@@ -47,7 +47,7 @@ namespace TumbleCircuit
         internal BotBrain OpponentBrain=>brain;
         RunnerCommand command;
         Vector3 knockback;
-        float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime;
+        float vertical, groundedTime, jumpBuffer, diveTime, hitCooldown, botJumpTime, airTime;
         bool hasDived;
         bool replica,replicaGrounded,replicaDiving;Vector3 replicaPosition;Quaternion replicaRotation;
 
@@ -93,13 +93,18 @@ namespace TumbleCircuit
             var inputCommand=IsBot ? (brain??(brain=new BotBrain(match,this))).Command() : TakeCommand();
             dashBurst=Mathf.Max(0,dashBurst-dt);
             DashCooldown = Mathf.Max(0, DashCooldown - dt); Stun = Mathf.Max(0, Stun - dt); hitCooldown -= dt;
-            if (Grounded) { groundedTime = .12f; if (vertical < 0) vertical = -3; if (diveTime <= 0) hasDived = false; }
-            else groundedTime -= dt;
+            if (Grounded && vertical <= 0) {
+                groundedTime = .12f; vertical = -3; airTime = 0;
+                if (hasDived) { diveTime = 0; knockback *= .4f; }
+                hasDived = false;
+            }
+            else { groundedTime -= dt; airTime += dt; }
             jumpBuffer -= dt;
             if (inputCommand.Jump)
             {
                 if (groundedTime > 0) jumpBuffer = .14f;
-                else if (!hasDived && Stun <= 0)
+                else if (hasDived && vertical < 0) jumpBuffer = .14f;
+                else if (!hasDived && airTime >= .12f && Stun <= 0)
                 {
                     hasDived = true; diveTime = .52f; vertical = Mathf.Max(vertical, 2.3f);
                     knockback = transform.forward * 12;
@@ -108,7 +113,7 @@ namespace TumbleCircuit
             }
             if (jumpBuffer > 0 && groundedTime > 0 && Stun <= 0)
             {
-                vertical = 10.1f; groundedTime = 0; jumpBuffer = 0;
+                vertical = 10.1f; groundedTime = 0; jumpBuffer = 0; airTime = 0;
                 if (IsLocalHuman) { match.Profile.jumps++; match.Sound.Play(SoundCue.Jump); }
             }
             if (match.AbilitiesEnabled && inputCommand.Dash && DashCooldown <= 0 && Stun <= 0)
@@ -188,7 +193,7 @@ namespace TumbleCircuit
             vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; dashBurst=0; hasDived = false;
             // A respawn starts a new contact/input sequence. Coyote time and queued
             // presses from the old position must not create a midair jump or dive.
-            groundedTime = jumpBuffer = 0; command = default; Velocity = Vector3.zero;
+            groundedTime = jumpBuffer = airTime = 0; command = default; Velocity = Vector3.zero;
         }
         public void MoveWithObstacle(Vector3 movement)
         {

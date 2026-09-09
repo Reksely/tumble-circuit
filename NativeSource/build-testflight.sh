@@ -7,7 +7,7 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export TC_BUILD_NUMBER
 cd "$project_dir"
 mkdir -p Verification Builds/TestFlight
-"$TC_UNITY_EDITOR" -batchmode -quit -projectPath "$project_dir" \
+"$TC_UNITY_EDITOR" -batchmode -quit -buildTarget iOS -projectPath "$project_dir" \
   -executeMethod TumbleCircuit.Editor.GameBuild.BuildIOS -logFile "$project_dir/Verification/testflight-ios-export.log"
 python3 NativeSource/prepare-testflight.py
 xcrun xcodebuild -project Builds/iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone \

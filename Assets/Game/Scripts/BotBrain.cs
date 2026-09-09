@@ -10,7 +10,7 @@ namespace TumbleCircuit
         readonly MatchDirector game;
         readonly RunnerMotor runner;
         readonly System.Random random;
-        readonly float reaction, jumpLead, preferredLane, personalSpace;
+        readonly float reaction, jumpLead, preferredLane, personalSpace, personalPace;
         Vector2 destination, lastPosition;
         float nextThink, destinationUntil, nextJump, progressAt;
         int wall=-1, jumpedWave=-1;
@@ -20,7 +20,7 @@ namespace TumbleCircuit
         {
             game=match;runner=motor;random=new System.Random(UnityEngine.Random.Range(1,int.MaxValue));
             reaction=Range(.14f,.25f);jumpLead=Range(.30f,.48f);
-            preferredLane=Range(-1,1);personalSpace=Range(.85f,1.3f);
+            preferredLane=Range(-1,1);personalSpace=Range(.85f,1.3f);personalPace=Range(.92f,1.02f);
             nextThink=Range(0,.22f);lastPosition=Position;destination=Position;
         }
         float Range(float min,float max)=>Mathf.Lerp(min,max,(float)random.NextDouble());
@@ -30,13 +30,16 @@ namespace TumbleCircuit
             // Course-specific objective planners are migrated independently.
             if(game.Course.Petal)return game.Course.Petal.Opponent(runner);
             if(game.IsBattle)return game.Course.Battle.Opponent(runner);
-            if(game.Course.BlockDash)return game.Course.BlockDash.Opponent(runner);
+            if(game.Course.BlockDash&&(game.Course.Kind!=CourseKind.Race||runner.Progress<145))return game.Course.BlockDash.Opponent(runner);
             command.Jump=false;command.Dash=false;
             float time=game.Elapsed;if(time<nextThink)return command;
             nextThink=time+reaction*Range(.85f,1.15f);
             var p=Position;
             if(time-progressAt>1.1f) {
-                if((p-lastPosition).sqrMagnitude<.12f&&(destination-p).sqrMagnitude>1)destinationUntil=0;
+                if((p-lastPosition).sqrMagnitude<.12f&&(destination-p).sqrMagnitude>1&&command.Move.sqrMagnitude>.25f) {
+                    destinationUntil=0;
+                    if(game.Course.Kind==CourseKind.Race&&runner.Grounded)BeginRaceRecovery(p,time);
+                }
                 lastPosition=p;progressAt=time;
             }
             if(game.Course.Prism)ThinkPrism(p,time);

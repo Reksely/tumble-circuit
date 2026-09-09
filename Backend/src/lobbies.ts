@@ -1,14 +1,21 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
-import { publicPlaylist, publicWaitMs, playlistCapacity, fitPlaylist, type PublicMode } from './playlists.js';
+import { publicPlaylist, publicWaitMs, playlistCapacity, fitPlaylist, type PublicMode, poolCapacity, drawPools, releasedMap } from './playlists.js';
 
 export interface LobbyOptions {
   mode: 'knockout' | 'grand_prix' | 'teams' | 'endless'; maxPlayers: number;
-  playlist: number[]; botFill: boolean; abilities: boolean; teamCount?: number;
+  playlist: number[]; mapPools?: {maps:number[]}[]; botFill: boolean; abilities: boolean; teamCount?: number;
 }
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCode = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
+// These are roster slots, including bots reserved for the imminent launch.
+// A real arrival replaces a reserved bot; this never claims another human joined.
+export function queuedSlots(room: {visibility:string;bot_fill:boolean;state:string;max_players:number;created_at:string|Date}, humans:number, now=Date.now()) {
+  if(room.visibility!=='public'||!room.bot_fill)return humans;
+  const progress=room.state==='waiting'?Math.max(0,Math.min(1,(now-new Date(room.created_at).getTime())/publicWaitMs)):1;
+  return Math.min(room.max_players,humans+Math.floor(Math.max(0,room.max_players-humans)*progress));
+}
 export class Lobbies {
   private maintenanceAfter: string | null = null;
   constructor(readonly pool: pg.Pool) {}
@@ -20,7 +27,7 @@ export class Lobbies {
       FILTER(WHERE e.slot IS NOT NULL),'{}') AS equipment FROM lobby_members m JOIN players p ON p.id=m.player_id
       LEFT JOIN equipment e ON e.player_id=p.id WHERE m.lobby_id=$1 GROUP BY p.id,m.ready,m.joined_at,m.team_id ORDER BY m.joined_at,p.id`, [id]);
     const matches = await db.query('SELECT id,state FROM matches WHERE lobby_id=$1 ORDER BY created_at DESC LIMIT 1', [id]);
-    return { ...rows[0], members: members.rows, match: matches.rows[0] ?? null };
+    return { ...rows[0], queued_slots:queuedSlots(rows[0],members.rows.length), members: members.rows, match: matches.rows[0] ?? null };
   }
   async available(db: DB, player: string) {
     // Serialize this player's joins even when two requests target different rooms.
@@ -28,10 +35,13 @@ export class Lobbies {
     ensure(!(await db.query('SELECT 1 FROM lobby_members WHERE player_id=$1', [player])).rowCount, 409, 'ALREADY_IN_PARTY');
   }
   validateTeams(o: LobbyOptions) {
-    if(o.playlist.includes(8))ensure(o.mode==='teams'&&o.maxPlayers===8&&(o.teamCount??2)===2,400,'BATTLE_SETUP_INVALID');
-    if(o.mode==='endless')ensure(o.playlist.length===1&&o.playlist[0]===4,400,'ENDLESS_SETUP_INVALID');
-    ensure(o.maxPlayers<=playlistCapacity(o.mode,o.playlist),400,'MAP_CAPACITY_EXCEEDED');
-    if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&o.playlist.every(i=>[0,1,2,4,5,6,8].includes(i)),400,'TEAM_SETUP_INVALID');
+    const pools=o.mapPools?.length?o.mapPools:o.playlist.map(id=>({maps:[id]}));
+    ensure(pools.length===o.playlist.length&&pools.every((p,i)=>p.maps.length>0&&p.maps.includes(o.playlist[i])&&new Set(p.maps).size===p.maps.length&&p.maps.every(releasedMap)),400,'INVALID_MAP_POOL');
+    const allMaps=pools.flatMap(p=>p.maps);
+    if(allMaps.includes(8))ensure(o.mode==='teams'&&o.maxPlayers===8&&(o.teamCount??2)===2,400,'BATTLE_SETUP_INVALID');
+    if(o.mode==='endless')ensure(pools.length===1&&allMaps.length===1&&allMaps[0]===4,400,'ENDLESS_SETUP_INVALID');
+    ensure(o.maxPlayers<=poolCapacity(o.mode,pools),400,'MAP_CAPACITY_EXCEEDED');
+    if(o.mode==='teams')ensure(o.maxPlayers>=(o.teamCount??2)&&allMaps.every(i=>[0,1,2,4,5,6,8,11,12].includes(i)),400,'TEAM_SETUP_INVALID');
   }
   teamCapacity(max: number, teams: number, team: number) { return Math.floor(max/teams)+(team<max%teams?1:0); }
   async assignTeams(db: DB,id: string,max: number,teams: number) {
@@ -69,6 +79,7 @@ export class Lobbies {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(code) DO NOTHING RETURNING id`,
         [id, roomCode(), player, visibility, options.mode, options.maxPlayers, JSON.stringify(options.playlist), options.botFill, options.abilities,options.teamCount??2]);
       if (!result.rowCount) continue;
+      await db.query('UPDATE lobbies SET map_pools=$2 WHERE id=$1',[id,JSON.stringify(options.mapPools??[])]);
       await db.query('INSERT INTO lobby_members(player_id,lobby_id,ready) VALUES($1,$2,$3)', [player, id, visibility === 'public']);
       return id;
     }
@@ -104,13 +115,14 @@ export class Lobbies {
   }
   async queue(player: string, mode: PublicMode | 'event' = 'knockout', eventId?: string) {
     return transaction(this.pool, async db => {
-      // Play is resumable across Home navigation, retries and client restarts.
-      // A new Play request leaves an old public match; reconnect uses the party/match GET routes.
+      // Solo Play enters the requested public queue. Only a retry of that same
+      // pending queue resumes membership; private parties use their own routes.
+      const queueKey=mode==='event'?'event:'+eventId:mode;
       await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [player]);
       const existing=(await db.query(`SELECT l.* FROM lobbies l JOIN lobby_members m ON m.lobby_id=l.id
         WHERE m.player_id=$1 FOR UPDATE OF l`,[player])).rows[0];
       if(existing) {
-        if(existing.visibility==='private'||['waiting','allocating'].includes(existing.state)) {
+        if(existing.visibility==='public'&&existing.queue_key===queueKey&&['waiting','allocating'].includes(existing.state)) {
           await db.query('UPDATE lobby_members SET last_seen=now() WHERE player_id=$1',[player]);
           return this.view(db,existing.id,player);
         }
@@ -123,7 +135,6 @@ export class Lobbies {
         const battle=event.playlist.includes(8);
         eventOptions=fitPlaylist({mode:battle?'teams':'knockout',maxPlayers:battle?8:16,teamCount:2,playlist:event.playlist,botFill:true,abilities:true});
       }
-      const queueKey=mode==='event'?'event:'+eventId:mode;
       // A transaction advisory lock avoids splitting concurrent entrants into duplicate empty queues.
       await db.query('SELECT pg_advisory_xact_lock(714100,hashtext($1))',[queueKey]);
       const { rows } = await db.query(`SELECT l.id,l.mode,l.team_count,l.max_players,l.playlist FROM lobbies l WHERE visibility='public' AND state='waiting'
@@ -158,6 +169,7 @@ export class Lobbies {
       ensure(o.maxPlayers >= count, 409, 'CAPACITY_BELOW_ROSTER');
       await db.query('UPDATE lobbies SET mode=$2,max_players=$3,playlist=$4,bot_fill=$5,abilities=$6,team_count=$7 WHERE id=$1',
         [id, o.mode, o.maxPlayers, JSON.stringify(o.playlist), o.botFill, o.abilities,o.teamCount??2]);
+      await db.query('UPDATE lobbies SET map_pools=$2 WHERE id=$1',[id,JSON.stringify(o.mapPools??[])]);
       if(o.mode==='teams'&&(room.mode!==o.mode||room.team_count!==(o.teamCount??2)||room.max_players!==o.maxPlayers))await this.assignTeams(db,id,o.maxPlayers,o.teamCount??2);
       await db.query('UPDATE lobby_members SET ready=false WHERE lobby_id=$1', [id]);
       await this.bump(db, id); return this.view(db, id, player);
@@ -191,7 +203,7 @@ export class Lobbies {
     return transaction(this.pool, async db => {
       const room = await this.lock(db, id, player, true);
       ensure(room.state === 'waiting', 409, 'PARTY_LOCKED');
-      this.validateTeams({mode:room.mode,maxPlayers:room.max_players,playlist:room.playlist,teamCount:room.team_count,botFill:room.bot_fill,abilities:room.abilities});
+      this.validateTeams({mode:room.mode,maxPlayers:room.max_players,playlist:room.playlist,mapPools:room.map_pools,teamCount:room.team_count,botFill:room.bot_fill,abilities:room.abilities});
       const { rows } = await db.query('SELECT player_id,ready,team_id FROM lobby_members WHERE lobby_id=$1', [id]);
       if (room.visibility === 'public') {
         ensure(automatic, 403, 'PUBLIC_QUEUE_MANAGED');
@@ -202,7 +214,12 @@ export class Lobbies {
       }
       ensure(rows.every(x => x.ready), 409, 'PLAYERS_NOT_READY');
       ensure(rows.length > 1 || room.bot_fill || room.mode==='endless', 409, 'MORE_PLAYERS_REQUIRED');
-      if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>[0,1,2,4,5,6,8].includes(i)),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
+      if(room.mode==='teams'){ensure(room.playlist.every((i:number)=>[0,1,2,4,5,6,8,11,12].includes(i)),400,'TEAM_SETUP_INVALID');ensure(room.bot_fill||new Set(rows.map(x=>x.team_id)).size>=2,409,'MORE_TEAMS_REQUIRED');}
+      // Freeze one authoritative draw for allocation; replay draws again from the saved pools.
+      if(room.map_pools?.length) {
+        const playlist=drawPools(room.map_pools);
+        await db.query('UPDATE lobbies SET playlist=$2 WHERE id=$1',[id,JSON.stringify(playlist)]);
+      }
       const match = randomUUID();
       await db.query("INSERT INTO matches(id,lobby_id,state) VALUES($1,$2,'allocating')", [match, id]);
       await db.query('INSERT INTO match_players(match_id,player_id,team_id) SELECT $1,player_id,team_id FROM lobby_members WHERE lobby_id=$2', [match, id]);

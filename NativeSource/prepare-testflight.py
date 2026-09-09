@@ -12,6 +12,18 @@ icon = project / 'Assets/Game/Art/Release/AppIcon.png'
 if not icon.is_file() or not (export / 'Unity-iPhone.xcodeproj').is_dir():
     raise SystemExit('Export iOS and render Assets/Game/Art/Release/AppIcon.png first.')
 
+# Unity can log a postprocessor exception without failing the export command.
+# Reject incomplete native configuration before archiving a distributable build.
+entitlements = export / 'TumbleCircuit.entitlements'
+if not entitlements.is_file() or plistlib.loads(entitlements.read_bytes()).get('com.apple.developer.applesignin') != ['Default']:
+    raise SystemExit('Apple sign-in entitlement missing from iOS export.')
+pbx = (export / 'Unity-iPhone.xcodeproj/project.pbxproj').read_text()
+if 'CODE_SIGN_ENTITLEMENTS = TumbleCircuit.entitlements' not in pbx or '-fobjc-arc' not in pbx:
+    raise SystemExit('Apple native bridge signing or ARC configuration missing.')
+registration = export / 'Il2CppOutputProject/Source/il2cppOutput/UnityClassRegistration.cpp'
+if not registration.is_file() or 'RegisterUnityClass<SphereCollider>("Physics")' not in registration.read_text():
+    raise SystemExit('SphereCollider was stripped from the iOS player.')
+
 info = export / 'Info.plist'
 data = plistlib.loads(info.read_bytes())
 # This client uses standard HTTPS and credential storage, with no proprietary encryption.

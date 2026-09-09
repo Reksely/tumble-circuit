@@ -60,10 +60,13 @@ namespace TumbleCircuit
         }
         public void AddTeamMarker(RunnerMotor runner)
         {
-            if(!IsTeamMatch)return;
-            var marker=WorldArt.Shape("Team color",PrimitiveType.Cylinder,new Vector3(0,.055f,0),new Vector3(1.7f,.025f,1.7f),TeamColors[TeamOf(runner.Id)],runner.transform,false);
+            if(!IsTeamMatch || (NetworkRace && NetworkRace.IsServer))return;
+            var marker=new GameObject("Team outline");marker.transform.SetParent(runner.transform,false);
+            var line=marker.AddComponent<LineRenderer>();line.useWorldSpace=false;line.loop=true;line.positionCount=48;
+            line.widthMultiplier=.045f;line.sharedMaterial=WorldArt.SoftMaterial(TeamColors[TeamOf(runner.Id)]);
+            for(int i=0;i<48;i++){float angle=i*Mathf.PI*2/48;line.SetPosition(i,new Vector3(Mathf.Cos(angle)*.61f,.045f,Mathf.Sin(angle)*.61f));}
+            line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;line.receiveShadows=false;
             runner.TeamMarker=marker.transform;marker.SetActive(!runner.Eliminated);
-            marker.GetComponent<Renderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
     }
 }

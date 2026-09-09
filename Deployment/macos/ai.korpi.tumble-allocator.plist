@@ -8,6 +8,8 @@
     <string>allocator</string>
     <string>/Users/alex/Library/Application Support/Tumble Circuit/allocator.env</string>
   </array>
+  <!-- Match workers serve a waiting player; avoid daemon CPU/I/O throttling. -->
+  <key>ProcessType</key><string>Interactive</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>15</integer>

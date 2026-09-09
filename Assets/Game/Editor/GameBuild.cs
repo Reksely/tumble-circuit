@@ -37,7 +37,9 @@ namespace TumbleCircuit.Editor
                 iosKeychain.SetCompatibleWithPlatform(BuildTarget.iOS,true);
                 iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
             }
-            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "CourierExpression", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "MeadowLobby", "PierSet", "BloomPickup", "PrismEmitter", "PetalTile" };
+            PierRollerImport.Bake();
+            CourierEmoteImport.Bake();
+            var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "CourierExpression", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "GardenRaceSetSurround", "CloudHopSetSurround", "MeadowLobby", "PierSet", "BloomPickup", "PrismEmitter", "PetalTile", "SeedCannon", "SeedBomb", "TippingPlank" };
             foreach (string name in names)
             {
                 string path = "Assets/Game/Art/Models/" + name + ".fbx";
@@ -76,6 +78,7 @@ namespace TumbleCircuit.Editor
                     r.sharedMaterials = materials;
                 }
                 if(name!="PierSet")GardenArtImport.ApplyPalette(instance);
+                if(GardenArtImport.IsFeatureProp(name))instance=GardenArtImport.PrepareFeatureProp(instance,name);
                 if (GardenArtImport.IsGardenSet(name))
                 {
                     var batched = GardenArtImport.BuildPrefabSource(instance, name);
@@ -118,16 +121,19 @@ namespace TumbleCircuit.Editor
         [MenuItem("Tumble Circuit/Build macOS Playtest")]
         public static void BuildMac()
         {
+            RequireActiveTarget(BuildTarget.StandaloneOSX);
             Prepare(); Build("Builds/macOS/Tumble Circuit.app", BuildTarget.StandaloneOSX, BuildOptions.Development);
         }
         // Stage a review build without replacing an owner's running playtest.
         public static void BuildMacCandidate()
         {
+            RequireActiveTarget(BuildTarget.StandaloneOSX);
             Prepare(); Build("Builds/candidate/Tumble Circuit.app", BuildTarget.StandaloneOSX, BuildOptions.Development);
         }
         [MenuItem("Tumble Circuit/Export iOS")]
         public static void BuildIOS()
         {
+            RequireActiveTarget(BuildTarget.iOS);
             Prepare();
             PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
             PlayerSettings.iOS.appleEnableAutomaticSigning = true;
@@ -139,8 +145,10 @@ namespace TumbleCircuit.Editor
         [MenuItem("Tumble Circuit/Export iOS Simulator")]
         public static void BuildIOSSimulator()
         {
+            RequireActiveTarget(BuildTarget.iOS);
             Prepare();
             var previousSdk = PlayerSettings.iOS.sdkVersion;
+            PlayerSettings.iOS.buildNumber = Environment.GetEnvironmentVariable("TC_BUILD_NUMBER") ?? "1";
             var previousArchitecture = PlayerSettings.iOS.simulatorSdkArchitecture;
             try {
                 PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
@@ -158,6 +166,7 @@ namespace TumbleCircuit.Editor
         [MenuItem("Tumble Circuit/Build Linux Dedicated Server")]
         public static void BuildLinuxServer()
         {
+            RequireActiveTarget(BuildTarget.StandaloneLinux64);
             Prepare();
             Directory.CreateDirectory("Builds/LinuxServer");
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
@@ -168,6 +177,18 @@ namespace TumbleCircuit.Editor
             Directory.CreateDirectory("Verification");
             File.WriteAllText("Verification/build-LinuxServer.txt", DateTime.UtcNow.ToString("O") + "\n" + report.summary.result + "\nErrors: " + report.summary.totalErrors);
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Linux server build failed");
+        }
+        // URP gathers shader and renderer resources from the active editor target.
+        // Letting BuildPlayer switch targets here can mix mobile prefiltering with
+        // desktop stripping (or vice versa), producing an otherwise successful
+        // build with zero Lit forward variants and missing SSAO resources.
+        // Batch target selection must happen at editor startup, before imports.
+        static void RequireActiveTarget(BuildTarget target)
+        {
+            if (EditorUserBuildSettings.activeBuildTarget == target) return;
+            string argument = target == BuildTarget.StandaloneOSX ? "OSXUniversal"
+                : target == BuildTarget.iOS ? "iOS" : "Linux64";
+            throw new InvalidOperationException($"Select {target} before building, or launch Unity with -buildTarget {argument}. Active target: {EditorUserBuildSettings.activeBuildTarget}");
         }
         static void Build(string output, BuildTarget target, BuildOptions options=BuildOptions.None)
         {

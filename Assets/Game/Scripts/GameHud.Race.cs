@@ -41,29 +41,29 @@ namespace TumbleCircuit
             var score=Box(page,32,26,286,82,hudBackground);score.name="Race score";
             counterText=LobbyText(score,"",12,4,262,43,31);
             raceLabel=LobbyText(score,"",12,48,262,24,17);
-            var clock=Box(page,1326,26,154,58,hudBackground);
+            var clock=Box(page,1280,26,154,58,hudBackground);
             clockText=LobbyText(clock,"",7,3,140,50,29);
-            CircleControl(page,"Pause",1496,26,64,HudSymbol.Shape.Pause,Pause);
+            CircleControl(page,"Pause",1448,26,112,HudSymbol.Shape.Pause,Pause);
 
-            raceIntro=Rect(page,360,200,880,150,"Round intro");
+            raceIntro=Rect(page,360,125,880,150,"Round intro");
             LobbyText(raceIntro,GameCatalog.Courses[game.Course.Index].Name.ToUpperInvariant(),0,0,880,66,49);
             LobbyText(raceIntro,RoundObjective,0,72,880,46,27);
             countdownText=LobbyText(page,"",570,352,460,160,116);
             if(game.IsBattle)BattleMeters();
 
             touchControls=Container("Touch controls",page);
-            var touch=Box(touchControls,0,0,160,160,new Color(.07f,.14f,.25f,.24f));
-            touch.name="Move";touch.GetComponent<RoundedPanel>().Radius=80;touch.GetComponent<Image>().raycastTarget=true;
-            touch.pivot=new Vector2(.5f,.5f);touch.anchoredPosition=new Vector2(144,-756);
-            Symbol(touch,"Stick outline",HudSymbol.Shape.Ring,0,0,160,new Color(1,1,1,.28f));
+            var touch=Box(touchControls,0,0,230,230,new Color(.07f,.14f,.25f,.24f));
+            touch.name="Move";touch.GetComponent<RoundedPanel>().Radius=115;touch.GetComponent<Image>().raycastTarget=true;
+            touch.pivot=new Vector2(.5f,.5f);touch.anchoredPosition=new Vector2(177,-735);
+            Symbol(touch,"Stick outline",HudSymbol.Shape.Ring,0,0,230,new Color(1,1,1,.28f));
             stick=touch.gameObject.AddComponent<TouchStick>();
-            var knob=Box(touch,0,0,58,58,new Color(1,1,1,.68f));knob.GetComponent<RoundedPanel>().Radius=29;
+            var knob=Box(touch,0,0,84,84,new Color(1,1,1,.68f));knob.GetComponent<RoundedPanel>().Radius=42;
             knob.anchorMin=knob.anchorMax=knob.pivot=new Vector2(.5f,.5f);knob.anchoredPosition=Vector2.zero;stick.Knob=knob;
-            var jumpButton=CircleControl(touchControls,"Jump and dive",1414,700,132,HudSymbol.Shape.Jump,()=>{});
+            var jumpButton=CircleControl(touchControls,"Jump and dive",1366,650,190,HudSymbol.Shape.Jump,()=>{});
             jumpButton.gameObject.AddComponent<PressAction>().Press=()=>jump=true;
-            touchDash=CircleControl(touchControls,"Dash",1274,744,98,HudSymbol.Shape.Dash,()=>{});
+            touchDash=CircleControl(touchControls,"Dash",1188,730,144,HudSymbol.Shape.Dash,()=>{});
             touchDash.gameObject.AddComponent<PressAction>().Press=()=>{if(game.AbilitiesEnabled)dash=true;};
-            dashRing=Symbol(touchDash.transform,"Dash recharge",HudSymbol.Shape.Ring,0,0,98,mint);
+            dashRing=Symbol(touchDash.transform,"Dash recharge",HudSymbol.Shape.Ring,0,0,144,mint);
 
             desktopAbility=Rect(page,1390,824,172,40,"Desktop ability");
             Symbol(desktopAbility,"Dash",HudSymbol.Shape.Dash,0,0,36,mint);
@@ -78,6 +78,7 @@ namespace TumbleCircuit
             Symbol(tagRect,"Marker shadow",HudSymbol.Shape.Marker,0,0,34,hudBackground);
             Symbol(tagRect,"Marker",HudSymbol.Shape.Marker,3,1,28,lobbyYellow);
             CreateRoundSelection();
+            CreateEmotes();
             UpdateRace();
         }
 
@@ -85,6 +86,7 @@ namespace TumbleCircuit
         {
             if(!clockText || game.Course==null)return;
             UpdateRoundSelection();
+            UpdateEmotes();
             var p=game.Player;
             bool live=game.Phase==MatchPhase.Playing;
             bool active=p&&p.Active;
@@ -109,11 +111,12 @@ namespace TumbleCircuit
             clockText.text=game.IsEndless?MatchDirector.SurvivalTime(game.SurvivalTicks(game.LocalPlayerId)).Substring(0,5):
                 seconds/60+":"+(seconds%60).ToString("00");
             clockText.color=game.TimeLeft<=10&&!game.IsEndless?new Color(1,.65f,.58f):Color.white;
-            raceIntro.gameObject.SetActive(game.Phase==MatchPhase.Countdown);
-            countdownText.text=game.Phase==MatchPhase.Countdown?Mathf.Min(3,Mathf.CeilToInt(game.Countdown)).ToString():live&&game.Elapsed<.7f?"GO!":"";
+            raceIntro.gameObject.SetActive(game.Phase==MatchPhase.Countdown&&game.Countdown<=MatchDirector.CoursePreviewStart);
+            countdownText.text=game.Phase==MatchPhase.Countdown&&game.Countdown<=3?Mathf.CeilToInt(game.Countdown).ToString():live&&game.Elapsed<.7f?"GO!":"";
             if(game.IsBattle)RefreshBattleMeters();
             matchDetail.text=spectating?"":game.IsTeamRace?game.TeamRaceSummary():game.IsCollection?
                 "LEADER  "+game.NameOf(game.Course.Collection.Order()[0])+"  "+game.Course.Collection.Points(game.Course.Collection.Order()[0]):"";
+            if(tagRect&&!p)tagRect.gameObject.SetActive(false);
             if(tagRect&&p)
             {
                 var screen=game.Camera.WorldToScreenPoint(p.transform.position+Vector3.up*2.1f);

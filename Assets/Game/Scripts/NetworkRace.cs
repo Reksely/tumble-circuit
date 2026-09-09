@@ -13,7 +13,7 @@ using TumbleCircuit.Services;
 namespace TumbleCircuit.Online
 {
     [DefaultExecutionOrder(-100)]
-    public sealed class NetworkRace : MonoBehaviour
+    public sealed partial class NetworkRace : MonoBehaviour
     {
         MatchDirector game;NetworkManager manager;RaceAllocation allocation;ServerServiceClient api;
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
@@ -35,11 +35,12 @@ namespace TumbleCircuit.Online
         {
             stopping=false;IsServer=server;welcomed=false;receivedTick=0;sequence=jump=dash=0;
             HasRaceState=false;clientStarted=lastStateAt=Time.unscaledTime;nextInput=0;
+            emoteCooldowns.Clear();
             manager=new GameObject(server?"Race Server Transport":"Race Client Transport").AddComponent<NetworkManager>();
             var transport=manager.gameObject.AddComponent<UnityTransport>();transport.SetConnectionData(address,port,listen);
-            // Course collision/layout changed in beta 2. A beta 1 client must not
-            // render a different obstacle layout from its authoritative server.
-            manager.NetworkConfig=new NetworkConfig {ProtocolVersion=2,NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
+            // Course collision/layout changed in beta 3. Clients and authoritative
+            // workers must use the same moving obstacle set.
+            manager.NetworkConfig=new NetworkConfig {ProtocolVersion=4,NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
             manager.OnClientConnectedCallback+=Connected;manager.OnClientDisconnectCallback+=Disconnected;
             if(server)manager.ConnectionApprovalCallback=Approve;
         }
@@ -48,6 +49,8 @@ namespace TumbleCircuit.Online
             manager.CustomMessagingManager.RegisterNamedMessageHandler("tc/input",OnInput);
             manager.CustomMessagingManager.RegisterNamedMessageHandler("tc/state",OnState);
             manager.CustomMessagingManager.RegisterNamedMessageHandler("tc/welcome",OnWelcome);
+            manager.CustomMessagingManager.RegisterNamedMessageHandler("tc/emote-request",OnEmoteRequest);
+            manager.CustomMessagingManager.RegisterNamedMessageHandler("tc/emote",OnEmote);
         }
         public async void StartConfiguredServer()
         {
@@ -114,7 +117,7 @@ namespace TumbleCircuit.Online
                 reader.ReadValueSafe(out string json);var welcome=JsonUtility.FromJson<RaceWelcome>(json);
                 if(welcome?.allocation?.matchId!=matchId||welcome.slot<0||welcome.slot>=welcome.allocation.players.Length)throw new FormatException();
                 allocation=welcome.allocation;game.ConfigureOnline(allocation,welcome.slot,false);welcomed=true;lastStateAt=Time.unscaledTime;
-            }catch(Exception){game.Hud.Toast("This race could not be loaded.",8);Stop();}
+            }catch(Exception error){FailClientLoad(error,"welcome");}
         }
         void OnInput(ulong sender,FastBufferReader reader)
         {
@@ -124,10 +127,20 @@ namespace TumbleCircuit.Online
         void OnState(ulong sender,FastBufferReader reader)
         {
             if(IsServer||sender!=NetworkManager.ServerClientId||!welcomed)return;
+            string stage="snapshot";
             try {
                 var snapshot=RaceProtocol.ReadSnapshot(ref reader);if(unchecked((int)(snapshot.Tick-receivedTick))<=0)return;
+                stage="apply";
                 receivedTick=snapshot.Tick;game.ApplyRace(snapshot);lastStateAt=Time.unscaledTime;HasRaceState=true;
-            }catch(Exception){game.Hud.Toast("Race data was invalid. Rejoin from your party.",8);Stop();}
+            }catch(Exception error){FailClientLoad(error,stage);}
+        }
+        void FailClientLoad(Exception error,string stage)
+        {
+            string context=stage=="apply"?game.RaceApplyStage:null;
+            Debug.LogWarning("TC_CLIENT_RACE_LOAD_FAILED "+stage+" "+context+" "+error.GetType().Name+" "+error.StackTrace);
+            var service=game.Hud.OnlineService;
+            if(service!=null)_=service.ReportRaceLoadFailure(matchId,stage,error,context);
+            IgnoredMatchId=matchId;Stop();game.Hud.RaceLoadFailed();
         }
         void FixedUpdate()
         {

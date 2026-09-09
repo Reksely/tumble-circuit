@@ -39,6 +39,8 @@ Mac files prepared outside Git:
 - `/Users/alex/Library/LaunchAgents/ai.korpi.tumble-tunnel.plist`
 - Logs in `/Users/alex/Library/Logs/Tumble Circuit/`, per-match logs in `matches/`.
 
+The allocator plist sets `ProcessType` to `Interactive` because its child match workers serve players waiting to join. This avoids the default launchd CPU/I/O throttling; retain this setting when reinstalling the Mac service. Reload the allocator only after its match workers have exited, because stopping it terminates its children.
+
 The repository `macos/` plists mirror those paths. They are LaunchAgents for the signed-in `alex` session. They restart after a crash or login; they do not run before login after a reboot. The external disk must be mounted. Keep the Mac awake while hosting. PostgreSQL requires its existing persistent service and volume; these agents do not create or replace that database service.
 
 macOS may ask Node for permission to access the removable volume when launchd first runs it independently of Terminal/Codex. Approve that system prompt before retiring a working manual host. A process stalled in filesystem open with empty service logs can be waiting for this permission; it is not proof of a running API. Confirm `/health` after service activation. Do not change the macOS permission database directly.

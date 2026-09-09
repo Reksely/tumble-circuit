@@ -7,6 +7,8 @@ namespace TumbleCircuit
         int pickupTarget=-1;
         float raceLane,racePace=.95f,gateCommitUntil;
         Collider avoidedGate;
+        Vector2 recoveryMove;
+        float recoveryUntil;
         int gateSide;
         readonly RaycastHit[] sightHits=new RaycastHit[24];
         // Character capsules must never count as a safe landing surface or hide a gate.
@@ -15,7 +17,8 @@ namespace TumbleCircuit
             int count=Physics.RaycastNonAlloc(point+Vector3.up*.7f,Vector3.down,sightHits,2,~0,QueryTriggerInteraction.Ignore);
             for(int i=0;i<count;i++) {
                 var hit=sightHits[i];
-                if(hit.normal.y>.6f&&!hit.collider.GetComponentInParent<RunnerMotor>()&&!hit.collider.GetComponentInParent<CourseHazard>())return true;
+                var hazard=hit.collider.GetComponentInParent<CourseHazard>();
+                if(hit.normal.y>.6f&&!hit.collider.GetComponentInParent<RunnerMotor>()&&(!hazard||hazard.WalkableMotion))return true;
             }
             return false;
         }
@@ -23,10 +26,24 @@ namespace TumbleCircuit
         {
             nearest=default;float distance=float.PositiveInfinity;
             int count=Physics.SphereCastNonAlloc(point+Vector3.up*.55f,.25f,forward,sightHits,reach,~0,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++)if(sightHits[i].distance<distance&&sightHits[i].collider.GetComponentInParent<CourseHazard>()) {
-                nearest=sightHits[i];distance=nearest.distance;
+            for(int i=0;i<count;i++) {
+                var hazard=sightHits[i].collider.GetComponentInParent<CourseHazard>();
+                if(sightHits[i].distance<distance&&hazard&&!hazard.WalkableMotion){nearest=sightHits[i];distance=nearest.distance;}
             }
             return !float.IsPositiveInfinity(distance);
+        }
+        void BeginRaceRecovery(Vector2 p,float time)
+        {
+            // A new lane alone cannot free a capsule already pressed into a gate.
+            // Briefly step aside/back only where there is actual floor.
+            float side=random.NextDouble()<.5?-1:1;
+            for(int attempt=0;attempt<2;attempt++,side=-side) {
+                var move=new Vector2(side,-.35f).normalized;
+                var point=runner.transform.position+new Vector3(move.x,0,move.y)*1.2f;
+                if(!GroundAhead(point))continue;
+                recoveryMove=move;recoveryUntil=time+Range(.35f,.6f);
+                avoidedGate=null;gateCommitUntil=0;return;
+            }
         }
         void ThinkRace(Vector2 p,float time)
         {
@@ -38,7 +55,17 @@ namespace TumbleCircuit
                     float cost=CrowdCost(new Vector2(lane,p.y+4))+Mathf.Abs(lane-p.x)*.18f+Mathf.Abs(lane-preferredLane*limit)*.16f+Range(0,.7f);
                     if(cost<best){best=cost;raceLane=lane;}
                 }
-                destinationUntil=time+Range(2.4f,5.2f);racePace=Range(.96f,1);
+                destinationUntil=time+Range(2.4f,5.2f);racePace=personalPace*Range(.98f,1);
+            }
+            if(game.Course.Landings.Count>0) {
+                float bestLanding=float.PositiveInfinity, chosenLane=0;bool found=false;
+                foreach(var landing in game.Course.Landings) {
+                    if(landing.Center.z+landing.Length*.5f<p.y+3||landing.Center.z-landing.Length*.5f>p.y+11)continue;
+                    float targetX=Mathf.Clamp(raceLane,landing.Center.x-landing.Width*.35f,landing.Center.x+landing.Width*.35f);
+                    float cost=Mathf.Abs(targetX-p.x)+Mathf.Max(0,landing.Center.z-p.y)*.07f+CrowdCost(new Vector2(targetX,p.y+5))*.3f;
+                    if(cost<bestLanding){bestLanding=cost;chosenLane=targetX;found=true;}
+                }
+                if(found)raceLane=chosenLane;
             }
             destination=new Vector2(raceLane,p.y+6);
             Vector2 move=new Vector2(Mathf.Clamp((raceLane-p.x)*.55f,-.65f,.65f),1);
@@ -72,6 +99,9 @@ namespace TumbleCircuit
             // Keep a committed line over a gap; sudden sideways avoidance in the air
             // makes every trailing courier repeat the first courier's fall.
             if(!runner.Grounded)command.Move=Vector2.ClampMagnitude(new Vector2(Mathf.Clamp((raceLane-p.x)*.35f,-.35f,.35f),1),1)*racePace;
+            if(time<recoveryUntil&&runner.Grounded&&GroundAhead(pos+new Vector3(recoveryMove.x,0,recoveryMove.y))) {
+                command.Move=recoveryMove*.75f;command.Jump=false;command.Dash=false;return;
+            }
             if(!gap&&!obstacle&&runner.Grounded&&p.y>15&&runner.DashCooldown<=0&&random.NextDouble()<.018)command.Dash=true;
         }
         void ThinkCollection(Vector2 p,float time)

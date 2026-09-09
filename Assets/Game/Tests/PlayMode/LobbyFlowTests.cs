@@ -16,7 +16,7 @@ namespace TumbleCircuit.Tests
             yield return null;game.GoHome();yield return null;
             var center=game.Camera.WorldToViewportPoint(new Vector3(2.3f,1.5f,0));
             Assert.AreEqual(.5f,center.x,.01f);
-            foreach(string name in new[]{"Profile","Shop","Customize","Friends","Missions","Party","Featured event","Progress","PLAY"})Assert.IsNotNull(FindButton(name));
+            foreach(string name in new[]{"Profile","Shop","Skins","Friends","Missions","Party","Featured event","Progress","PLAY"})Assert.IsNotNull(FindButton(name));
             Assert.IsFalse(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text.Contains("TINY FEET.")));
             var mode=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).First(b=>b.name.StartsWith("CLASSIC · ONLINE"));
             mode.onClick.Invoke();yield return null;
@@ -29,7 +29,7 @@ namespace TumbleCircuit.Tests
             game.GoHome();yield return null;
             FindButton("SETTINGS").onClick.Invoke();yield return null;
             FindButton("HOW TO PLAY").onClick.Invoke();yield return null;
-            Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="02 / JUMP + DIVE"));
+            Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="JUMP + DIVE"));
             game.GoHome();yield return null;
         }
     }

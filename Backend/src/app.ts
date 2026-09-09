@@ -4,18 +4,22 @@ import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type pg from 'pg';
 import { Auth } from './auth.js';
+import { AppleAuth, type AppleVerifier } from './apple-auth.js';
 import { ensure, Fault } from './db.js';
 import { Progression } from './progression.js';
 import { Lobbies } from './lobbies.js';
 import { Social } from './social.js';
 import { Matches } from './matches.js';
 import { Rewards } from './rewards.js';
+import { Clans, registerClans } from './clans.js';
+import { registerRewardActions } from './reward-actions.js';
+import { releasedMapCount } from './playlists.js';
 
-export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean }
+export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier }
 const uuid = z.string().uuid().transform(value=>value.toLowerCase());
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams','endless']), maxPlayers: z.number().int().min(2).max(32),
-  playlist: z.array(z.number().int().min(0).max(10)).min(1).max(10), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
+  playlist: z.array(z.number().int().min(0).max(releasedMapCount-1)).min(1).max(10), mapPools: z.array(z.object({maps:z.array(z.number().int().min(0).max(releasedMapCount-1)).min(1).max(releasedMapCount)}).strict()).max(10).optional(), botFill: z.boolean(), abilities: z.boolean(),teamCount:z.number().int().min(2).max(6).default(2) }).strict();
 const name = z.string().trim().min(2).max(20).regex(/^[\p{L}\p{N} _-]+$/u);
 function secretMatches(value: string, expected: string) {
   const a = Buffer.from(value), b = Buffer.from(expected); return a.length === b.length && timingSafeEqual(a,b);
@@ -26,6 +30,7 @@ export async function createApp(c: Config) {
   const auth = new Auth(c.pool, c.signingKey, c.ticketKey), progression = new Progression(c.pool), lobbies = new Lobbies(c.pool), matches = new Matches(c.pool, auth);
   const social = new Social(c.pool,lobbies);
   const rewards = new Rewards(c.pool);
+  const apple = new AppleAuth(c.pool,auth,c.appleVerifier);
   const identities = new WeakMap<FastifyRequest,ReturnType<Auth['verify']>>();
   const identity = (r: FastifyRequest) => {
     let value = identities.get(r);
@@ -50,6 +55,8 @@ export async function createApp(c: Config) {
     req.log.error({ err: error }, 'Request failed'); return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });
   const actor = async (r: FastifyRequest) => (await identity(r)).id;
+  registerClans(app,new Clans(c.pool),actor);
+  registerRewardActions(app,rewards,actor);
   const roomId = (r: FastifyRequest) => z.object({ id: uuid }).parse(r.params).id;
   const server = (r: FastifyRequest) => {
     const token = r.headers.authorization?.replace(/^Bearer /,'') ?? '';
@@ -60,6 +67,15 @@ export async function createApp(c: Config) {
   app.post('/v1/auth/guest', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async r => auth.guest(z.object({ name }).strict().parse(r.body).name));
   app.post('/v1/auth/refresh', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async r =>
     auth.refresh(z.object({ refreshToken: z.string().min(40).max(100) }).strict().parse(r.body).refreshToken));
+  app.post('/v1/auth/apple/challenge',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async r=>{
+    z.object({}).strict().parse(r.body??{});
+    return apple.challenge(r.headers.authorization?(await identity(r)).id:undefined);
+  });
+  app.post('/v1/auth/apple',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async r=>{
+    const b=z.object({challengeId:uuid,identityToken:z.string().min(32).max(8192)}).strict().parse(r.body);
+    return apple.login(b.challengeId,b.identityToken);
+  });
+  app.get('/v1/account',async r=>apple.account(await actor(r)));
   app.post('/v1/auth/logout', async r => {
     const user = await identity(r);
     await c.pool.query('UPDATE sessions SET revoked=true WHERE id=$1', [user.sessionId]); return { loggedOut: true };
@@ -120,6 +136,15 @@ export async function createApp(c: Config) {
   app.post('/v1/parties/:id/start', async r => lobbies.start(await actor(r), roomId(r)));
   app.post('/v1/parties/:id/reopen', async r => lobbies.reopen(await actor(r), roomId(r)));
   app.get('/v1/matches/:id', async r => matches.get(await actor(r), roomId(r)));
+  app.post('/v1/matches/:id/load-failure', { config: { rateLimit: { max: 4, timeWindow: '1 minute' } } }, async r => {
+    const player = await actor(r), matchId = roomId(r);
+    const report = z.object({ stage: z.enum(['welcome','snapshot','apply']), errorType: z.string().min(1).max(100),
+      stack: z.string().max(4096), version: z.string().max(80), platform: z.string().max(160) }).strict().parse(r.body);
+    const member = await c.pool.query('SELECT 1 FROM match_players WHERE match_id=$1 AND player_id=$2', [matchId,player]);
+    ensure(member.rowCount,403,'MATCH_ENTRY_DENIED');
+    r.log.warn({ matchId, clientFailure: report }, 'TC_CLIENT_RACE_LOAD_FAILED');
+    return { received: true };
+  });
   app.get('/internal/allocations', async r => {
     server(r); await matches.expireAllocations();
     return { matches: (await c.pool.query("SELECT id,created_at FROM matches WHERE state='allocating' ORDER BY created_at LIMIT 20")).rows };
@@ -140,7 +165,7 @@ export async function createApp(c: Config) {
     const b = z.object({ id, title: z.string().min(3).max(80), description: z.string().max(300),
       startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), metric: z.enum(['matches','finishes','wins']),
       target: z.number().int().min(1).max(1000), rewardBolts: z.number().int().min(0).max(10000),
-      rewardCosmetic: id.nullable(), playlist: z.array(z.number().int().min(0).max(7)).min(1).max(10)
+      rewardCosmetic: id.nullable(), playlist: z.array(z.number().int().min(0).max(releasedMapCount-1)).min(1).max(10)
     }).strict().refine(v => Date.parse(v.endsAt)>Date.parse(v.startsAt)).parse(r.body);
     // Published definitions are immutable; editing a reward after players progress would change the contract.
     await c.pool.query('INSERT INTO events(id,title,description,starts_at,ends_at,metric,target,reward_bolts,reward_cosmetic,playlist) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',

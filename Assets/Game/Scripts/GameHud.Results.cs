@@ -43,14 +43,30 @@ namespace TumbleCircuit
             if(game.IsOnline&&game.HasSimulationAuthority&&game.LocalPlayerId<0)return;
             bool passed=game.Player&&game.Player.Qualified;
             ResultsBackground(passed?"QUALIFIED!":"ROUND COMPLETE",GameCatalog.Courses[game.Course.Index].Name+"  ·  ROUND "+game.RoundNumber+" / "+game.RoundCount,passed);
-            ResultPortrait(game.LocalPlayerId,passed,game.NameOf(game.LocalPlayerId)+(passed?"  ·  QUALIFIED":"  ·  OUT THIS ROUND"));
             var ids=game.IsTeamMatch?game.Runners.Where(r=>r.Qualified).Select(r=>r.Id).ToArray():game.Standings.FinishOrder.ToArray();
-            LobbyText(page,ids.Length+" COURIERS QUALIFIED",819,196,715,55,34,TextAnchor.MiddleLeft,tint:lobbyYellow);
-            resultBoardPage=Mathf.Clamp(resultBoardPage,0,Mathf.Max(0,(ids.Length-1)/6));
-            ResultRows(ids,ids.Select(id=>game.IsCollection?game.Course.Collection.Points(id)+" BLOOMS":game.IsTeamMatch?"TEAM "+MatchDirector.TeamName(game.TeamOf(id)):"QUALIFIED").ToArray(),resultBoardPage,RoundResults,false);
+            LobbyText(page,ids.Length+" QUALIFIED",500,174,600,50,34,tint:lobbyYellow);
+            RoundLineup();
             LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
-            if(game.IsOnline)LobbyText(page,"NEXT ROUND STARTS AUTOMATICALLY",820,809,715,70,25);
+            if(game.IsOnline)LobbyText(page,"NEXT ROUND…",820,809,715,70,25);
             else LobbyButton(page,passed||game.Mode==PlayMode.GrandPrix?"NEXT ROUND":"SPECTATE NEXT",1045,808,490,70,lobbyYellow,game.NextRound,31);
+        }
+        void RoundLineup()
+        {
+            if(!thumbnails)thumbnails=gameObject.AddComponent<CosmeticThumbnails>();
+            var runners=game.Runners.OrderBy(r=>r.Id).ToArray();
+            int columns=Mathf.Min(8,Mathf.Max(1,runners.Length)),rows=Mathf.CeilToInt(runners.Length/(float)columns);
+            float width=1440f/columns,height=Mathf.Min(200,500f/Mathf.Max(1,rows));
+            for(int i=0;i<runners.Length;i++) {
+                var runner=runners[i];bool local=runner.Id==game.LocalPlayerId;
+                var cell=Rect(page,80+i%columns*width,248+i/columns*height,width-10,height-12,"Round podium "+runner.Id);
+                float portrait=Mathf.Min(width-20,height-28);
+                var pad=LobbyPlate(cell,10,height-48,width-30,25,runner.Qualified?new Color(.37f,.78f,.60f):new Color(.69f,.35f,.50f),"Podium pad");
+                if(local){pad.GetComponent<LobbyPanel>().Border=lobbyYellow;pad.GetComponent<LobbyPanel>().BorderWidth=3;}
+                var image=Rect(cell,(width-10-portrait)*.5f,0,portrait,portrait,"Courier portrait").gameObject.AddComponent<RawImage>();image.raycastTarget=false;
+                thumbnails.Show(game.OutfitFor(runner.Id),image,false,runner.Qualified?CourierPose.Celebrate:CourierPose.Out);
+                if(local)LobbyText(cell,"YOU",0,height-25,width-10,22,16,tint:lobbyYellow);
+                var motion=cell.gameObject.AddComponent<RoundLineupMotion>();motion.Qualified=runner.Qualified;motion.Delay=i*.018f;motion.Reduced=game.Profile.reducedMotion;
+            }
         }
         void ResultRows(int[] ids,string[] details,int currentPage,Action refresh,bool numbered,bool finalBoard=false)
         {
@@ -141,11 +157,25 @@ namespace TumbleCircuit
             if(receipt.state!="finished")return;
             if(receipt.visibility=="private"){ReceiptMessage("PRIVATE RUN SAVED","No rewards in private parties.");return;}
             if(!receipt.awarded){ReceiptMessage("RESULT SAVED","No reward is recorded for this match.");return;}
-            ReceiptMessage("REWARDS SAVED","PLACE "+receipt.place+"  ·  Added to your account");
+            ReceiptMessage("YOUR REWARDS","");
             foreach(var reward in new[]{new{Label="BOLTS",Value=receipt.reward_bolts,X=25f},new{Label="XP",Value=receipt.reward_xp,X=365f}}) {
                 var box=LobbyPlate(receiptPanel,reward.X,151,322,74,lobbyBlue,"Reward "+reward.Label);
-                LobbyText(box,"+"+reward.Value,15,4,148,65,37,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                var amount=LobbyText(box,"+"+reward.Value,15,4,148,65,37,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                amount.gameObject.AddComponent<RewardCountUp>().Show(amount,reward.Value,game.Profile.reducedMotion);
                 LobbyText(box,reward.Label,162,6,145,61,27,TextAnchor.MiddleRight);
+            }
+        }
+        void ReceiptMissions(MissionsResponse progress)
+        {
+            if(!receiptPanel)return;
+            var goals=(progress.missions??Array.Empty<MissionItem>()).Where(m=>!m.claimed)
+                .OrderByDescending(m=>m.progress>=m.target).ThenByDescending(m=>m.progress/(float)Mathf.Max(1,m.target)).Take(2).ToArray();
+            for(int i=0;i<goals.Length;i++) {
+                var m=goals[i];float x=25+i*340;
+                var title=LobbyText(receiptPanel,m.title.ToUpperInvariant(),x,72,322,27,19,TextAnchor.MiddleLeft);
+                title.resizeTextForBestFit=true;title.resizeTextMinSize=13;title.resizeTextMaxSize=19;
+                RewardBar(receiptPanel,x,107,215,m.progress,m.target);
+                LobbyText(receiptPanel,m.progress>=m.target?"READY":m.progress+" / "+m.target,x+221,101,100,31,17,tint:mint);
             }
         }
         async void PollResultReceipt(int view,string matchId)
@@ -157,7 +187,11 @@ namespace TumbleCircuit
                     var receipt=await service.Match(matchId);if(!Current())return;
                     if(receipt.state=="finished") {
                         ApplyReceipt(receipt);
-                        try{await service.RefreshProfile();}catch(Exception){ /* The saved receipt remains valid if the profile refresh is unavailable. */ }
+                        try {
+                            await service.RefreshProfile();
+                            var progress=await service.Missions();
+                            if(Current()&&receipt.awarded)ReceiptMissions(progress);
+                        }catch(Exception){ /* Saved rewards remain valid if progression refresh is unavailable. */ }
                         return;
                     }
                     if(receipt.state=="cancelled") {ReceiptMessage("MATCH CANCELLED","No rewards were recorded for this match.");return;}

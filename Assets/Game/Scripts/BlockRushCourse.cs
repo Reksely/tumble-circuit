@@ -10,6 +10,7 @@ namespace TumbleCircuit
         public const float CollapseDelay=.95f, RecoveryDelay=4.95f;
         readonly Transform[] tiles=new Transform[TileCount];
         readonly BoxCollider[] floors=new BoxCollider[TileCount];
+        readonly Renderer[][] tileRenderers=new Renderer[TileCount][];
         readonly float[] activated=new float[TileCount];
         readonly Transform[] lasers=new Transform[2];
         MatchDirector match;
@@ -23,7 +24,7 @@ namespace TumbleCircuit
                 floors[i]=tile.gameObject.AddComponent<BoxCollider>();floors[i].size=new Vector3(1.98f,.3f,3);
                 RoundedBlockVisual.Build(tile,new Vector3(1.96f,.3f,3),GameCatalog.Hex("CEACEF"));
                 WorldArt.Shape("Bridge warning stripe",PrimitiveType.Cube,new Vector3(0,.16f,0),new Vector3(.12f,.015f,2.7f),GameCatalog.Cream,tile,false);
-                tiles[i]=tile;
+                tiles[i]=tile;tileRenderers[i]=tile.GetComponentsInChildren<Renderer>();
             }
             for(int i=0;i<2;i++) {
                 var root=new GameObject("Ribbon laser "+i).transform;root.SetParent(transform,false);
@@ -51,7 +52,7 @@ namespace TumbleCircuit
                 float drop=gone?Mathf.Min(6,(age-CollapseDelay)*12):0;
                 var pos=tiles[i].localPosition;pos.y=-.12f-drop;tiles[i].localPosition=pos;
                 tiles[i].localRotation=age>=0&&!gone?Quaternion.Euler(0,0,Mathf.Sin(age*60)*3):Quaternion.identity;
-                foreach(var r in tiles[i].GetComponentsInChildren<Renderer>())r.enabled=drop<6;
+                foreach(var r in tileRenderers[i])r.enabled=drop<6;
             }
             for(int i=0;i<lasers.Length;i++) {
                 float x=LaserX(i,elapsed),old=LaserX(i,previousTime);

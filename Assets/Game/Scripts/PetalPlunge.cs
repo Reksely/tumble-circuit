@@ -37,7 +37,7 @@ namespace TumbleCircuit
         readonly float[] deadlines=new float[TileCount];
         readonly Dictionary<int,int> targets=new Dictionary<int,int>();
         MatchDirector match;
-        float clock;
+        float clock,lastAppliedTime=-1;
         public int ViewLayer{get;private set;}
         static Vector2Int[] MakeCells()
         {
@@ -96,8 +96,18 @@ namespace TumbleCircuit
         public void Apply(float time,byte[] packed)
         {
             if(!ValidState(packed)||!Online.RaceInputGate.Finite(time)||time<0)throw new ArgumentException("Invalid petal state");
-            for(int i=0;i<TileCount;i++){int value=(packed[i/2]>>((i%2)*4))&15;deadlines[i]=value==15?-1:value==0?0:time+value*StateQuantum;}
-            Advance(time);
+            if(time<lastAppliedTime)return;
+            lastAppliedTime=time;
+            for(int i=0;i<TileCount;i++) {
+                int value=(packed[i/2]>>((i%2)*4))&15;
+                // Collapse is permanent. Quantized remaining times must not rewind
+                // the warning animation or restore a hole between snapshots.
+                if(deadlines[i]<0||value==15){deadlines[i]=-1;continue;}
+                if(value==0)continue;
+                float deadline=time+value*StateQuantum;
+                deadlines[i]=deadlines[i]>0?Mathf.Min(deadlines[i],deadline):deadline;
+            }
+            Advance(Mathf.Max(clock,time));
         }
         void Update(){if(match&&!match.HasSimulationAuthority&&match.Phase==MatchPhase.Playing)Advance(match.Elapsed);}
         int CurrentTile(Vector3 point)

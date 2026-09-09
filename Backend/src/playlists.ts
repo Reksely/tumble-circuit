@@ -5,7 +5,13 @@ export const publicModes = ['knockout','teams','grand_prix','endless','survival'
 export type PublicMode = typeof publicModes[number];
 export const publicWaitMs = 20000;
 // Indexed by Unity GameCatalog course id; a contract test checks both catalogs.
-export const mapPlayerLimits = [32,24,32,12,16,16,24,12,8,12,16] as const;
+export const mapPlayerLimits = [32,24,32,12,16,16,24,12,8,12,16,16,24,12] as const;
+// Courses 11-13 are authored but not yet coordinated with the live worker protocol.
+// Their capacities stay in the table so the client and server catalogs remain in
+// contract, while selection, matchmaking and validation stay on the released range
+// until a coordinated protocol bump ships them.
+export const releasedMapCount = 11;
+export const releasedMap = (id: number) => Number.isInteger(id) && id >= 0 && id < releasedMapCount;
 export function playlistCapacity(mode: string, playlist: number[]): number {
   if(!playlist.length||playlist.some(id=>!Number.isInteger(id)||id<0||id>=mapPlayerLimits.length))throw new Error('INVALID_PLAYLIST');
   return mode==='knockout'?mapPlayerLimits[playlist[0]]:Math.min(...playlist.map(id=>mapPlayerLimits[id]));
@@ -13,8 +19,8 @@ export function playlistCapacity(mode: string, playlist: number[]): number {
 export function fitPlaylist(options: LobbyOptions): LobbyOptions {
   return {...options,maxPlayers:Math.min(options.maxPlayers,playlistCapacity(options.mode,options.playlist))};
 }
-const races = [0,1,2,5,6];
-const survival = [3,4,9,10];
+const races = [0,1,2,5,6,11,12].filter(releasedMap);
+const survival = [3,4,9,10,13].filter(releasedMap);
 export function shuffle(values: number[], pick = randomInt): number[] {
   const result = [...values];
   for (let i=result.length-1;i>0;i--) { const j=pick(i+1); [result[i],result[j]]=[result[j],result[i]]; }
@@ -35,4 +41,18 @@ function drawPlaylist(key: PublicMode): LobbyOptions {
       return {...common,mode:'knockout',playlist:[first,second,shuffle(survival.filter(id=>id!==second))[0]]};
     }
   }
+}
+
+export function poolCapacity(mode:string,pools:{maps:number[]}[]):number {
+  const relevant=mode==='knockout'?pools.slice(0,1):pools;
+  return Math.min(...relevant.flatMap(p=>p.maps.map(id=>playlistCapacity('grand_prix',[id]))));
+}
+export function drawPools(pools:{maps:number[]}[],pick=randomInt):number[] {
+  const chosen:number[]=[];
+  for(const pool of pools) {
+    const fresh=pool.maps.filter(id=>!chosen.includes(id));
+    const candidates=fresh.length?fresh:pool.maps;
+    chosen.push(candidates[pick(candidates.length)]);
+  }
+  return chosen;
 }

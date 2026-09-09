@@ -25,7 +25,9 @@ namespace TumbleCircuit
             var obj = GameObject.CreatePrimitive(type); obj.name = name;
             obj.transform.SetParent(parent, false); obj.transform.localPosition = position; obj.transform.localScale = scale;
             obj.GetComponent<Renderer>().sharedMaterial = Material(color);
-            if (!collision) { var c = obj.GetComponent<Collider>(); c.enabled = false; Object.Destroy(c); }
+            // Decorative primitives do not require a collider. Stripped players can
+            // omit one, so never dereference it merely to remove it.
+            if (!collision) { var c = obj.GetComponent<Collider>(); if(c){c.enabled = false; Object.Destroy(c);} }
             return obj;
         }
         public static Transform Robot(Transform parent, Color paint, TumbleCircuit.Services.EquippedSlots outfit=null)
@@ -33,6 +35,7 @@ namespace TumbleCircuit
             if(MatchDirector.Instance&&MatchDirector.Instance.NetworkRace&&MatchDirector.Instance.NetworkRace.IsServer) {
                 var placeholder=new GameObject("Server courier").transform;placeholder.SetParent(parent,false);return placeholder;
             }
+            if(CourierSkins.Resolve(outfit,out var skin,out var skinPaint)){outfit=skin;paint=skinPaint;}
             var prefab = Resources.Load<GameObject>(outfit?.body=="body_mallow"?"CourierMallowRound":"CourierBuddy");
             if(!prefab)prefab=Resources.Load<GameObject>("CourierBuddy");
             if (prefab)

@@ -29,7 +29,7 @@ namespace TumbleCircuit.Tests
         IEnumerator RunRace(int index)
         {
             game.StartMatch(PlayMode.Practice, index, 7); game.Player.IsBot = true;
-            for (int frame = 0; frame < 5700 && game.Phase != MatchPhase.Podium; frame++) yield return null;
+            for (int frame = 0; frame < Mathf.CeilToInt((game.RoundDuration+MatchDirector.RoundIntroLength+2)*60) && game.Phase != MatchPhase.Podium; frame++) yield return null;
             string positions = string.Join("; ", game.Runners.Select(r => r.Id + ": z=" + r.Progress.ToString("F1") + ", cp=" + r.Checkpoint + ", furthest=" + r.Furthest.ToString("F1")));
             Debug.Log("COURSE_TRAVERSAL " + index + " finishers=" + game.Standings.FinishOrder.Count + " " + positions);
             Assert.AreEqual(MatchPhase.Podium, game.Phase, "A round must reach its terminal state.");
@@ -65,7 +65,7 @@ namespace TumbleCircuit.Tests
             Assert.Greater(player.Velocity.y, 0, "Jump must create upward velocity.");
             player.SetCommand(new RunnerCommand { Jump = true }); player.Simulate(1f/60);
             Assert.Greater(new Vector2(player.Velocity.x, player.Velocity.z).magnitude, 9, "Second airborne press must dive forward.");
-            player.Teleport(new Vector3(0, .2f, 142)); game.TryFinish(player);
+            player.Teleport(new Vector3(0, .2f, game.Course.FinishZ)); game.TryFinish(player);
             Assert.IsFalse(player.Qualified, "Skipping checkpoints must not finish a race.");
             player.RespawnPoint = new Vector3(2, .2f, 49); player.Teleport(new Vector3(0, -10, 65)); game.Fall(player);
             Assert.Less(Vector3.Distance(player.transform.position, player.RespawnPoint), .01f);
@@ -83,7 +83,7 @@ namespace TumbleCircuit.Tests
         {
             int bolts=game.Profile.bolts,xp=game.Profile.experience;
             game.StartMatch(PlayMode.GrandPrix,0,0,1);game.Player.IsBot=true;
-            for(int frame=0;frame<5700&&game.Phase!=MatchPhase.Podium;frame++)yield return null;
+            for(int frame=0;frame<Mathf.CeilToInt((game.RoundDuration+MatchDirector.RoundIntroLength+2)*60)&&game.Phase!=MatchPhase.Podium;frame++)yield return null;
             Assert.AreEqual(MatchPhase.Podium,game.Phase);
             Assert.AreEqual(0,game.LastBolts);Assert.AreEqual(0,game.LastXP);
             Assert.AreEqual(bolts,game.Profile.bolts);Assert.AreEqual(xp,game.Profile.experience);

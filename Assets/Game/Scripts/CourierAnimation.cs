@@ -10,9 +10,9 @@ namespace TumbleCircuit
     public sealed partial class CourierAnimation : MonoBehaviour
     {
         sealed class Joint {
-            public Transform Part;public Quaternion Rest;public Vector3 Right,Forward;
-            public Joint(Transform part,Transform frame){Part=part;Rest=part.localRotation;Right=part.parent.InverseTransformDirection(frame.right);Forward=part.parent.InverseTransformDirection(frame.forward);}
-            public void Pose(float swing,float spread){Part.localRotation=Quaternion.AngleAxis(spread,Forward)*Quaternion.AngleAxis(swing,Right)*Rest;}
+            public Transform Part;public Quaternion Rest;public Vector3 Position,Right,Forward;
+            public Joint(Transform part,Transform frame){Part=part;Rest=part.localRotation;Position=part.localPosition;Right=part.parent.InverseTransformDirection(frame.right);Forward=part.parent.InverseTransformDirection(frame.forward);}
+            public void Pose(float swing,float spread){Part.localPosition=Position;Part.localRotation=Quaternion.AngleAxis(spread,Forward)*Quaternion.AngleAxis(swing,Right)*Rest;}
         }
         sealed class Lid { public Transform Pivot;public Vector3 Scale;public Renderer Glint; }
         Joint leftFoot,rightFoot,leftHand,rightHand;
@@ -89,6 +89,7 @@ namespace TumbleCircuit
             float openness=Mathf.Clamp(blink,.04f,1);if(pose==CourierPose.Stunned)openness=Mathf.Min(openness,.35f);else if(pose==CourierPose.Out)openness=Mathf.Min(openness,.7f);
             else if(pose==CourierPose.Celebrate)openness*=.86f;
             foreach(var lid in lids){lid.Pivot.localScale=Vector3.Scale(lid.Scale,new Vector3(1,openness,1));if(lid.Glint)lid.Glint.enabled=openness>.3f;}
+            ApplyAuthoredEmote(pose,time,reduced,pace);
             RenderExpression(pose,time,pace,landing,reduced,smoothing);
         }
     }

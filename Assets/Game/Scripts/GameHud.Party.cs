@@ -48,11 +48,13 @@ namespace TumbleCircuit
         void PartyScreen()
         {
             var room=service.Party;if(room==null){ClubScreen();return;}
-            JoinAllocatedRace();
-            if(room.visibility=="public"){PublicQueueScreen();return;}
+            // A roster refresh redraws this view but is not navigation away from it.
+            bool refreshing=servicePage==ServicePage.Party;int view=navigationVersion;
+            if(room.visibility=="public"){PublicQueueScreen();if(refreshing)navigationVersion=view;JoinAllocatedRace();return;}
             var members=room.members??Array.Empty<PartyMember>();
             bool host=room.host_id==service.PlayerId,waiting=room.state=="waiting",isPrivate=room.visibility=="private";
             PartyHeader(isPrivate?"YOUR PARTY":waiting?"FINDING A CREW":"MATCH LOBBY",ClubScreen);servicePage=ServicePage.Party;
+            if(refreshing)navigationVersion=view;
             int pages=Mathf.Max(1,Mathf.CeilToInt(members.Length/8f));rosterPage=Mathf.Clamp(rosterPage,0,pages-1);
             LobbyText(page,members.Length+" / "+room.max_players+" COURIERS",50,115,620,44,27,TextAnchor.MiddleLeft);
             LobbyText(page,isPrivate?members.Count(m=>m.ready)+" READY":waiting?"MATCHMAKING":room.state=="finished"?"MATCH COMPLETE":"MATCH STARTING",700,115,345,44,23,TextAnchor.MiddleRight,tint:mint);
@@ -89,7 +91,7 @@ namespace TumbleCircuit
             LobbyText(rules,PartyModeName(room.mode),20,220,415,50,31);
             LobbyText(rules,room.playlist.Length+" ROUND"+(room.playlist.Length==1?"":"S")+"  ·  "+(room.bot_fill?"BOTS ON":"BOTS OFF"),15,283,425,40,20);
             LobbyText(rules,"ABILITIES "+(room.abilities?"ON":"OFF")+(room.mode=="teams"?"  ·  "+room.team_count+" TEAMS":""),15,329,425,38,20);
-            string route=string.Join("  →  ",room.playlist.Select(i=>GameCatalog.Courses[i].Name));
+            string route=string.Join("  →  ",room.playlist.Select((id,i)=>room.map_pools!=null&&i<room.map_pools.Length&&room.map_pools[i].maps.Length>1?"RANDOM · "+room.map_pools[i].maps.Length+" MAPS":GameCatalog.Courses[id].Name));
             var routeText=LobbyText(rules,route,25,389,405,107,20);routeText.resizeTextForBestFit=true;routeText.resizeTextMinSize=13;routeText.resizeTextMaxSize=20;
             if(host&&waiting&&isPrivate)LobbyButton(rules,"EDIT RULES & MAPS",25,548,405,62,lobbyYellow,EditRouteScreen,24);
             else LobbyText(rules,waiting?(isPrivate?"Waiting for the host":members.Length<2?"Waiting for more players":"Starting automatically"):room.state.ToUpperInvariant(),25,548,405,62,24);
@@ -103,14 +105,15 @@ namespace TumbleCircuit
             }
             if(room.state=="playing")LobbyButton(page,"JOIN RACE",1185,805,365,65,lobbyYellow,()=>JoinAllocatedRace(true),29);
             if(room.state=="finished"&&host&&isPrivate)LobbyButton(page,"PLAY AGAIN",1185,805,365,65,lobbyYellow,()=>ServiceAction(async()=>{await service.ReopenParty();},PartyScreen),29);
+            JoinAllocatedRace();
         }
         void EditRouteScreen()
         {
-            var p=service.Party;draft=new PartyOptions{mode=p.mode,maxPlayers=p.max_players,teamCount=p.team_count,playlist=(int[])p.playlist.Clone(),botFill=p.bot_fill,abilities=p.abilities};RouteDraftScreen();
+            var p=service.Party;draft=new PartyOptions{mode=p.mode,maxPlayers=p.max_players,teamCount=p.team_count,playlist=(int[])p.playlist.Clone(),botFill=p.bot_fill,abilities=p.abilities,mapPools=p.map_pools?.Select(pool=>new RoundMapPool{maps=(int[])pool.maps.Clone()}).ToArray()??Array.Empty<RoundMapPool>()};RouteDraftScreen();
         }
         void SelectPartyMode(string mode)
         {
-            draft.mode=mode;
+            draft.mode=mode;draft.mapPools=Array.Empty<RoundMapPool>();
             if(mode!="teams")draft.playlist=draft.playlist.Select(i=>i==8?4:i).ToArray();
             if(mode=="endless")draft.playlist=new[]{4};
             if(mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}
@@ -118,15 +121,17 @@ namespace TumbleCircuit
         }
         void RouteDraftScreen()
         {
-            int mapLimit=GameCatalog.PlaylistCapacity(draft.mode,draft.playlist);
+            NormalizeDraftPools();
+            var limitedPools=draft.mode=="knockout"?draft.mapPools.Take(1):draft.mapPools.AsEnumerable();
+            int mapLimit=limitedPools.SelectMany(pool=>pool.maps).Min(id=>GameCatalog.Courses[id].MaxPlayers);
             draft.maxPlayers=Mathf.Min(draft.maxPlayers,mapLimit);draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);
-            int roster=service.Party?.members?.Length??0;
+            int roster=service?.Party?.members?.Length??0;
             PartyHeader("PARTY RULES & MAPS",PartyScreen);servicePage=ServicePage.Playlist;
             string[] modes={"knockout","grand_prix","teams","endless"};
             for(int i=0;i<modes.Length;i++){string mode=modes[i];LobbyButton(page,PartyModeName(mode),50+i*379,130,363,66,draft.mode==mode?lobbyYellow:lobbyBlue,()=>SelectPartyMode(mode),29);}
             LobbyText(page,PartyModeDescription(draft.mode),60,209,1470,45,25);
             var options=LobbyPlate(page,50,284,350,475,lobbyPurple,"Match options");
-            bool battle=draft.playlist.Contains(8);
+            bool battle=draft.mapPools.Any(pool=>pool.maps.Contains(8));
             LobbyText(options,"MATCH SETUP",15,14,320,52,29);
             LobbyButton(options,"PLAYERS / "+draft.maxPlayers,20,85,310,63,lobbyBlue,()=>{int[] values=new[]{2,4,8,12,16,24,32}.Where(n=>n<=mapLimit&&n>=Mathf.Max(roster,draft.mode=="teams"?draft.teamCount:2)).ToArray();if(values.Length==0)return;draft.maxPlayers=values[(Array.IndexOf(values,draft.maxPlayers)+1)%values.Length];draft.teamCount=Mathf.Min(draft.teamCount,draft.maxPlayers);RouteDraftScreen();},24).interactable=!battle;
             LobbyButton(options,"BOT FILL / "+(draft.botFill?"ON":"OFF"),20,171,310,63,draft.botFill?lobbyBlue:new Color(.24f,.30f,.45f),()=>{draft.botFill=!draft.botFill;RouteDraftScreen();},24);
@@ -137,23 +142,61 @@ namespace TumbleCircuit
             LobbyText(page,draft.mode=="endless"?"ENDLESS USES PARCEL PANIC":"SELECT A ROUND TO CHOOSE ITS MAP",830,290,710,31,18,TextAnchor.MiddleRight,tint:mint);
             for(int i=0;i<draft.playlist.Length;i++){
                 int round=i;var course=GameCatalog.Courses[draft.playlist[i]];
-                var card=CourseCard(page,draft.playlist[i],440+i%5*224,348+i/5*179,210,162,()=>PartyMapPicker(round),false,"ROUND "+(i+1));card.name="Round "+(i+1);card.interactable=draft.mode!="endless";
+                var card=CourseCard(page,draft.playlist[i],440+i%5*224,348+i/5*179,210,162,()=>PartyMapPicker(round),false,"ROUND "+(i+1)+(draft.mapPools[i].maps.Length>1?" · RANDOM":""));card.name="Round "+(i+1);card.interactable=draft.mode!="endless";
             }
-            LobbyButton(page,"− ROUND",440,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length>1;
+            LobbyButton(page,"− ROUND",440,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Take(draft.playlist.Length-1).ToArray();draft.mapPools=draft.mapPools.Take(draft.playlist.Length).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length>1;
             LobbyButton(page,"+ ROUND",700,719,240,51,lobbyBlue,()=>{draft.playlist=draft.playlist.Concat(new[]{draft.mode=="teams"?4:0}).ToArray();RouteDraftScreen();},22).interactable=draft.mode!="endless"&&draft.playlist.Length<10;
             LobbyText(page,draft.playlist.Length+" / "+(draft.mode=="endless"?1:10)+" ROUNDS",1010,719,520,51,23,TextAnchor.MiddleRight);
             LobbyText(page,roster>draft.maxPlayers?"Too many members for this route. Choose a larger map.":"Saving changes asks everyone to ready up again.",55,815,980,52,23,TextAnchor.MiddleLeft);
             LobbyButton(page,"SAVE RULES",1140,810,410,65,lobbyYellow,()=>ServiceAction(async()=>{await service.EditParty(draft);},PartyScreen),29).interactable=roster<=draft.maxPlayers;
         }
+        void NormalizeDraftPools()
+        {
+            var previous=draft.mapPools??Array.Empty<RoundMapPool>();
+            draft.mapPools=draft.playlist.Select((id,i)=>i<previous.Length&&previous[i]?.maps?.Length>0?previous[i]:new RoundMapPool{maps=new[]{id}}).ToArray();
+        }
+        int partyMapPage,partyMapFilter;
+        static bool FavoriteMap(int id)=>PlayerPrefs.GetInt("tc.favorite-map."+id,0)==1;
         void PartyMapPicker(int round)
         {
             PartyHeader("CHOOSE MAP · ROUND "+(round+1),RouteDraftScreen);servicePage=ServicePage.Playlist;
-            var courses=Enumerable.Range(0,GameCatalog.Courses.Length).Where(i=>draft.mode=="teams"?MatchDirector.SupportsTeams(i):i!=8).ToArray();
-            for(int n=0;n<courses.Length;n++){
-                int id=courses[n];var course=GameCatalog.Courses[id];bool selected=draft.playlist[round]==id;
-                var tile=CourseCard(page,id,50+n%4*379,170+n/4*291,360,263,()=>{draft.playlist[round]=id;if(id==8){draft.maxPlayers=8;draft.teamCount=2;}RouteDraftScreen();},selected);tile.name="Choose map "+id;
+            string[] filters={"ALL MAPS","FAVORITES","RACE","SURVIVAL","COLLECT"};
+            for(int i=0;i<filters.Length;i++) {
+                int filter=i;
+                LobbyButton(page,filters[i],40,177+i*82,275,66,partyMapFilter==i?lobbyYellow:lobbyBlue,
+                    ()=>{partyMapFilter=filter;partyMapPage=0;PartyMapPicker(round);},25);
             }
-            LobbyText(page,draft.mode=="teams"?"Maps that support team play are shown.":"Pick a map for this round. You can use a map more than once.",55,809,1470,57,24);
+            var courses=Enumerable.Range(0,GameCatalog.ReleasedCourses)
+                .Where(i=>draft.mode=="teams"?MatchDirector.SupportsTeams(i):i!=8)
+                .Where(i=>partyMapFilter==0||partyMapFilter==1&&FavoriteMap(i)||
+                    partyMapFilter==2&&GameCatalog.Courses[i].Kind==CourseKind.Race||
+                    partyMapFilter==3&&GameCatalog.Courses[i].Kind==CourseKind.Survival||
+                    partyMapFilter==4&&GameCatalog.Courses[i].Kind==CourseKind.Collection).ToArray();
+            int pages=Mathf.Max(1,Mathf.CeilToInt(courses.Length/6f));partyMapPage=Mathf.Clamp(partyMapPage,0,pages-1);
+            LobbyText(page,courses.Length+" MAP"+(courses.Length==1?"":"S"),355,117,600,43,25,TextAnchor.MiddleLeft,tint:mint);
+            for(int n=0;n<6&&partyMapPage*6+n<courses.Length;n++) {
+                int id=courses[partyMapPage*6+n];var course=GameCatalog.Courses[id];bool selected=draft.mapPools[round].maps.Contains(id);
+                float x=355+n%3*399,y=177+n/3*295;
+                var tile=CourseCard(page,id,x,y,380,271,()=>{
+                    var pool=draft.mapPools[round];
+                    if(selected&&pool.maps.Length==1)return;
+                    pool.maps=selected?pool.maps.Where(map=>map!=id).ToArray():pool.maps.Concat(new[]{id}).ToArray();
+                    draft.playlist[round]=pool.maps[0];
+                    if(id==8){draft.maxPlayers=8;draft.teamCount=2;}
+                    PartyMapPicker(round);
+                },selected,course.MaxPlayers+" PLAYERS");
+                tile.name="Choose map "+id;
+                LobbyButton(tile.transform,FavoriteMap(id)?"♥":"♡",315,57,48,48,FavoriteMap(id)?lobbyPurple:lobbyBlue,()=>{
+                    PlayerPrefs.SetInt("tc.favorite-map."+id,FavoriteMap(id)?0:1);PlayerPrefs.Save();PartyMapPicker(round);
+                },28).name="Favorite map "+id;
+            }
+            if(courses.Length==0)LobbyText(page,partyMapFilter==1?"TAP A HEART TO SAVE A MAP":"NO MAPS IN THIS CATEGORY",385,359,1115,100,32);
+            LobbyText(page,draft.mapPools[round].maps.Length+" SELECTED",40,701,275,42,23,tint:mint);
+            LobbyButton(page,"DONE",40,810,275,61,lobbyYellow,RouteDraftScreen,27);
+            LobbyText(page,"SELECT ONE OR MORE · RANDOM DRAW EACH GAME",355,765,1187,33,20,tint:mint);
+            LobbyButton(page,"‹",1025,810,92,61,lobbyBlue,()=>{partyMapPage--;PartyMapPicker(round);},31).interactable=partyMapPage>0;
+            LobbyText(page,(partyMapPage+1)+" / "+pages,1138,810,275,61,24);
+            LobbyButton(page,"›",1450,810,92,61,lobbyBlue,()=>{partyMapPage++;PartyMapPicker(round);},31).interactable=partyMapPage<pages-1;
         }
     }
 }

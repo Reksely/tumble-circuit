@@ -15,12 +15,16 @@ export class Auth {
   }
   async guest(name: string) {
     return transaction(this.pool, async db => {
-      const id = randomUUID();
-      await db.query('INSERT INTO players(id,name) VALUES($1,$2)', [id, name]);
-      await db.query("INSERT INTO inventory(player_id,cosmetic_id) VALUES($1,'paint_tangerine'),($1,'body_cloud'),($1,'body_mallow')", [id]);
-      await db.query("INSERT INTO equipment(player_id,slot,cosmetic_id) VALUES($1,'paint','paint_tangerine'),($1,'body','body_cloud')", [id]);
+      const id = await this.createGuest(db, name);
       return this.issue(db, id);
     });
+  }
+  async createGuest(db: DB, name: string) {
+    const id = randomUUID();
+    await db.query('INSERT INTO players(id,name) VALUES($1,$2)', [id, name]);
+    await db.query("INSERT INTO inventory(player_id,cosmetic_id) VALUES($1,'paint_tangerine'),($1,'body_cloud'),($1,'body_mallow')", [id]);
+    await db.query("INSERT INTO equipment(player_id,slot,cosmetic_id) VALUES($1,'paint','paint_tangerine'),($1,'body','body_cloud')", [id]);
+    return id;
   }
   async issue(db: DB, playerId: string, sessionId = randomUUID()) {
     const refreshToken = randomBytes(32).toString('base64url');

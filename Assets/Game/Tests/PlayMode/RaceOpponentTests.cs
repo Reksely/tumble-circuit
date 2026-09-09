@@ -32,6 +32,26 @@ namespace TumbleCircuit.Tests
                 Assert.AreEqual(gate.GetComponent<Collider>(),((RaycastHit)args[3]).collider);
             }finally{UnityEngine.Object.DestroyImmediate(person);UnityEngine.Object.DestroyImmediate(floor);UnityEngine.Object.DestroyImmediate(gate);game.enabled=enabled;}
         }
+        [UnityTest] public IEnumerator AuthoredMovingLandingsCarryCouriersWithoutHittingThem()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Moving landing test").AddComponent<MatchDirector>();yield return null;
+            bool enabled=game.enabled;game.enabled=false;
+            try {
+                foreach(int course in new[]{0,2}) {
+                    game.StartMatch(PlayMode.Practice,course,0);
+                    typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);
+                    var motion=game.Course.Hazards.First(h=>h.WalkableMotion);
+                    game.Player.Teleport(motion.transform.position+new Vector3(course==0?3:0,.2f,0));Physics.SyncTransforms();
+                    for(int i=0;i<30;i++)game.Player.Simulate(.02f);
+                    Assert.IsTrue(game.Player.Grounded);
+                    Vector3 before=game.Player.transform.position;motion.ApplyMotion(course==0?1:.05f);
+                    Assert.Greater(Vector3.Distance(before,game.Player.transform.position),.02f);
+                    Assert.AreEqual(0,game.Player.Stun,"Standing on a moving landing must not count as hitting a hazard.");
+                    Assert.Greater(game.Course.FinishZ,220);Assert.GreaterOrEqual(game.Course.Checkpoints.Count,4);
+                    game.GoHome();yield return null;
+                }
+            }finally{game.enabled=enabled;game.GoHome();}
+        }
         [UnityTest] public IEnumerator IndependentOpponentsCompleteRaceRoutesAndCollectFlowers()
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Race opponent test").AddComponent<MatchDirector>();yield return null;
@@ -42,7 +62,7 @@ namespace TumbleCircuit.Tests
                     UnityEngine.Random.InitState(seed);game.StartMatch(PlayMode.Practice,course,15);game.Player.IsBot=true;
                     typeof(MatchDirector).GetProperty("Phase").SetValue(game,MatchPhase.Playing);Physics.SyncTransforms();
                     float spread=0;int samples=0;
-                    for(int frame=0;frame<4800&&game.Phase==MatchPhase.Playing;frame++) {
+                    for(int frame=0;frame<Mathf.CeilToInt((game.RoundDuration+1)/Time.fixedDeltaTime)&&game.Phase==MatchPhase.Playing;frame++) {
                         game.SendMessage("FixedUpdate");Physics.Simulate(Time.fixedDeltaTime);
                         if(frame%25==0&&game.Elapsed>2&&game.Elapsed<12) {
                             var active=game.Runners.Where(r=>r.Active).Select(r=>r.transform.position.x).ToArray();

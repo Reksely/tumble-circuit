@@ -45,7 +45,7 @@ namespace TumbleCircuit
         public TumbleCircuit.Services.EquippedSlots OutfitFor(int id)
         {
             if(IsOnline&&id<onlineAllocation.players.Length)return onlineAllocation.players[id].equipment;
-            return id==LocalPlayerId?CourierWardrobe.FromProfile(Hud?.OnlineService?.Profile):new TumbleCircuit.Services.EquippedSlots{body=id%2==0?"body_mallow":"body_cloud"};
+            return id==LocalPlayerId?CourierWardrobe.FromProfile(Hud?.OnlineService?.Profile):new TumbleCircuit.Services.EquippedSlots{body=CourierSkins.Ids[(id*5+RoundNumber)%CourierSkins.Ids.Length]};
         }
         bool IsBotSlot(int id)=>IsOnline?id>=onlineAllocation.players.Length:id!=0;
         Color SlotPaint(int id)
@@ -68,27 +68,34 @@ namespace TumbleCircuit
                     Checkpoint=(byte)r.Checkpoint,Position=r.transform.position,Yaw=r.transform.eulerAngles.y,Velocity=r.Velocity,
                     Dash=r.DashCooldown,Stun=r.Stun,Score=IsEndless?Scores[r.Id]:Mathf.Clamp(Scores[r.Id],0,65535),Ack=acknowledged(r.Id),Blooms=(ushort)(Course.Collection?Course.Collection.Points(r.Id):0)}).ToArray() };
         }
+        public string RaceApplyStage { get; private set; }
         public void ApplyRace(RaceSnapshot s)
         {
+            RaceApplyStage="validate";
             if(!IsOnline||HasSimulationAuthority||s.Round>onlineAllocation.playlist.Length||s.Course!=onlineAllocation.playlist[s.Round-1]||s.Runners.Any(r=>!Scores.ContainsKey(r.Slot)))return;
             bool newRound=RoundNumber!=s.Round||Course==null;MatchPhase previous=Phase;
             if(newRound) {
+                RaceApplyStage="course";
                 ClearWorld();replicas.Clear();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course,s.Runners.Length);StartTeamRound();
+                RaceApplyStage="runner-init";
                 foreach(var state in s.Runners) {
                     var motor=new GameObject("Network Courier "+state.Slot).AddComponent<RunnerMotor>();
                     motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);replicas.Add(state.Slot,motor);AddTeamMarker(motor);
                 }
-                cameraSnap=1;Camera.fieldOfView=56;
+                RaceApplyStage="camera";cameraSnap=1;Camera.fieldOfView=56;
             }
+            RaceApplyStage="standings";
             Phase=s.Phase;Countdown=s.Countdown;Elapsed=s.Elapsed;Winner=s.Winner;lastSnapshotTime=Time.unscaledTime;lastSnapshotElapsed=s.Elapsed;
             if(newRound||Standings.Capacity!=s.Capacity)Standings=new RoundStandings(replicas.Keys,s.Capacity);
             else Standings.ResetResults();
             foreach(byte id in s.FinishOrder)Standings.Qualify(id);
+            RaceApplyStage="runner-state";
             foreach(var state in s.Runners) {
                 var motor=replicas[state.Slot];motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
                 if((state.Flags&32)!=0)forfeited.Add(motor.Id);
             }
+            RaceApplyStage="course-state";
             if(Teams)Teams.Apply(s.Orb);
             if(Course.Collection)Course.Collection.Apply(s.CollectedBlooms,s.BloomStage,s.Runners);
             if(IsBattle)Course.Battle.Apply(s.Elapsed,s.Battle);
@@ -97,13 +104,16 @@ namespace TumbleCircuit
             else if(Course.Petal)Course.Petal.Apply(s.Elapsed,s.PetalCells);
             else if(Course.Kind==CourseKind.Survival) {float size=SurvivalArenaScale(Elapsed);Course.Arena.localScale=new Vector3(size,1,size);Course.ArenaRadius=9*size;}
             if(Course.Rush)Course.Rush.Apply(s.Elapsed,s.BridgeTimers);
+            RaceApplyStage="camera";
             if(!CameraTarget||!CameraTarget.Active)CameraTarget=Player&&Player.Active?Player:AutoSpectatorTarget()??Runners.FirstOrDefault();
+            RaceApplyStage="hud";
             if(newRound)Hud.Race();
             if(newRound||previous!=Phase) {
                 if(Phase==MatchPhase.RoundResults)Hud.RoundResults();
                 else if(Phase==MatchPhase.Podium)Hud.Podium();
                 else if(Phase==MatchPhase.Playing) {Sound.Play(SoundCue.Go);}
             }
+            RaceApplyStage=null;
         }
         public void Forfeit(int slot)
         {

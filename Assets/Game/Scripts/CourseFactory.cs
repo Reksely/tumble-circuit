@@ -4,6 +4,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace TumbleCircuit
 {
+    public struct RouteLanding { public Vector3 Center; public float Width,Length; }
     public sealed class CourseRuntime
     {
         public GameObject Root;
@@ -17,17 +18,25 @@ namespace TumbleCircuit
         public BloomBattle Battle;
         public PrismPond Prism;
         public PetalPlunge Petal;
+        public SeedBarrage Barrage;
+        public readonly List<CourseProjectile> Projectiles=new List<CourseProjectile>();
+        public readonly List<Bounds> IceZones=new List<Bounds>();
+        public float GroundGrip(Vector3 point) {foreach(var zone in IceZones)if(zone.Contains(point))return .28f;return 1;}
         public BlockRushCourse Rush;
         public CourseHazard[] Hazards;
+        public readonly List<RouteLanding> Landings=new List<RouteLanding>();
     }
 
     public sealed class CourseHazard : MonoBehaviour
     {
-        public enum Motion { Static, Spin, Slide, Wall }
+        public enum Motion { Static, Spin, Slide, Wall, Swing, Roll, Pivot, Turntable, Conveyor, Tip }
         public Motion Pattern;
-        public float Speed = 55, Amplitude = 5, Force = 13;
+        public float Speed = 55, Amplitude = 5, Force = 13, PhaseOffset;
         public Vector3 Axis = Vector3.right;
-        Vector3 start;
+        Vector3 start;float previousMotionTime;
+        public bool WalkableMotion=>Pattern==Motion.Turntable||Pattern==Motion.Conveyor||Pattern==Motion.Tip;
+        public SeedBarrage Barrage;
+        public CourseProjectile Projectile;
         MatchDirector match;
         public void Configure(MatchDirector game) { match = game; start = transform.localPosition; }
         void Update()
@@ -36,12 +45,37 @@ namespace TumbleCircuit
         }
         public void ApplyMotion(float t)
         {
+            if(Barrage){Barrage.Advance(t,match.HasSimulationAuthority);return;}
+            if(Projectile){Projectile.Advance(t,match.HasSimulationAuthority);return;}
+            if(WalkableMotion) {
+                var previous=transform.rotation;
+                if(Pattern==Motion.Turntable)transform.localRotation=Quaternion.Euler(0,t*Speed,0);
+                if(Pattern==Motion.Tip)transform.localRotation=Quaternion.Euler(Mathf.Sin(t*Speed*.04f+PhaseOffset)*Amplitude,0,0);
+                float dt=Mathf.Clamp(t-previousMotionTime,0,.05f);previousMotionTime=t;
+                if(match&&match.HasSimulationAuthority)foreach(var runner in match.Runners) {
+                    if(!runner.Active||!runner.Grounded)continue;
+                    var position=runner.transform.position;
+                    if(!Physics.Raycast(position+Vector3.up*.3f,Vector3.down,out var floor,.65f,~0,QueryTriggerInteraction.Ignore)||!floor.transform.IsChildOf(transform))continue;
+                    var movement=Pattern==Motion.Conveyor?Vector3.forward*(Speed*dt):
+                        transform.rotation*Quaternion.Inverse(previous)*(position-transform.position)+transform.position-position;
+                    runner.MoveWithObstacle(movement);
+                }
+                return;
+            }
+            if(Pattern==Motion.Pivot)transform.localRotation=Quaternion.Euler(0,Mathf.Sin(t*Speed*.04f+PhaseOffset)*Amplitude,0);
             if (Pattern == Motion.Spin) transform.localRotation = Quaternion.Euler(0, t * Speed, 0);
             if (Pattern == Motion.Slide) transform.localPosition = start + Axis * Mathf.Sin(t * Speed * .04f) * Amplitude;
             if (Pattern == Motion.Wall) transform.localPosition = start + Vector3.forward * ((t * Speed + Amplitude) % 28 - 14);
+            if (Pattern == Motion.Roll) {
+                float travel=Mathf.Sin(t*Speed+PhaseOffset)*Amplitude;
+                transform.localPosition=start+Vector3.forward*travel;
+                transform.localRotation=Quaternion.Euler(travel/.75f*Mathf.Rad2Deg,0,0);
+            }
+            if (Pattern == Motion.Swing) transform.localRotation = Quaternion.Euler(0,0,Mathf.Sin(t*Speed*.04f+PhaseOffset)*Amplitude);
         }
         public void Hit(RunnerMotor runner)
         {
+            if(WalkableMotion)return;
             Vector3 direction = runner.transform.position - transform.position; direction.y = 0;
             if (Pattern == Motion.Spin) direction = Vector3.Cross(Vector3.up, direction) * Mathf.Sign(Speed);
             if (Pattern == Motion.Wall) direction = Vector3.forward;
@@ -71,20 +105,22 @@ namespace TumbleCircuit
         }
     }
 
-    public static class CourseFactory
+    public static partial class CourseFactory
     {
         static Transform parent;
         static MatchDirector match;
         static Color floor, trim;
-        static bool authoredGarden;
+        static bool authoredGarden,modularRace;
         public static CourseRuntime Build(MatchDirector director, int index,int participantCount=32)
         {
             match = director;
             var info = GameCatalog.Courses[index];
             var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
+            try {
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
             bool presentation=!(director.NetworkRace?.IsServer??false);
-            authoredGarden=presentation&&info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
+            modularRace=index==0||index==2||index==5;
+            authoredGarden=presentation&&index<11&&info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSetSurround":modularRace?"GardenRaceSetSurround":"GardenRaceSet",parent);
             if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course,participantCount);
             Transform pondRoot=parent;
@@ -92,9 +128,10 @@ namespace TumbleCircuit
             bool pond=presentation&&(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(pondRoot,director.Camera);
             if(course.Petal)pondRoot.localScale=new Vector3(1.7f,1,1.7f);
             if(pond)PondGarden.ApplyArena(course.Arena);
-            if(presentation&&!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            if(presentation&&!authoredGarden&&!pond&&index<11)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             foreach(var hazard in course.Hazards)hazard.Speed*=.8f;
             return course;
+            } catch { course.Root.SetActive(false);Object.Destroy(course.Root);throw; }
         }
         static void Platform(string name, Vector3 pos, Vector3 size, Color? color = null)
         {
@@ -111,7 +148,9 @@ namespace TumbleCircuit
         static void BuildRace(CourseRuntime course)
         {
             int index = course.Index;
-            if (index == 5)
+            if(index==11||index==12){BuildFeatureRace(course);return;}
+            if(modularRace)BuildCrossingRoute(course);
+            else if (index == 5)
             {
                 Platform("Departure", new Vector3(0, 0, 3), new Vector3(14, 1, 26));
                 for (int i = 0; i < 7; i++) Platform("Cloud island " + i, new Vector3(0, 0, 25 + i * 16), new Vector3(12 - (i % 3), 1, 13));
@@ -125,6 +164,7 @@ namespace TumbleCircuit
                 Platform("Arrivals deck", new Vector3(0, 0, 117), new Vector3(14, 1, 62));
                 course.Checkpoints.Add(48); course.Checkpoints.Add(93);
             }
+            ExtendRace(course);
             Arch(3, "DEPARTURES", GameCatalog.Cream);
             for (int i = 0; i < course.Checkpoints.Count; i++)
             {
@@ -134,8 +174,8 @@ namespace TumbleCircuit
             Arch(course.FinishZ, "DELIVERED!", GameCatalog.Cream);
             Zone(new Vector3(0, 2, course.FinishZ), new Vector3(14, 5, 2), -1, true, false);
             for (int i = 0; i < 14; i++)
-                WorldArt.Shape("Finish stripe", PrimitiveType.Cube, new Vector3(-6.5f + i, .055f, 139.5f), new Vector3(.95f, .04f, 2), i % 2 == 0 ? GameCatalog.Cream : GameCatalog.Ink, parent, false);
-            if(!authoredGarden)for (int z = 12; z < 138; z += 12)
+                WorldArt.Shape("Finish stripe", PrimitiveType.Cube, new Vector3(-6.5f + i, .055f, course.FinishZ-2.5f), new Vector3(.95f, .04f, 2), i % 2 == 0 ? GameCatalog.Cream : GameCatalog.Ink, parent, false);
+            if(!authoredGarden)for (int z = 12; z < course.FinishZ-4; z += 12)
             {
                 foreach (int side in new[] { -1, 1 })
                 {
@@ -145,18 +185,21 @@ namespace TumbleCircuit
             }
             if (index == 0)
             {
-                Spinner(0, 23, 58, 11); Spinner(0, 65, -73, 12); Spinner(0, 112, 88, 12);
-                Bumper(-3.4f, 34); Bumper(3.4f, 34); Slider(57, 38); Slider(102, 45); Slider(127, 55);
+                Spinner(0,23,58,11);Spinner(-2,62,-45,7);Spinner(2,76,48,7);
+                Bumper(-3.4f,34);Bumper(3.4f,34);Slider(98,35);Roller(-2,115,0);
             }
             else if (index == 1)
             {
-                for (int z = 20; z < 135; z += 18) Slider(z, 32 + z * .15f);
-                for (int z = 27; z < 130; z += 34) { Bumper(-4, z); Bumper(4, z); }
+                // Three encounters: choose a gate opening, time the swings, then
+                // jump a pair of rolling cushions. Keep checkpoint landings clear.
+                Slider(25,35);
+                SwingCushion(57,0);SwingCushion(74,1.7f);
+                Bumper(0,102);Roller(-3.2f,113,0);Roller(3.2f,124,1.6f);
             }
             else if (index == 2)
             {
-                Spinner(0, 26, 95, 10); Spinner(0, 64, -110, 12); Spinner(0, 115, 118, 12);
-                for (int z = 15; z < 139; z += 29) { ChargePad(z); Bumper((z % 2 == 0 ? -1 : 1) * 3, z + 6); }
+                Spinner(0,26,62,10);Slider(67,32);Spinner(0,119,58,8);
+                ChargePad(20);ChargePad(98);Bumper(0,108);
             }
             else if(index==6)
             {
@@ -165,21 +208,22 @@ namespace TumbleCircuit
             }
             else
             {
-                Spinner(0, 27, 50, 8); Spinner(0, 74, -65, 8); Spinner(0, 121, 75, 8);
-                Bumper(-3.5f, 57); Bumper(3.5f, 89); ChargePad(104);
+                Spinner(-1.8f,27,42,7);Spinner(1.8f,75,-45,7);Spinner(-1.8f,123,48,7);
+                ChargePad(104);
             }
             // Alternating padded gates require choosing a line, instead of holding
             // forward along one safe edge for the entire race. Leave generous turns
             // and checkpoint landings; obstacle speeds stay at the gentler pacing.
             if(index!=6) {
-                if(index==5){RouteGate(-1.8f,38,6);RouteGate(1.8f,86,6);RouteGate(-1.8f,134,6);}
-                else {RouteGate(-2.3f,16,9);RouteGate(2.3f,36,9);RouteGate(-2.3f,77,9);RouteGate(2.3f,132,9);}
+                if(index==5){LiftGate(-1.8f,38,25);LiftGate(1.8f,86,29);LiftGate(-1.8f,134,23);}
+                else if(!modularRace) {RouteGate(-2.3f,16,9);RouteGate(2.3f,36,9);RouteGate(-2.3f,77,9);RouteGate(2.3f,132,9);}
             }
-            for (int z = 10; z < 140; z += 20)
+            for (int z = 10; z < course.FinishZ-2; z += 20)
                 WorldArt.Sign("▲", new Vector3(0, .08f, z), .26f, parent, GameCatalog.Cream);
         }
         static void BuildArena(CourseRuntime course,int participantCount)
         {
+            if(course.Index==13){BuildBarrageArena(course);return;}
             if(course.Index==10){
                 course.Arena=new GameObject("Petal plunge tiers").transform;course.Arena.SetParent(parent,false);course.ArenaRadius=10;
                 course.Petal=course.Arena.gameObject.AddComponent<PetalPlunge>();course.Petal.Initialize(match,participantCount);return;
@@ -268,6 +312,37 @@ namespace TumbleCircuit
             var h=Hazard("Route gate",new Vector3(x,1.15f,z),CourseHazard.Motion.Static,0);
             PaddedObstacle("Soft route cushion",Vector3.zero,new Vector3(width,2.3f,1),GameCatalog.Mint,h.transform);
             WorldArt.Shape("Route cushion stripe",PrimitiveType.Cube,new Vector3(0,.15f,-.51f),new Vector3(width-.6f,.23f,.025f),GameCatalog.Cream,h.transform,false);
+        }
+        static void LiftGate(float x,float z,float speed)
+        {
+            var h=Hazard("Cloud lifting gate",new Vector3(x,2.2f,z),CourseHazard.Motion.Slide,speed);
+            h.Axis=Vector3.up;h.Amplitude=1.9f;
+            PaddedObstacle("Cloud cushion",Vector3.zero,new Vector3(6,1.4f,1),GameCatalog.Cream,h.transform);
+            foreach(int side in new[]{-1,1})
+                WorldArt.Shape("Lift guide",PrimitiveType.Cylinder,new Vector3(x+side*3.25f,2.6f,z),new Vector3(.12f,2.6f,.12f),GameCatalog.Mint,parent,false);
+        }
+        static void SwingCushion(float z,float phase)
+        {
+            var h=Hazard("Pier swinging cushion",new Vector3(0,4.9f,z),CourseHazard.Motion.Swing,24);
+            h.Amplitude=52;h.PhaseOffset=phase;h.Force=10;
+            PaddedObstacle("Swing cushion",new Vector3(0,-3.7f,0),new Vector3(3.8f,1.35f,1.2f),GameCatalog.Hex("EFAACB"),h.transform);
+            foreach(int side in new[]{-1,1}) {
+                WorldArt.Shape("Cushion rope",PrimitiveType.Cylinder,new Vector3(side*1.2f,-1.85f,0),new Vector3(.07f,1.85f,.07f),GameCatalog.Cream,h.transform,false);
+                WorldArt.Shape("Swing support",PrimitiveType.Cylinder,new Vector3(side*7.25f,2.55f,z),new Vector3(.25f,2.55f,.25f),GameCatalog.Mint,parent,false);
+            }
+            WorldArt.Shape("Swing crossbar",PrimitiveType.Cube,new Vector3(0,5.15f,z),new Vector3(14.7f,.25f,.3f),GameCatalog.Cream,parent,false);
+            h.ApplyMotion(0);
+        }
+        static void Roller(float x,float z,float phase)
+        {
+            var h=Hazard("Pier rolling cushion",new Vector3(x,.77f,z),CourseHazard.Motion.Roll,1.25f);
+            h.Amplitude=3.2f;h.PhaseOffset=phase;h.Force=9;
+            var collider=h.gameObject.AddComponent<CapsuleCollider>();collider.direction=0;collider.radius=.75f;collider.height=5.4f;
+            if(!(match.NetworkRace?.IsServer??false)) {
+                var prefab=Resources.Load<GameObject>("PierRoller");
+                if(prefab)Object.Instantiate(prefab,h.transform,false);
+            }
+            h.ApplyMotion(0);
         }
         static void Bumper(float x, float z)
         {

@@ -27,8 +27,8 @@ namespace TumbleCircuit
         {
             selectedBots=Mathf.Min(selectedBots,GameCatalog.Courses[selectedCourse].MaxPlayers-1);
             PartyHeader("CHOOSE YOUR COURSE",Home);
-            int pages=Mathf.CeilToInt(GameCatalog.Courses.Length/8f);courseBrowsePage=Mathf.Clamp(courseBrowsePage,0,pages-1);
-            for(int n=0;n<8&&courseBrowsePage*8+n<GameCatalog.Courses.Length;n++){
+            int pages=Mathf.CeilToInt(GameCatalog.ReleasedCourses/8f);courseBrowsePage=Mathf.Clamp(courseBrowsePage,0,pages-1);
+            for(int n=0;n<8&&courseBrowsePage*8+n<GameCatalog.ReleasedCourses;n++){
                 int i=courseBrowsePage*8+n;
                 int course=i;var card=CourseCard(page,i,50+n%4*379,130+n/4*281,360,263,()=>{selectedCourse=course;if(course==8){selectedBots=7;selectedRounds=1;}CourseSelect();},selectedCourse==i);card.name="Local course "+i;
             }

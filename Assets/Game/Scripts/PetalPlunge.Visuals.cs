@@ -9,6 +9,30 @@ namespace TumbleCircuit
         readonly Renderer[][] renderers=new Renderer[TileCount][];
         readonly bool[] warned=new bool[TileCount];
         MaterialPropertyBlock properties;
+        readonly float[] visibility=new float[TileCount];
+        Vector3 viewFocus;
+        public int UpdateView(Vector3 focus)
+        {
+            viewFocus=focus;
+            int next=ViewLayer;
+            // Change tiers near the destination floor, not halfway through a fall.
+            // A jump/knockback from that floor cannot toggle the camera back up.
+            while(next<Layers-1&&focus.y<Center((next+1)*TilesPerLayer).y+.8f)next++;
+            while(next>0&&focus.y>Center((next-1)*TilesPerLayer).y-.35f)next--;
+            SetViewLayer(next);return ViewLayer;
+        }
+        float CutawayVisibility(int index)
+        {
+            if(index/TilesPerLayer>=ViewLayer||!match.Camera)return 1;
+            Vector3 camera=match.Camera.transform.position,focus=viewFocus+Vector3.up*.8f;
+            float height=Center(index).y;
+            float along=(height-focus.y)/Mathf.Max(.01f,camera.y-focus.y);
+            Vector3 crossing=Vector3.Lerp(focus,camera,Mathf.Clamp01(along));
+            Vector3 delta=Center(index)-crossing;delta.y=0;
+            // A local aperture follows the camera ray; the rest of each upper tier
+            // remains visible, showing other couriers and the layered arena.
+            return Mathf.SmoothStep(0,1,Mathf.InverseLerp(4.5f,7.5f,delta.magnitude));
+        }
         static Material[] palette;static Material flower;
         void BuildTiles()
         {
@@ -22,7 +46,7 @@ namespace TumbleCircuit
             var mesh=CollisionHex();gameObject.AddComponent<OwnedPresentationMesh>().Value=mesh;
             for(int i=0;i<TileCount;i++) {
                 var root=new GameObject("Petal tile "+i).transform;root.SetParent(transform,false);root.localPosition=Center(i);
-                var collider=root.gameObject.AddComponent<MeshCollider>();collider.sharedMesh=mesh;collider.convex=true;collider.enabled=match.HasSimulationAuthority;colliders[i]=collider;
+                var collider=root.gameObject.AddComponent<MeshCollider>();collider.sharedMesh=mesh;collider.convex=true;collider.enabled=match.HasSimulationAuthority;colliders[i]=collider;visibility[i]=1;
                 var touch=root.gameObject.AddComponent<PetalTileContact>();touch.Arena=this;touch.Index=i;
                 var model=Instantiate(prefab,root,false);model.name="Flower tile visual";visuals[i]=model.transform;
                 // The authored tile has a flat-facing corner; align it to the point-up axial grid.
@@ -40,21 +64,21 @@ namespace TumbleCircuit
         }
         void PoseTile(int index,float time,bool gone)
         {
-            bool show=!gone&&index/TilesPerLayer>=ViewLayer;if(visuals[index].gameObject.activeSelf!=show)visuals[index].gameObject.SetActive(show);if(!show)return;
+            bool show=!gone;
+            if(visuals[index].gameObject.activeSelf!=show)visuals[index].gameObject.SetActive(show);
+            if(!show)return;
+            float target=CutawayVisibility(index);
+            float next=Mathf.MoveTowards(visibility[index],target,Mathf.Max(0,Time.unscaledDeltaTime)*6);
+            bool visibilityChanged=Mathf.Abs(next-visibility[index])>.0001f;visibility[index]=next;
             float warning=deadlines[index]>0?1-Mathf.Clamp01((deadlines[index]-time)/WarningSeconds):0;
-            if(warning<=0) {
-                if(warned[index]) {
-                    visuals[index].localPosition=Vector3.zero;foreach(var renderer in renderers[index])renderer.SetPropertyBlock(null);warned[index]=false;
-                }
-                return;
-            }
-            warned[index]=true;
+            if(warning<=0&&!warned[index]&&!visibilityChanged)return;
+            warned[index]=warning>0;
             // Only the model sinks; collision remains flat until collapse.
             visuals[index].localPosition=Vector3.down*(warning*.11f);
             foreach(var renderer in renderers[index]) {
                 Color color=renderer.sharedMaterial.color;
                 if(warning>0)color=Color.Lerp(color,GameCatalog.Hex("F28376"),.35f+warning*.65f);
-                properties.SetColor("_BaseColor",color);renderer.SetPropertyBlock(properties);
+                properties.Clear();properties.SetColor("_BaseColor",color);properties.SetFloat("_Visibility",visibility[index]);renderer.SetPropertyBlock(properties);
             }
         }
         public void SetViewLayer(int layer)
@@ -64,7 +88,7 @@ namespace TumbleCircuit
                 ViewLayer=next;
                 for(int i=0;i<TileCount;i++)PoseTile(i,clock,Gone(i,clock));
             }
-            foreach(var runner in match.Runners)runner.SetArenaVisible(LayerAt(runner.transform.position.y)>=ViewLayer);
+            foreach(var runner in match.Runners)runner.SetArenaVisible(true);
         }
     }
 }

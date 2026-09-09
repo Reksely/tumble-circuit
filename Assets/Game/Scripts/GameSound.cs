@@ -6,11 +6,17 @@ namespace TumbleCircuit
     public enum SoundCue { Click, Jump, Dive, Hit, Checkpoint, Go, Finish, Win }
     public sealed class GameSound : MonoBehaviour
     {
-        AudioSource source;
+        AudioSource source, music;
+        readonly float[] lastPlayed = new float[8];
         readonly AudioClip[] clips = new AudioClip[8];
         public void Initialize(float volume)
         {
-            source = gameObject.AddComponent<AudioSource>(); source.volume = volume * .45f;
+            if (Application.isBatchMode) return;
+            gameObject.AddComponent<DisplayAwake>();
+            source = gameObject.AddComponent<AudioSource>(); source.playOnAwake = false;
+            music = gameObject.AddComponent<AudioSource>(); music.playOnAwake = false;
+            music.loop = true; music.clip = OriginalGardenMusic.Create();
+            SetVolume(volume); music.Play();
             for (int k = 0; k < clips.Length; k++)
             {
                 int samples = k == 7 ? 22050 : 7000;
@@ -25,7 +31,22 @@ namespace TumbleCircuit
                 clips[k] = AudioClip.Create("Original " + (SoundCue)k, samples, 1, 44100, false); clips[k].SetData(data, 0);
             }
         }
-        public void SetVolume(float value) { if (source) source.volume = value * .45f; }
-        public void Play(SoundCue cue) { if (source && clips[(int)cue]) source.PlayOneShot(clips[(int)cue]); }
+        public void SetVolume(float value) {
+            value = Mathf.Clamp01(value);
+            if (source) source.volume = value * .24f;
+            if (music) music.volume = value * .34f;
+        }
+        public void Play(SoundCue cue) {
+            int index = (int)cue;
+            if (cue == SoundCue.Click || !source || index < 0 || index >= clips.Length || !clips[index]) return;
+            // Contact/jump bursts must not stack into a shrill wall of sound.
+            if (Time.unscaledTime < lastPlayed[index]) return;
+            lastPlayed[index] = Time.unscaledTime + (cue == SoundCue.Hit ? .28f : .1f);
+            source.PlayOneShot(clips[index]);
+        }
+        void OnDestroy() {
+            foreach(var clip in clips) if(clip) Destroy(clip);
+            if(music && music.clip) Destroy(music.clip);
+        }
     }
 }

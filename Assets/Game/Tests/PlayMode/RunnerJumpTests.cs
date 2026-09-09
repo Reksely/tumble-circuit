@@ -43,6 +43,20 @@ namespace TumbleCircuit.Tests
             Assert.AreEqual(1,dives,"Only one dive is available until landing.");
             yield return null;
         }
+        [UnityTest] public IEnumerator AccidentalDoubleTapDoesNotDiveButDeliberateAirbornePressDoes()
+        {
+            var runner=game.Player;
+            runner.SetCommand(new RunnerCommand{Jump=true});runner.Simulate(1f/60);
+            for(int i=0;i<4;i++) { runner.SetCommand(new RunnerCommand{Jump=true});runner.Simulate(1f/60); }
+            Assert.IsFalse(runner.IsDiving,"Rapid taps during takeoff must not trigger an unintended forward burst.");
+            for(int i=0;i<8;i++)runner.Simulate(1f/60);
+            runner.SetCommand(new RunnerCommand{Jump=true});runner.Simulate(1f/60);
+            Assert.IsTrue(runner.IsDiving,"A deliberate second press after takeoff still dives.");
+            for(int i=0;i<120&&!runner.Grounded;i++)runner.Simulate(1f/60);
+            Assert.IsTrue(runner.Grounded);runner.Simulate(1f/60);
+            Assert.IsFalse(runner.IsDiving,"Landing ends the dive pose and burst.");
+            yield return null;
+        }
         [UnityTest] public IEnumerator RespawnDiscardsInputQueuedBeforeTeleport()
         {
             var runner=game.Player;

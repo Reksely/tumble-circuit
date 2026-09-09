@@ -66,7 +66,8 @@ namespace TumbleCircuit
         void SessionRecoveryScreen()
         {
             FullPage("SAVED SESSION UNAVAILABLE","Your saved guest session expired or could not be read.");
-            Label(page,"You can start a new guest to reconnect. Your previous guest's progress\nwill not transfer. Account recovery is not available in this playtest.\nGoing back keeps the saved session on this device.",65,310,1420,200,28,cream);
+            Label(page,"Sign in with Apple to restore a linked account.\nStarting a new guest does not transfer the previous guest's progress.",65,310,1420,200,28,cream);
+            if(AppleSignIn.Supported)Button(page,"SIGN IN WITH APPLE",65,650,760,75,Color.black,SignInApple,24);
             Button(page,"START NEW GUEST",960,650,560,75,orange,()=>ServiceAction(async()=> {
                 await service.ResetInvalidSession(); await ConnectService(); await service.CurrentParty();
             },ClubScreen,false),24);
@@ -76,6 +77,20 @@ namespace TumbleCircuit
             if (error is DllNotFoundException || error is EntryPointNotFoundException) return "Secure storage could not open on this device.";
             switch ((error as ServiceException)?.Code)
             {
+                case "APPLE_SIGN_IN_CANCELLED": return "Sign-in cancelled.";
+                case "APPLE_SIGN_IN_TIMEOUT": return "Sign-in timed out. Please try again.";
+                case "APPLE_DEVICE_REQUIRED": return "Sign in with Apple on your iPhone or iPad.";
+                case "APPLE_SIGN_IN_FAILED": return "Apple sign-in couldn't finish. Please try again.";
+                case "APPLE_AUTH_FAILED": return "Apple sign-in couldn't be verified. Please try again.";
+                case "APPLE_ACCOUNT_ALREADY_LINKED": return "This progress is already linked to another Apple account.";
+                case "SIGN_IN_BUSY": return "Close the Apple sign-in sheet before trying again.";
+                case "ALREADY_IN_CLAN": return "Leave your current clan before joining another.";
+                case "CLAN_NOT_FOUND": return "Check the clan code and try again.";
+                case "CLAN_FULL": return "This clan is full. Find another little crew.";
+                case "CLAN_LEADER_REQUIRED": return "Only the clan leader can manage members.";
+                case "NOT_IN_CLAN": case "CLAN_MEMBER_NOT_FOUND": return "The clan changed. Refresh to see its members.";
+                case "CLAN_PARTY_NOT_READY": return "Create a waiting private party to share with your clan.";
+                case "CLAN_UNAVAILABLE": return "This clan is not available to join.";
                 case "SERVICE_NOT_CONFIGURED": return "The online service isn't available in this build yet.";
                 case "HTTPS_REQUIRED": return "This build requires a secure online service.";
                 case "SECURE_STORAGE_ACCESS_DENIED": return "This build needs permission to access its saved sign-in in Keychain Access.";
@@ -106,6 +121,7 @@ namespace TumbleCircuit
                 case "PLAYERS_NOT_READY": return "Every courier needs to be ready first.";
                 case "HOST_REQUIRED": return "Only the party host can do that.";
                 case "INSUFFICIENT_BOLTS": return "You need more bolts for that cosmetic.";
+                case "SKIN_LOCKED": return "Keep playing to unlock this skin.";
                 case "EVENT_NOT_AVAILABLE": return "That event has ended. Choose another event.";
                 case "REWARD_LOCKED": return "Keep playing to unlock this reward.";
                 case "PASS_REQUIRED": return "Unlock the premium pass to claim this reward.";
@@ -171,7 +187,7 @@ namespace TumbleCircuit
                 if(serviceBusy || service.Party==null) return;
                 string previous=JsonUtility.ToJson(service.Party);await service.PollParty();connectionStatus="CONNECTED";
                 if(!destroyed&&servicePage==ServicePage.Party&&JsonUtility.ToJson(service.Party)!=previous)PartyScreen();
-                if(!destroyed)JoinAllocatedRace();
+                if(!destroyed&&servicePage==ServicePage.Party)JoinAllocatedRace();
             }
             catch(OperationCanceledException) { }
             catch(Exception e) {
@@ -193,20 +209,38 @@ namespace TumbleCircuit
         public void RaceConnectionLost()
         {
             if(destroyed)return;
-            ResetInput();
+            game.GoHome();
             if(service?.Party!=null)PartyScreen();
             Toast("Connection interrupted. Reconnecting…",5);
+        }
+        public void RaceLoadFailed()
+        {
+            if(destroyed)return;
+            game.GoHome();
+            PartyHeader("COULDN’T JOIN",Home);servicePage=ServicePage.None;
+            LobbyText(page,"LET’S FIND ANOTHER MATCH",200,265,1200,90,44);
+            LobbyText(page,"The match could not be loaded. Your progress is saved.",200,380,1200,65,27);
+            LobbyButton(page,"FIND NEW MATCH",440,550,720,100,lobbyYellow,
+                ()=>ServiceAction(async()=>{await service.Queue();},PartyScreen),34);
+            LobbyButton(page,"HOME",590,685,420,72,lobbyBlue,Home,27);
         }
         async void JoinAllocatedRace(bool manual=false)
         {
             string id=service?.Party?.match?.id;
-            if(destroyed||joiningRace||service?.Party?.state!="playing"||string.IsNullOrEmpty(id)||game.NetworkRace.IsActive||Time.unscaledTime<game.NetworkRace.RetryAfter||(!manual&&game.NetworkRace.IgnoredMatchId==id))return;
+            if(destroyed||servicePage!=ServicePage.Party||joiningRace||service?.Party?.state!="playing"||string.IsNullOrEmpty(id)||game.NetworkRace.IsActive||Time.unscaledTime<game.NetworkRace.RetryAfter||(!manual&&game.NetworkRace.IgnoredMatchId==id))return;
             joiningRace=true;
+            int view=navigationVersion,action=serviceActionVersion;
             try {
-                var connection=await service.Match(id);
-                if(!destroyed&&service.Party?.match?.id==id&&!game.NetworkRace.IsActive)game.NetworkRace.Connect(connection);
-            }catch(Exception e){if(!destroyed)Toast(ServiceMessage(e),5);}
+                await JoinWhenReady(service.Match(id),id,view,action);
+            }catch(Exception e){if(!destroyed&&view==navigationVersion&&action==serviceActionVersion&&servicePage==ServicePage.Party)Toast(ServiceMessage(e),5);}
             finally{joiningRace=false;}
+        }
+        async Task JoinWhenReady(Task<MatchConnection> pending,string id,int view,int action)
+        {
+            var connection=await pending;
+            // Back, cancel, or another queue action invalidates the outstanding ticket.
+            if(!destroyed&&view==navigationVersion&&action==serviceActionVersion&&servicePage==ServicePage.Party&&service.Party?.match?.id==id&&!game.NetworkRace.IsActive)
+                game.NetworkRace.Connect(connection);
         }
         void OnDestroy() {destroyed=true;service?.Dispose();if(lobbyIcons!=null)foreach(var sprite in lobbyIcons)if(sprite)Destroy(sprite);}
     }

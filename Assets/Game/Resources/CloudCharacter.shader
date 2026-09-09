@@ -5,6 +5,7 @@ Shader "Tumble Circuit/Cloud Character"
         [MainColor] _BaseColor("Body color", Color) = (1,0.58,0.33,1)
         _ShadeColor("Soft shadow tint", Color) = (0.82,0.87,0.97,1)
         _RimColor("Warm edge light", Color) = (1,0.87,0.76,1)
+        _Visibility("Visibility", Range(0,1)) = 1
         _Wrap("Light wrap", Range(0,1)) = 0.35
         _Rim("Edge softness", Range(0,0.3)) = 0.09
     }
@@ -16,7 +17,7 @@ Shader "Tumble Circuit/Cloud Character"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _ShadeColor, _RimColor;
-            half _Wrap, _Rim;
+            half _Wrap, _Rim, _Visibility;
         CBUFFER_END
         struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct Varyings { float4 positionCS:SV_POSITION; float3 positionWS:TEXCOORD0; half3 normalWS:TEXCOORD1; half fog:TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
@@ -30,6 +31,11 @@ Shader "Tumble Circuit/Cloud Character"
             output.normalWS=TransformObjectToWorldNormal(input.normalOS);
             output.fog=ComputeFogFactor(position.positionCS.z);
             return output;
+        }
+        void ClipVisibility(float2 pixel)
+        {
+            float threshold=frac(52.9829189*frac(dot(pixel,float2(.06711056,.00583715))));
+            clip(_Visibility-threshold-.0001);
         }
         half3 SoftLight(Light light, half3 normal)
         {
@@ -54,6 +60,7 @@ Shader "Tumble Circuit/Cloud Character"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             half4 Frag(Varyings input):SV_Target
             {
+                ClipVisibility(input.positionCS.xy);
                 half3 normal=normalize(input.normalWS);
                 half3 view=GetWorldSpaceNormalizeViewDir(input.positionWS);
                 Light main=GetMainLight(TransformWorldToShadowCoord(input.positionWS));
@@ -113,7 +120,7 @@ Shader "Tumble Circuit/Cloud Character"
                 #endif
                 return clip;
             }
-            half4 DepthFrag():SV_Target { return 0; }
+            half4 DepthFrag(float4 position:SV_POSITION):SV_Target { ClipVisibility(position.xy);return 0; }
             ENDHLSL
         }
         Pass
@@ -125,7 +132,7 @@ Shader "Tumble Circuit/Cloud Character"
             #pragma vertex Vert
             #pragma fragment DepthFrag
             #pragma multi_compile_instancing
-            half4 DepthFrag(Varyings input):SV_Target { return input.positionCS.z; }
+            half4 DepthFrag(Varyings input):SV_Target { ClipVisibility(input.positionCS.xy);return input.positionCS.z; }
             ENDHLSL
         }
     }

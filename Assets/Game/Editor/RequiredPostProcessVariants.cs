@@ -9,11 +9,13 @@ namespace TumbleCircuit.Editor
     // The gameplay camera and its post-processing volume are created at runtime.
     // URP 17.0.4 stripped all 960 Metal fragment variants of UberPost in beta 1,
     // making MaterialLibrary.uber null and aborting every rendered frame on iOS.
-    // Keep Unity's normal filtering, except when it removes this entire required
-    // pass. The incoming variants have already passed platform/settings filtering.
+    // Simulator exports can also remove the runtime character/surface forward
+    // passes. Keep normal filtering unless it removes an entire required pass.
+    // Incoming variants have already passed platform/settings filtering.
     internal static class RequiredPostProcessVariants
     {
         internal const string ShaderName="Hidden/Universal Render Pipeline/UberPost";
+        internal static bool Required(Shader shader)=>shader.name==ShaderName||shader.name=="Tumble Circuit/Cloud Character"||shader.name=="Tumble Circuit/Garden Surface";
         internal static readonly Dictionary<(Shader,string,ShaderType),ShaderCompilerData[]> Captured=new();
     }
 
@@ -22,7 +24,7 @@ namespace TumbleCircuit.Editor
         public int callbackOrder=>int.MinValue;
         public void OnProcessShader(Shader shader,ShaderSnippetData snippet,IList<ShaderCompilerData> variants)
         {
-            if(shader.name!=RequiredPostProcessVariants.ShaderName)return;
+            if(!RequiredPostProcessVariants.Required(shader))return;
             var copy=new ShaderCompilerData[variants.Count];variants.CopyTo(copy,0);
             RequiredPostProcessVariants.Captured[(shader,snippet.passName,snippet.shaderType)]=copy;
         }

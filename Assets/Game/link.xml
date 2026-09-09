@@ -1,0 +1,7 @@
+<linker>
+  <!-- CreatePrimitive(Sphere) adds this natively; no managed AddComponent call
+       otherwise keeps it in IL2CPP players. Spinner caps use that primitive. -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.SphereCollider" preserve="all" />
+  </assembly>
+</linker>

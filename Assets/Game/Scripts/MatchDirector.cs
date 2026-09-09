@@ -41,7 +41,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 90 : 105;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 90 : 135;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -145,7 +145,7 @@ namespace TumbleCircuit
         void StartRound()
         {
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
-            RoundNumber++; Elapsed = 0; Countdown = IsOnline?5.5f:3.5f; Phase = MatchPhase.Countdown;
+            RoundNumber++; Elapsed = 0; Countdown = RoundIntroLength; Phase = MatchPhase.Countdown;
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : GameCatalog.QualifierCapacity(entrants.Count,playlist[RoundNumber]);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
@@ -181,6 +181,8 @@ namespace TumbleCircuit
         }
         void ReadLocalInput()
         {
+                if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)Hud.Pause();
+                if(Hud.MatchMenuOpen){if(Player)Player.ClearCommand();return;}
                 if (Player && Player.Active)
                 {
                     RunnerCommand cmd = Hud.ReadInput();
@@ -189,7 +191,7 @@ namespace TumbleCircuit
                     {
                         cmd.Move += new Vector2((keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0), (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0));
                         cmd.Jump |= keyboard.spaceKey.wasPressedThisFrame; cmd.Dash |= keyboard.leftShiftKey.wasPressedThisFrame;
-                        if (keyboard.escapeKey.wasPressedThisFrame) Hud.Pause();
+                        if (keyboard.eKey.wasPressedThisFrame) Hud.ToggleEmotes();
                     }
                     if (pad != null) { cmd.Move += pad.leftStick.ReadValue(); cmd.Jump |= pad.buttonSouth.wasPressedThisFrame; cmd.Dash |= pad.buttonWest.wasPressedThisFrame; }
                     Player.SetCommand(cmd);
@@ -234,8 +236,9 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home || !CameraTarget) return;
+            if(UpdateCoursePreview())return;
             if(Course.Petal) {
-                int tier=PetalPlunge.LayerAt(CameraTarget.transform.position.y);Course.Petal.SetViewLayer(tier);
+                int tier=Course.Petal.UpdateView(CameraTarget.transform.position);
                 var center=Vector3.up*((PetalPlunge.Layers-1-tier)*PetalPlunge.LayerGap);
                 center.x=CameraTarget.transform.position.x;center.z=CameraTarget.transform.position.z;
                 // Keep nearby landing choices legible at every crowd size. Follow the

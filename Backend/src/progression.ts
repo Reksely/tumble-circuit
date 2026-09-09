@@ -19,11 +19,17 @@ export class Progression {
   }
   async buy(player: string, cosmetic: string) {
     return transaction(this.pool, async db => {
-      const { rows: users } = await db.query('SELECT bolts FROM players WHERE id=$1 FOR UPDATE', [player]);
+      const { rows: users } = await db.query('SELECT bolts,xp,matches,wins FROM players WHERE id=$1 FOR UPDATE', [player]);
       const { rows } = await db.query('SELECT * FROM cosmetics WHERE id=$1 AND available', [cosmetic]);
       ensure(rows[0], 404, 'COSMETIC_NOT_AVAILABLE');
       if ((await db.query('SELECT 1 FROM inventory WHERE player_id=$1 AND cosmetic_id=$2', [player, cosmetic])).rowCount)
         return { owned: true, purchased: false };
+      if (rows[0].unlock_metric) {
+        const progress = rows[0].unlock_metric === 'matches' ? users[0].matches : rows[0].unlock_metric === 'wins' ? users[0].wins : users[0].xp;
+        ensure(progress >= rows[0].unlock_target, 409, 'SKIN_LOCKED');
+        await db.query('INSERT INTO inventory(player_id,cosmetic_id) VALUES($1,$2)', [player, cosmetic]);
+        return { owned: true, purchased: false, unlocked: true };
+      }
       ensure(users[0].bolts >= rows[0].price, 409, 'INSUFFICIENT_BOLTS');
       await credit(db, player, 'purchase:' + cosmetic, -rows[0].price);
       await db.query('INSERT INTO inventory(player_id,cosmetic_id) VALUES($1,$2)', [player, cosmetic]);

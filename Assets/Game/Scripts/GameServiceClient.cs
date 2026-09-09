@@ -180,6 +180,18 @@ namespace TumbleCircuit.Services
             } finally { authentication.Release(); }
         });
         public Task<MatchConnection> Match(string id) => Send<MatchConnection>("GET","/v1/matches/"+Uri.EscapeDataString(id));
+        [Serializable] sealed class LoadFailureReport {
+            public string stage,errorType,stack,version,platform;
+        }
+        public async Task ReportRaceLoadFailure(string id,string stage,Exception error,string context=null)
+        {
+            // Best effort only: a diagnostic must never hold up returning home.
+            string trace=(string.IsNullOrEmpty(context)?"":"ApplyRace: "+context+"\n")+(error.StackTrace??"");
+            try { await Send<EmptyResponse>("POST","/v1/matches/"+Uri.EscapeDataString(id)+"/load-failure",new LoadFailureReport {
+                stage=stage,errorType=error.GetType().Name,stack=trace.Substring(0,Math.Min(trace.Length,4096)),
+                version=Application.version,platform=Application.platform+" "+SystemInfo.operatingSystem
+            }); } catch(Exception) { }
+        }
         string RequireParty() { if (Party==null) throw new ServiceException("NOT_IN_PARTY",0); return Party.id; }
         public void Dispose() { lifetime.Cancel(); }
     }

@@ -87,7 +87,7 @@ namespace TumbleCircuit
             LobbyButton(page,"SETTINGS",1448,28,122,70,lobbyBlue,Settings,17);
 
             LobbyNav("Shop",0,32,229,OpenShop);
-            LobbyNav("Customize",1,32,383,OpenOnlineGarage);
+            LobbyNav("Skins",1,32,383,OpenOnlineGarage);
             LobbyNav("Friends",2,32,537,OpenFriends);
             friendsBadge=LobbyText(page,"",131,534,44,37,22,tint:lobbyYellow);
             friendsBadge.text=(socialSnapshot?.Notifications??0)>0?socialSnapshot.Notifications.ToString():"";
@@ -109,7 +109,9 @@ namespace TumbleCircuit
             }
             LobbyText(eventCard.transform,eventTime,17,202,326,36,18,tint:new Color(1,.88f,.33f));
 
-            LobbyText(page,(game.OutfitFor(game.LocalPlayerId)?.body=="body_mallow"?"MALLOW":"CLOUD")+" · "+GameCatalog.PaintNames[game.AppearancePaint],552,663,496,38,24);
+            string skinId=game.OutfitFor(game.LocalPlayerId)?.body??"body_cloud";
+            string skinName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==skinId)?.name??CourierSkins.DisplayName(skinId);
+            LobbyText(page,skinName.ToUpperInvariant(),552,663,496,38,24);
             var progress=LobbyButton(page,"",30,749,393,117,lobbyPurple,OpenPass);progress.name="Progress";
             LobbyIcon(progress.transform,7,7,6,110);LobbyText(progress.transform,"GARDEN PASS",116,12,260,35,25);
             LobbyText(progress.transform,seasonPass!=null?"LEVEL "+seasonPass.level+"  ·  "+seasonPass.xp+" / 1800 XP":"PLAY TO UNLOCK REWARDS",119,52,252,24,15);

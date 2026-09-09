@@ -10,7 +10,9 @@ const missions = [
   {id:'weekly_finish',period:'weekly',title:'Reach 6 finals',metric:'finishes',target:6,bolts:100,xp:250},
   {id:'weekly_win',period:'weekly',title:'Win 3 matches',metric:'wins',target:3,bolts:200,xp:350},
 ] as const;
-const passCost=800;
+// Version 1 has no paid or currency-gated reward track. Keep the existing
+// response/ledger track names so already-earned rewards and old clients survive.
+const passCost=0;
 export class Rewards {
   constructor(readonly pool: pg.Pool) {}
   async clock(db: DB) {
@@ -25,25 +27,27 @@ export class Rewards {
     const rows=(await db.query(`SELECT reason,xp FROM wallet_ledger WHERE player_id=$1 AND created_at>=$2 AND created_at<$3`,[player,c.season,c.ends])).rows;
     const xp=rows.reduce((sum,r)=>sum+((r.reason.startsWith('match:')||r.reason.startsWith('mission:'))?r.xp:0),0);
     const prefix='pass:'+c.id+':';
-    const premium=rows.some(r=>r.reason===prefix+'unlock');
+    const premium=true;
     const tiers=Array.from({length:12},(_,index)=>{
       const tier=index+1;
       return {tier,xp:tier*150,freeBolts:tier%3===0?75:40,premiumBolts:tier%3===0?100:65,
-        cosmetic:({3:'paint_lilac',6:'head_orbit',9:'back_jets',12:'head_crown'} as Record<number,string>)[tier]??null,
+        cosmetic:({3:'skin_bubble',6:'skin_petaldream',9:'skin_star',12:'skin_dewdrop'} as Record<number,string>)[tier]??null,
         freeClaimed:rows.some(r=>r.reason===prefix+'free:'+tier),premiumClaimed:rows.some(r=>r.reason===prefix+'premium:'+tier)};
     });
     return {season:c.id,title:'Garden Pass',endsAt:(c.ends as Date).toISOString(),serverTime:(c.now as Date).toISOString(),xp,level:Math.min(12,Math.floor(xp/150)),premium,cost:passCost,tiers};
   }
   pass(player: string) {return this.passView(this.pool,player);}
+  async claimReadyPass(player:string) {
+    const pass=await this.pass(player);let claimed=0;
+    for(const tier of pass.tiers.filter(t=>t.xp<=pass.xp))for(const track of ['free','premium'] as const) {
+      if(track==='free'?tier.freeClaimed:tier.premiumClaimed)continue;
+      if((await this.claimPass(player,pass.season,tier.tier,track)).awarded)claimed++;
+    }
+    return {claimed};
+  }
   async unlock(player: string,season: string) {
-    return transaction(this.pool,async db=>{
-      const p=(await db.query('SELECT bolts FROM players WHERE id=$1 FOR UPDATE',[player])).rows[0];
-      const pass=await this.passView(db,player);ensure(pass.season===season,409,'SEASON_CHANGED');
-      if(pass.premium)return {unlocked:true,purchased:false};
-      ensure(p.bolts>=passCost,409,'INSUFFICIENT_BOLTS');
-      await credit(db,player,'pass:'+season+':unlock',-passCost);
-      return {unlocked:true,purchased:true};
-    });
+    const pass=await this.passView(this.pool,player);ensure(pass.season===season,409,'SEASON_CHANGED');
+    return {unlocked:true,purchased:false};
   }
   async claimPass(player: string,season: string,tier: number,track: 'free'|'premium') {
     return transaction(this.pool,async db=>{
@@ -78,6 +82,12 @@ export class Rewards {
     return {serverTime:(c.now as Date).toISOString(),missions:result};
   }
   missions(player: string) {return this.missionView(this.pool,player);}
+  async claimReadyMissions(player:string) {
+    const missions=await this.missions(player);let claimed=0;
+    for(const mission of missions.missions.filter(m=>!m.claimed&&m.progress>=m.target))
+      if((await this.claimMission(player,mission.key)).awarded)claimed++;
+    return {claimed};
+  }
   async claimMission(player: string,key: string) {
     return transaction(this.pool,async db=>{
       await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE',[player]);

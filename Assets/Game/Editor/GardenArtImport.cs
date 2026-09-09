@@ -8,7 +8,7 @@ namespace TumbleCircuit.Editor
 {
     public static class GardenArtImport
     {
-        public static bool IsGardenSet(string name) => name=="GardenRaceSet"||name=="CloudHopSet"||name=="MeadowLobby"||name=="PierSet";
+        public static bool IsGardenSet(string name) => name=="GardenRaceSet"||name=="CloudHopSet"||name=="GardenRaceSetSurround"||name=="CloudHopSetSurround"||name=="MeadowLobby"||name=="PierSet";
 
         // Preserve the authored geometry, but give its palette the same soft
         // lighting and material detail as the newer pond environments.
@@ -31,6 +31,36 @@ namespace TumbleCircuit.Editor
                 material.SetFloat("_Wrap",.35f);material.SetFloat("_Rim",.035f);
                 material.enableInstancing=true;EditorUtility.SetDirty(material);
             }
+        }
+
+        public static bool IsFeatureProp(string name)=>name=="SeedCannon"||name=="SeedBomb"||name=="TippingPlank";
+
+        // Keep authored geometry and orientation, normalizing only the prefab's
+        // dimensions and pivot to the collision geometry's units.
+        public static GameObject PrepareFeatureProp(GameObject model,string name)
+        {
+            var root=new GameObject(name);model.transform.SetParent(root.transform,false);
+            var renderers=model.GetComponentsInChildren<Renderer>();
+            if(renderers.Length==0){Object.DestroyImmediate(root);throw new System.InvalidOperationException(name+" has no rendered geometry.");}
+            var bounds=renderers[0].bounds;foreach(var renderer in renderers)bounds.Encapsulate(renderer.bounds);
+            Vector3 scale;
+            if(name=="TippingPlank")scale=new Vector3(8/Mathf.Max(.01f,bounds.size.x),.6f/Mathf.Max(.01f,bounds.size.y),14/Mathf.Max(.01f,bounds.size.z));
+            else {float amount=(name=="SeedBomb"?.9f:2.4f)/Mathf.Max(.01f,name=="SeedBomb"?Mathf.Max(bounds.size.x,bounds.size.y,bounds.size.z):bounds.size.x);scale=Vector3.one*amount;}
+            model.transform.localScale=Vector3.Scale(model.transform.localScale,scale);
+            Vector3 pivot=new Vector3(bounds.center.x,name=="TippingPlank"?bounds.max.y:name=="SeedCannon"?bounds.min.y:bounds.center.y,bounds.center.z);
+            model.transform.localPosition-=Vector3.Scale(pivot,scale);
+            foreach(var renderer in renderers) {
+                string part=renderer.name.ToLowerInvariant();string hex;
+                if(name=="SeedCannon")hex=part.Contains("mouth")?"493752":part.Contains("rim")?"FFD0DB":part.Contains("base")?"A6DCC8":"EBA6B7";
+                else if(name=="SeedBomb")hex=part.Contains("leaf")||part.Contains("stem")?"9ED9BC":"EFA4BC";
+                else hex=part.Contains("cream")||part.Contains("rim")?"FFF0D6":"EBA6B7";
+                string path="Assets/Game/Art/Materials/"+name+"_"+hex+".mat";
+                var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(!material){material=new Material(Resources.Load<Shader>("CloudCharacter"));AssetDatabase.CreateAsset(material,path);}
+                material.shader=Resources.Load<Shader>("CloudCharacter");material.color=GameCatalog.Hex(hex);material.enableInstancing=true;EditorUtility.SetDirty(material);
+                var materials=renderer.sharedMaterials;for(int m=0;m<materials.Length;m++)materials[m]=material;renderer.sharedMaterials=materials;
+            }
+            return root;
         }
 
         // Keep the Blender source editable while shipping one static mesh per material.

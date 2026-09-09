@@ -87,7 +87,15 @@ export class Matches {
     return transaction(this.pool, async db => {
       const { rows } = await db.query("UPDATE matches SET state='cancelled' WHERE state='allocating' AND created_at<now()-interval '2 minutes' RETURNING lobby_id");
       for (const row of rows) await db.query("UPDATE lobbies SET state='waiting',revision=revision+1,updated_at=now() WHERE id=$1 AND state='allocating'", [row.lobby_id]);
-      return rows.length;
+      // A worker can vanish mid-match (crash, host restart, operator action) without
+      // ever submitting results. Without this the match stays 'playing' forever and its
+      // players sit on a rejoin screen for a server that no longer exists, and the
+      // lobby's live-match index blocks them from being placed again.
+      const stranded = await db.query("UPDATE matches SET state='cancelled',finished_at=now() WHERE state='playing' AND coalesce(started_at,created_at)<now()-interval '20 minutes' RETURNING lobby_id");
+      for (const row of stranded.rows)
+        await db.query(`UPDATE lobbies SET state=CASE WHEN EXISTS(SELECT 1 FROM lobby_members WHERE lobby_id=$1) THEN 'finished' ELSE 'closed' END,
+          revision=revision+1,updated_at=now() WHERE id=$1 AND state='playing'`, [row.lobby_id]);
+      return rows.length + stranded.rows.length;
     });
   }
 }

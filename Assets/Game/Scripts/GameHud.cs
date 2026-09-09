@@ -17,7 +17,8 @@ namespace TumbleCircuit
         {
             if (e.pointerId != pointer) return;
             RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, e.position, e.pressEventCamera, out var point);
-            Value = Vector2.ClampMagnitude(point / 65, 1); Knob.anchoredPosition = Value * 55;
+            float travel = Mathf.Max(1, (((RectTransform)transform).rect.width - Knob.rect.width) * .5f);
+            Value = Vector2.ClampMagnitude(point / travel, 1); Knob.anchoredPosition = Value * travel;
         }
         public void OnPointerUp(PointerEventData e) { if (e.pointerId == pointer) ResetStick(); }
         void OnDisable() { ResetStick(); }
@@ -35,7 +36,8 @@ namespace TumbleCircuit
     public sealed partial class GameHud : MonoBehaviour
     {
         MatchDirector game;
-        RectTransform safe, page, overlay;
+        RectTransform safe, page, overlay, pauseModal;
+        public bool MatchMenuOpen=>pauseModal;
         Font font;
         Text toast, clockText, counterText, countdownText, raceLabel;
         RectTransform tagRect;
@@ -88,11 +90,11 @@ namespace TumbleCircuit
             var b = r.gameObject.AddComponent<Button>(); b.targetGraphic = r.GetComponent<Image>();
             var colors = b.colors; colors.highlightedColor = new Color(.88f, .96f, .98f); colors.pressedColor = new Color(.7f, .84f, .88f); b.colors = colors;
             Label(r, title, 10, 0, w - 20, h, size, color == ink ? cream : ink, TextAnchor.MiddleCenter);
-            b.onClick.AddListener(() => { game.Sound.Play(SoundCue.Click); onClick(); }); return b;
+            b.onClick.AddListener(() => onClick()); return b;
         }
         void Clear()
         {
-            servicePage = ServicePage.None; navigationVersion++;
+            servicePage = ServicePage.None; navigationVersion++;pauseModal=null;
             for (int i = page.childCount - 1; i >= 0; i--) { page.GetChild(i).gameObject.SetActive(false); Destroy(page.GetChild(i).gameObject); }
             clockText = counterText = countdownText = raceLabel = null; tagRect = null; stick = null; jump = dash = false;
             touchControls = spectatorControls = raceIntro = desktopAbility = null;
@@ -113,10 +115,8 @@ namespace TumbleCircuit
         }
         void FullPage(string title, string subtitle)
         {
-            Clear(); Box(page, 0, 0, 1600, 900, ink); Header(title);
-            Label(page, title, 65, 135, 1400, 70, 48, cream);
-            Label(page, subtitle, 67, 210, 1400, 55, 21, mint);
-            Button(page, "← BACK", 65, 772, 200, 58, cream, Home, 21);
+            PartyHeader(title,Home);
+            LobbyText(page,subtitle,65,145,1460,65,25,TextAnchor.MiddleLeft,tint:mint);
         }
         public void Garage()
         {
@@ -137,15 +137,17 @@ namespace TumbleCircuit
         }
         public void Tutorial()
         {
-            FullPage("FIRST DELIVERY?", "A quick briefing before you hit the course.");
-            string[] titles = { "01 / MOVE", "02 / JUMP + DIVE", "03 / DASH", "04 / QUALIFY" };
-            string[] details = { "Use WASD, arrow keys, a controller stick, or the touch stick.\nSteer toward the next checkpoint.", "Press Space / A / JUMP to leap.\nPress again in the air to dive forward.\nJump a little before the platform ends.", "Shift / X / DASH gives a short burst.\nRecharge over time or cross a white charge pad.\nSave it for an open lane.", "Pass every checkpoint and cross the finish.\nFall in a race: respawn and keep going.\nFall in survival: spectate the survivors." };
-            for (int i = 0; i < 4; i++)
-            {
-                float x = 65 + i % 2 * 755, y = 292 + i / 2 * 200;
-                Label(page, titles[i], x, y, 700, 50, 28, orange); Label(page, details[i], x, y + 58, 700, 128, 23, cream);
+            PartyHeader("HOW TO PLAY",Home);
+            string[] titles={"MOVE","JUMP + DIVE","DASH","QUALIFY"};
+            string[] details=Application.isMobilePlatform?new[]{"Drag the left stick.","Tap jump. Tap again to dive.","Tap dash when the ring is full.","Reach the finish or survive."}:new[]{"WASD / arrow keys / left stick","Space / A · again in air to dive","Shift / X · wait for recharge","Reach the finish or survive"};
+            HudSymbol.Shape[] icons={HudSymbol.Shape.Ring,HudSymbol.Shape.Jump,HudSymbol.Shape.Dash,HudSymbol.Shape.Ring};
+            for(int i=0;i<4;i++) {
+                var card=LobbyPlate(page,60+i%2*760,190+i/2*235,720,205,lobbyBlue,titles[i]);
+                Symbol(card,titles[i],icons[i],23,50,92,mint);
+                LobbyText(card,titles[i],143,30,550,52,32,TextAnchor.MiddleLeft);
+                LobbyText(card,details[i],143,93,550,77,24,TextAnchor.MiddleLeft);
             }
-            Button(page, "TRY SKYPORT →", 1140, 772, 380, 58, mint, () => game.StartMatch(PlayMode.Practice, 0, 0));
+            LobbyButton(page,"TRY SKYPORT",1055,785,485,70,lobbyYellow,()=>game.StartMatch(PlayMode.Practice,0,0),30);
         }
         public void Settings()
         {
@@ -156,7 +158,8 @@ namespace TumbleCircuit
             LobbyButton(page,game.Profile.reducedMotion?"ON":"OFF",1040,340,300,70,lobbyBlue,()=>{game.Profile.reducedMotion=!game.Profile.reducedMotion;ProfileStore.Save(game.Profile);Settings();});
             LobbyText(page,"TOUCH CONTROLS",250,460,660,70,32,TextAnchor.MiddleLeft);
             LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,460,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
-            LobbyButton(page,"HOW TO PLAY",535,665,530,80,lobbyYellow,Tutorial,30);
+            LobbyButton(page,"ACCOUNT",255,665,530,80,lobbyBlue,OpenAccount,30);
+            LobbyButton(page,"HOW TO PLAY",815,665,530,80,lobbyYellow,Tutorial,30);
         }
         public void Daily()
         {
@@ -178,12 +181,15 @@ namespace TumbleCircuit
         }
         public void Pause()
         {
-            // Local matches keep running, matching the future online interruption model.
-            var modal = Box(page, 390, 250, 820, 400, ink); modal.GetComponent<Image>().raycastTarget = true;
-            Label(modal, "TAKE A BREATHER", 45, 40, 730, 65, 44, cream);
-            Label(modal, "The match keeps running while this menu is open.", 45, 125, 730, 70, 23, mint);
-            Button(modal, "KEEP PLAYING", 45, 245, 350, 80, mint, () => Destroy(modal.gameObject));
-            Button(modal, "LEAVE MATCH", 425, 245, 350, 80, cream, LeaveCurrentMatch);
+            ResetInput();
+            if(pauseModal){Destroy(pauseModal.gameObject);pauseModal=null;return;}
+            pauseModal=Box(page,0,0,1600,900,new Color(.025f,.075f,.17f,.62f));pauseModal.name="Match menu";
+            pauseModal.GetComponent<Image>().raycastTarget=true;
+            var modal=LobbyPlate(pauseModal,465,240,670,405,lobbyBlue,"Match menu panel");
+            LobbyText(modal,"MATCH MENU",25,25,620,70,43);
+            LobbyText(modal,"The race is still running",25,103,620,40,23,tint:mint);
+            LobbyButton(modal,"RESUME",45,185,580,74,lobbyYellow,Pause,34);
+            LobbyButton(modal,"LEAVE MATCH",45,289,580,66,lobbyPurple,LeaveCurrentMatch,29);
         }
         public void Toast(string text, float seconds = 2.6f)
         {

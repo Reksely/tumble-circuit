@@ -52,7 +52,7 @@ namespace TumbleCircuit
             friendsPageLabel=LobbyText(page,"",455,805,540,46,22,TextAnchor.MiddleLeft);
             LobbyButton(page,"›",1015,798,85,61,lobbyBlue,()=>{friendsPage++;DrawFriendsContent();},31).name="Next friends page";
             LobbyButton(page,"REFRESH",1130,798,430,61,lobbyBlue,()=>SocialAction(()=>Task.CompletedTask,"Friends refreshed."),25);
-            LobbyButton(page,service.Party!=null?"OPEN PARTY":"CREATE PARTY",40,798,278,61,lobbyPurple,()=>ServiceAction(async()=>{await service.CurrentParty();},()=>{if(service.Party!=null)PartyScreen();else ClubScreen();}),23);
+            LobbyButton(page,"CLANS",40,798,278,61,lobbyPurple,OpenClans,26);
             DrawFriendsContent();
         }
         void SearchForFriends()

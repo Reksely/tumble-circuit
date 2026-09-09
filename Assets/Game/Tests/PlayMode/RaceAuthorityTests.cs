@@ -22,6 +22,14 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(player.Qualified);Assert.AreEqual(0,game.Standings.FinishOrder.Count);Assert.AreEqual(0,player.Stun);
             yield return null;
         }
+        [UnityTest]public IEnumerator FailedRaceLoadClearsPartialWorldAndOffersFreshMatch()
+        {
+            game.ConfigureOnline(Allocation(),1,false);
+            game.ApplyRace(new RaceSnapshot{Tick=1,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=0,Capacity=1,Winner=-1,Mode=PlayMode.Knockout,FinishOrder=new byte[0],Runners=new[]{new RaceRunnerState{Slot=0,Flags=8,Position=Vector3.zero},new RaceRunnerState{Slot=1,Flags=8,Position=Vector3.right*2}}});
+            game.Hud.RaceLoadFailed();yield return null;
+            Assert.IsFalse(game.IsOnline);Assert.IsNull(game.Course);Assert.AreEqual(MatchPhase.Home,game.Phase);
+            Assert.IsTrue(Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None).Any(b=>b.name=="FIND NEW MATCH"));
+        }
         [UnityTest]public IEnumerator ServerDisablesAbilitiesEvenWhenInputRequestsDash()
         {
             game.ConfigureOnline(Allocation(),-1,true);

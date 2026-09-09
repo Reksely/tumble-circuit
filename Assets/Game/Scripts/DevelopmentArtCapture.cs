@@ -61,6 +61,12 @@ namespace TumbleCircuit
                 while(game.Hud.IsLobbyLoading&&Time.realtimeSinceStartupAsDouble<deadline)yield return null;
                 game.Hud.Home();
             }
+            bool courseDetail=float.TryParse(Environment.GetEnvironmentVariable("TC_ART_FOCUS_Z"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float detailZ)&&game.Course!=null;
+            if(courseDetail) {
+                game.Camera.transform.position=new Vector3(9,7,detailZ-12);game.Camera.transform.LookAt(new Vector3(0,.7f,detailZ));
+                foreach(var hazard in game.Course.Hazards)hazard.ApplyMotion(2.4f);
+                game.enabled=false;
+            }
             bool effects=Environment.GetEnvironmentVariable("TC_ART_EFFECTS")=="1";
             if(effects&&game.Course!=null) {
                 // A staged close-up makes the three cue silhouettes reviewable.
@@ -98,7 +104,7 @@ namespace TumbleCircuit
             var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=(float)width/height;
             foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) {
-                if(character||effects){canvas.gameObject.SetActive(false);continue;}
+                if(character||effects||courseDetail){canvas.gameObject.SetActive(false);continue;}
                 canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;
                 var scaler=canvas.GetComponent<UnityEngine.UI.CanvasScaler>();if(scaler)scaler.enabled=false;
                 canvas.scaleFactor=1;
@@ -155,7 +161,15 @@ namespace TumbleCircuit
                     if(game.Course.Rush)game.Course.Rush.Advance(2.4f,false);
                     if(game.Course.Battle)game.Course.Battle.AdvanceWaves(6,false);
                     if(game.Course.Prism)game.Course.Prism.Advance(27,false);
-                    var camera=game.Camera;camera.transform.position=positions[course];camera.transform.LookAt(targets[course]);camera.fieldOfView=52;camera.aspect=16f/9;camera.targetTexture=target;
+                    if(game.Course.Barrage)game.Course.Barrage.Advance(47,false);
+                    var camera=game.Camera;
+                    if(game.Course.Kind==CourseKind.Race) {
+                        // Feature the extended route's distinctive encounter, not a
+                        // stale departure-only image after the course grows.
+                        camera.transform.position=new Vector3(course==0?16:15,15,course>=11?18:156);
+                        camera.transform.LookAt(new Vector3(0,1,course>=11?52:course==0?182:184));
+                    } else {camera.transform.position=course<positions.Length?positions[course]:new Vector3(16,19,-24);camera.transform.LookAt(course<targets.Length?targets[course]:Vector3.zero);}
+                    camera.fieldOfView=52;camera.aspect=16f/9;camera.targetTexture=target;
                     for(int warmup=0;warmup<3;warmup++)yield return null;
                     RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});
                     RenderTexture.active=target;picture.ReadPixels(new Rect(0,0,768,432),0,0);picture.Apply();
