@@ -59,6 +59,22 @@ namespace TumbleCircuit.Tests
             Assert.IsTrue(game.Hud.TouchControlsVisible);
             Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="Dash"));
         }
+        [UnityTest] public IEnumerator ReturningFromBackgroundAcceptsANewFingerAndClearsQueuedActions()
+        {
+            game.StartMatch(PlayMode.Practice,9,1);Set(game,"Phase",MatchPhase.Playing);PreviewTouch(true);Refresh();yield return null;
+            var stick=Object.FindFirstObjectByType<TouchStick>();
+            var events=UnityEngine.EventSystems.EventSystem.current;
+            var center=RectTransformUtility.WorldToScreenPoint(null,stick.transform.position);
+            stick.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(events){pointerId=11,position=center+Vector2.right*35});
+            Assert.Greater(stick.Value.sqrMagnitude,0);
+            game.Player.SetCommand(new RunnerCommand{Move=Vector2.one,Jump=true,Dash=true});
+            // Backgrounding can cancel a touch without delivering PointerUp.
+            game.SendMessage("OnApplicationPause",true);game.SendMessage("OnApplicationPause",false);
+            Assert.AreEqual(Vector2.zero,stick.Value);
+            var command=game.Player.TakeCommand();Assert.AreEqual(Vector2.zero,command.Move);Assert.IsFalse(command.Jump);Assert.IsFalse(command.Dash);
+            stick.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(events){pointerId=22,position=center+Vector2.left*35});
+            Assert.Less(stick.Value.x,0,"A new finger must be accepted after resume without the original PointerUp.");
+        }
         [UnityTest] public IEnumerator OrbitalArenaStaysInFrameWhenTheSpectatedRunnerJumpsAtTheEdge()
         {
             game.StartMatch(PlayMode.Practice,3,7);

@@ -38,7 +38,7 @@ namespace TumbleCircuit
                     float cost=CrowdCost(new Vector2(lane,p.y+4))+Mathf.Abs(lane-p.x)*.18f+Mathf.Abs(lane-preferredLane*limit)*.16f+Range(0,.7f);
                     if(cost<best){best=cost;raceLane=lane;}
                 }
-                destinationUntil=time+Range(2.4f,5.2f);racePace=Range(.90f,1);
+                destinationUntil=time+Range(2.4f,5.2f);racePace=Range(.96f,1);
             }
             destination=new Vector2(raceLane,p.y+6);
             Vector2 move=new Vector2(Mathf.Clamp((raceLane-p.x)*.55f,-.65f,.65f),1);

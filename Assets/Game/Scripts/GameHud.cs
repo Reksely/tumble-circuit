@@ -21,7 +21,9 @@ namespace TumbleCircuit
         }
         public void OnPointerUp(PointerEventData e) { if (e.pointerId == pointer) ResetStick(); }
         void OnDisable() { ResetStick(); }
-        void ResetStick() { pointer = int.MinValue; Value = Vector2.zero; if (Knob) Knob.anchoredPosition = Vector2.zero; }
+        void OnApplicationPause(bool paused) { ResetStick(); }
+        void OnApplicationFocus(bool focused) { ResetStick(); }
+        public void ResetStick() { pointer = int.MinValue; Value = Vector2.zero; if (Knob) Knob.anchoredPosition = Vector2.zero; }
     }
 
     public sealed class PressAction : MonoBehaviour, IPointerDownHandler
@@ -167,6 +169,12 @@ namespace TumbleCircuit
         public RunnerCommand ReadInput()
         {
             var cmd = new RunnerCommand { Move = stick ? stick.Value : Vector2.zero, Jump = jump, Dash = dash }; jump = dash = false; return cmd;
+        }
+        public void ResetInput()
+        {
+            jump=dash=false;
+            if(stick)stick.ResetStick();
+            if(game.Player)game.Player.ClearCommand();
         }
         public void Pause()
         {

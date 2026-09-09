@@ -23,6 +23,8 @@ namespace TumbleCircuit.Online
         readonly HashSet<string> usedTickets=new HashSet<string>();
         uint tick,receivedTick,sequence,jump,dash;int approvals;float nextSnapshot,nextInput,created,settledAt;
         bool stopping,welcomed,settling,settled;string matchId;
+        float clientStarted,lastStateAt;
+        public bool HasRaceState { get; private set; }
         public bool IsServer { get; private set; }
         public bool IsActive=>manager&&manager.IsListening;
         public bool WaitingForPlayers { get; private set; }
@@ -32,9 +34,12 @@ namespace TumbleCircuit.Online
         void CreateManager(bool server,string address,ushort port,string listen=null)
         {
             stopping=false;IsServer=server;welcomed=false;receivedTick=0;sequence=jump=dash=0;
+            HasRaceState=false;clientStarted=lastStateAt=Time.unscaledTime;nextInput=0;
             manager=new GameObject(server?"Race Server Transport":"Race Client Transport").AddComponent<NetworkManager>();
             var transport=manager.gameObject.AddComponent<UnityTransport>();transport.SetConnectionData(address,port,listen);
-            manager.NetworkConfig=new NetworkConfig {NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
+            // Course collision/layout changed in beta 2. A beta 1 client must not
+            // render a different obstacle layout from its authoritative server.
+            manager.NetworkConfig=new NetworkConfig {ProtocolVersion=2,NetworkTransport=transport,EnableSceneManagement=false,ConnectionApproval=true,TickRate=30,ClientConnectionBufferTimeout=20};
             manager.OnClientConnectedCallback+=Connected;manager.OnClientDisconnectCallback+=Disconnected;
             if(server)manager.ConnectionApprovalCallback=Approve;
         }
@@ -100,7 +105,7 @@ namespace TumbleCircuit.Online
             if(stopping)return;
             if(IsServer){if(clients.TryGetValue(client,out int slot)){clients.Remove(client);disconnected[slot]=Time.unscaledTime;}return;}
             if(game.IsOnline&&game.Phase==MatchPhase.Podium){IgnoredMatchId=matchId;Stop();return;}
-            RetryAfter=Time.unscaledTime+3;game.Hud.Toast("Race connection lost. Return to your party to reconnect.",8);Stop();
+            RetryAfter=Time.unscaledTime+3;Stop();game.Hud.RaceConnectionLost();
         }
         void OnWelcome(ulong sender,FastBufferReader reader)
         {
@@ -108,7 +113,7 @@ namespace TumbleCircuit.Online
             try {
                 reader.ReadValueSafe(out string json);var welcome=JsonUtility.FromJson<RaceWelcome>(json);
                 if(welcome?.allocation?.matchId!=matchId||welcome.slot<0||welcome.slot>=welcome.allocation.players.Length)throw new FormatException();
-                allocation=welcome.allocation;game.ConfigureOnline(allocation,welcome.slot,false);welcomed=true;game.Hud.Toast("Race connected");
+                allocation=welcome.allocation;game.ConfigureOnline(allocation,welcome.slot,false);welcomed=true;lastStateAt=Time.unscaledTime;
             }catch(Exception){game.Hud.Toast("This race could not be loaded.",8);Stop();}
         }
         void OnInput(ulong sender,FastBufferReader reader)
@@ -121,7 +126,7 @@ namespace TumbleCircuit.Online
             if(IsServer||sender!=NetworkManager.ServerClientId||!welcomed)return;
             try {
                 var snapshot=RaceProtocol.ReadSnapshot(ref reader);if(unchecked((int)(snapshot.Tick-receivedTick))<=0)return;
-                receivedTick=snapshot.Tick;game.ApplyRace(snapshot);
+                receivedTick=snapshot.Tick;game.ApplyRace(snapshot);lastStateAt=Time.unscaledTime;HasRaceState=true;
             }catch(Exception){game.Hud.Toast("Race data was invalid. Rejoin from your party.",8);Stop();}
         }
         void FixedUpdate()
@@ -135,6 +140,9 @@ namespace TumbleCircuit.Online
                 }
             }
             foreach(var pair in disconnected.ToArray())if(Time.unscaledTime-pair.Value>=15){game.Forfeit(pair.Key);disconnected.Remove(pair.Key);}
+            // Once the reconnect grace has expired, an empty match must release its
+            // worker rather than play several bot-only rounds while new players queue.
+            if(!WaitingForPlayers&&clients.Count==0&&approvals==0&&disconnected.Count==0)game.FinishUnattendedOnlineMatch();
             foreach(var runner in game.Runners)if(inputs.TryGetValue(runner.Id,out var input))runner.SetCommand(input.Consume(Time.unscaledTimeAsDouble));
         }
         void Update()
@@ -149,8 +157,11 @@ namespace TumbleCircuit.Online
                     try {RaceProtocol.WriteSnapshot(ref writer,snapshot);manager.CustomMessagingManager.SendNamedMessageToAll("tc/state",writer,NetworkDelivery.UnreliableSequenced);}finally{writer.Dispose();}
                 }
                 if(game.Phase==MatchPhase.Podium&&!settling){settling=true;SubmitResults();}
-                if(settled&&Time.unscaledTime-settledAt>20&&Application.isBatchMode){Stop();Application.Quit();}
+                if(settled&&Time.unscaledTime-settledAt>(clients.Count==0?1:20)&&Application.isBatchMode){Stop();Application.Quit();}
                 return;
+            }
+            if((!welcomed&&Time.unscaledTime-clientStarted>12)||(welcomed&&Time.unscaledTime-lastStateAt>8)) {
+                RetryAfter=Time.unscaledTime+3;Stop();game.Hud.RaceConnectionLost();return;
             }
             if(!welcomed||!game.Player)return;
             var command=game.Player.TakeCommand();if(command.Jump)jump++;if(command.Dash)dash++;

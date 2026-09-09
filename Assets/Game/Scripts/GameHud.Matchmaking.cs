@@ -7,7 +7,7 @@ namespace TumbleCircuit
     public sealed partial class GameHud
     {
         RawImage queuePicture;
-        Text queueCaption;
+        Text queueCaption,queueStatusLabel;
         float nextQueuePicture;
         int queueFrame;
         RectTransform roundSelection;
@@ -50,9 +50,9 @@ namespace TumbleCircuit
             queuePicture.raycastTarget=false;
             queueCaption=LobbyText(stage,"",20,480,968,62,32);
             nextQueuePicture=0;TickPublicQueue();
-            LobbyText(page,room.state=="waiting"?"SEARCHING…":room.state=="finished"?"SEE YOU NEXT ROUND!":"JOINING MATCH…",400,740,800,59,32,tint:lobbyYellow);
-            if(room.state=="waiting"||room.state=="finished")
-                LobbyButton(page,room.state=="waiting"?"CANCEL":"HOME",590,819,420,60,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},Home),27);
+            queueStatusLabel=LobbyText(page,QueueStatus(),400,740,800,59,32,tint:lobbyYellow);
+            if(room.state=="waiting"||room.state=="allocating"||room.state=="finished")
+                LobbyButton(page,room.state=="finished"?"HOME":"CANCEL",590,819,420,60,lobbyBlue,()=>ServiceAction(async()=>{await service.LeaveParty();},Home),27);
             if(room.state=="finished")LobbyButton(page,"PLAY AGAIN",1070,819,430,60,lobbyYellow,ReplayPublicMatch,27);
             if(room.state=="playing") {
                 LobbyButton(page,"REJOIN",360,819,420,60,lobbyBlue,()=>JoinAllocatedRace(true),27);
@@ -67,6 +67,7 @@ namespace TumbleCircuit
             if(servicePage!=ServicePage.Party||service?.Party?.visibility!="public"||!queuePicture||Time.unscaledTime<nextQueuePicture)return;
             nextQueuePicture=Time.unscaledTime+.22f;
             var room=service.Party;
+            if(queueStatusLabel)queueStatusLabel.text=QueueStatus();
             // The server's frozen playlist is authoritative; the carousel is a search
             // preview, and stops on that playlist's first map when allocation begins.
             int map=room.playlist[0];
@@ -78,6 +79,15 @@ namespace TumbleCircuit
             }
             queuePicture.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
             queueCaption.text=GameCatalog.Courses[map].Name;
+        }
+        string QueueStatus()
+        {
+            switch(service.Party.state) {
+                case "waiting":return "SEARCHING…";
+                case "allocating":return "PREPARING COURSE…";
+                case "finished":return "SEE YOU NEXT ROUND!";
+                default:return Time.unscaledTime<game.NetworkRace.RetryAfter?"RECONNECTING…":"JOINING MATCH…";
+            }
         }
     }
 }

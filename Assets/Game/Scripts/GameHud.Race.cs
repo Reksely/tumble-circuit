@@ -36,6 +36,7 @@ namespace TumbleCircuit
 
         public void Race()
         {
+            if(game.NetworkRace&&game.NetworkRace.IsServer)return;
             Clear();
             var score=Box(page,32,26,286,82,hudBackground);score.name="Race score";
             counterText=LobbyText(score,"",12,4,262,43,31);

@@ -30,5 +30,17 @@ namespace TumbleCircuit.Tests
             runner.SetCommand(new RunnerCommand{Move=Vector2.up,Dash=true});runner.Simulate(1f/30);
             Assert.AreEqual(0,runner.DashCooldown);Assert.LessOrEqual(new Vector2(runner.Velocity.x,runner.Velocity.z).magnitude,8.61f);
         }
+        [UnityTest]public IEnumerator UnattendedMatchFinishesWithoutAwardingAWinToAnAbsentPlayer()
+        {
+            var allocation=Allocation();allocation.botFill=true;allocation.maxPlayers=8;allocation.playlist=new[]{0,9,4};
+            game.ConfigureOnline(allocation,-1,true);
+            game.FinishUnattendedOnlineMatch();
+            Assert.AreEqual(MatchPhase.Podium,game.Phase);
+            Assert.AreEqual(-1,game.Winner);
+            var results=game.OnlineResults();Assert.AreEqual(2,results.placements.Length);
+            Assert.IsTrue(results.placements.All(p=>!p.finished));
+            game.FinishUnattendedOnlineMatch();Assert.AreEqual(MatchPhase.Podium,game.Phase);
+            yield return null;
+        }
     }
 }

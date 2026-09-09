@@ -30,6 +30,9 @@ namespace TumbleCircuit
         }
         public static Transform Robot(Transform parent, Color paint, TumbleCircuit.Services.EquippedSlots outfit=null)
         {
+            if(MatchDirector.Instance&&MatchDirector.Instance.NetworkRace&&MatchDirector.Instance.NetworkRace.IsServer) {
+                var placeholder=new GameObject("Server courier").transform;placeholder.SetParent(parent,false);return placeholder;
+            }
             var prefab = Resources.Load<GameObject>(outfit?.body=="body_mallow"?"CourierMallowRound":"CourierBuddy");
             if(!prefab)prefab=Resources.Load<GameObject>("CourierBuddy");
             if (prefab)

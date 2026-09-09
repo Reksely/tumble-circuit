@@ -19,7 +19,7 @@ namespace TumbleCircuit
         public BotBrain(MatchDirector match,RunnerMotor motor)
         {
             game=match;runner=motor;random=new System.Random(UnityEngine.Random.Range(1,int.MaxValue));
-            reaction=Range(.075f,.16f);jumpLead=Range(.32f,.44f);
+            reaction=Range(.14f,.25f);jumpLead=Range(.30f,.48f);
             preferredLane=Range(-1,1);personalSpace=Range(.85f,1.3f);
             nextThink=Range(0,.22f);lastPosition=Position;destination=Position;
         }

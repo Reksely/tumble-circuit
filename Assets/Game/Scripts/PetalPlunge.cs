@@ -17,6 +17,23 @@ namespace TumbleCircuit
         public int PlayableTiles=>1+3*PlayableRings*(PlayableRings+1);
         const float Spacing=1.46f;
         static readonly Vector2Int[] cells=MakeCells();
+        static readonly int[][] neighbors=MakeNeighbors();
+        static int[][] MakeNeighbors()
+        {
+            var result=new int[TilesPerLayer][];
+            for(int i=0;i<TilesPerLayer;i++) {
+                var adjacent=new List<int>(6);
+                for(int j=0;j<TilesPerLayer;j++)if(i!=j&&(Center(i)-Center(j)).sqrMagnitude<8)adjacent.Add(j);
+                result[i]=adjacent.ToArray();
+            }
+            return result;
+        }
+        int OnwardOptions(int index)
+        {
+            int count=0,offset=index/TilesPerLayer*TilesPerLayer;
+            foreach(int next in neighbors[index%TilesPerLayer])if(Untouched(offset+next))count++;
+            return count;
+        }
         readonly float[] deadlines=new float[TileCount];
         readonly Dictionary<int,int> targets=new Dictionary<int,int>();
         MatchDirector match;
@@ -107,7 +124,7 @@ namespace TumbleCircuit
                 // Prefer an unused adjacent cell with onward options. No privileged movement.
                 if(here>=0)for(int i=layer*TilesPerLayer;i<(layer+1)*TilesPerLayer;i++) {
                     float distance=(Center(i)-Center(here)).sqrMagnitude;if(i==here||distance>8||!Untouched(i))continue;
-                    int onward=0;for(int j=layer*TilesPerLayer;j<(layer+1)*TilesPerLayer;j++)if(j!=i&&Untouched(j)&&(Center(j)-Center(i)).sqrMagnitude<8)onward++;
+                    int onward=OnwardOptions(i);
                     float value=onward+(i+runner.Id*11)%13*.07f;if(value>best){best=value;target=i;}
                 }
                 if(target<0)target=NearestSafe(point,layer,runner.Id);

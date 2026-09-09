@@ -129,11 +129,31 @@ namespace TumbleCircuit.Editor
         public static void BuildIOS()
         {
             Prepare();
+            PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK;
             PlayerSettings.iOS.appleEnableAutomaticSigning = true;
             PlayerSettings.iOS.appleDeveloperTeamID = Environment.GetEnvironmentVariable("TC_APPLE_TEAM") ?? "T5AFCHT6YV";
             PlayerSettings.iOS.buildNumber = Environment.GetEnvironmentVariable("TC_BUILD_NUMBER") ?? "1";
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             Build("Builds/iOS", BuildTarget.iOS);
+        }
+        [MenuItem("Tumble Circuit/Export iOS Simulator")]
+        public static void BuildIOSSimulator()
+        {
+            Prepare();
+            var previousSdk = PlayerSettings.iOS.sdkVersion;
+            var previousArchitecture = PlayerSettings.iOS.simulatorSdkArchitecture;
+            try {
+                PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
+                PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;
+                PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
+                // Match release stripping and startup behavior in the simulator.
+                Build("Builds/iOSSimulator", BuildTarget.iOS);
+                File.Copy("Verification/build-iOS.txt", "Verification/build-iOSSimulator.txt", true);
+            } finally {
+                PlayerSettings.iOS.sdkVersion = previousSdk;
+                PlayerSettings.iOS.simulatorSdkArchitecture = previousArchitecture;
+                AssetDatabase.SaveAssets();
+            }
         }
         [MenuItem("Tumble Circuit/Build Linux Dedicated Server")]
         public static void BuildLinuxServer()

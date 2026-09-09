@@ -165,7 +165,7 @@ namespace TumbleCircuit
             if(servicePage==ServicePage.Lobby)RefreshLobbyData();
             if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) EventsScreen();
             if(service==null||service.Party==null||serviceBusy||polling||Time.unscaledTime<nextPoll) return;
-            polling=true;nextPoll=Time.unscaledTime+2;
+            polling=true;nextPoll=Time.unscaledTime+(service.Party.state=="allocating"?.5f:2);
             try {
                 if(Time.unscaledTime>=nextHeartbeat) {await service.Heartbeat();nextHeartbeat=Time.unscaledTime+10;}
                 if(serviceBusy || service.Party==null) return;
@@ -189,6 +189,13 @@ namespace TumbleCircuit
                 await service.CurrentParty();
                 if(service.Party?.visibility=="public")await service.LeaveParty();
             },game.GoHome);
+        }
+        public void RaceConnectionLost()
+        {
+            if(destroyed)return;
+            ResetInput();
+            if(service?.Party!=null)PartyScreen();
+            Toast("Connection interrupted. Reconnecting…",5);
         }
         async void JoinAllocatedRace(bool manual=false)
         {

@@ -48,6 +48,7 @@ namespace TumbleCircuit
         void PartyScreen()
         {
             var room=service.Party;if(room==null){ClubScreen();return;}
+            JoinAllocatedRace();
             if(room.visibility=="public"){PublicQueueScreen();return;}
             var members=room.members??Array.Empty<PartyMember>();
             bool host=room.host_id==service.PlayerId,waiting=room.state=="waiting",isPrivate=room.visibility=="private";

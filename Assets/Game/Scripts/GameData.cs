@@ -102,6 +102,7 @@ namespace TumbleCircuit
             return eliminated.Add(id);
         }
         public bool Revive(int id)=>eligible.Contains(id)&&!finished.Contains(id)&&eliminated.Remove(id);
+        public void ResetResults() { finished.Clear(); eliminated.Clear(); FinishOrder.Clear(); }
         public bool IsQualified(int id) => finished.Contains(id);
         public bool IsEliminated(int id) => eliminated.Contains(id);
         public int ActiveCount => eligible.Count - eliminated.Count - finished.Count;

@@ -73,7 +73,10 @@ namespace TumbleCircuit
             FestivalPresentation.Lighting(Camera,transform);
             Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);
             Hud = gameObject.AddComponent<GameHud>(); Hud.Initialize(this);
-            InitializeNetworkRace();GoHome();NetworkRace.StartConfiguredServer();
+            InitializeNetworkRace();
+            // Match workers never need to construct the shop/lobby or open a guest session.
+            if(!Application.isBatchMode||string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TC_SERVER_MATCH")))GoHome();
+            NetworkRace.StartConfiguredServer();
         }
         public void GoHome()
         {
@@ -377,7 +380,11 @@ namespace TumbleCircuit
             if (homeWorld) { homeWorld.SetActive(false); Destroy(homeWorld); }
             Course = null; Teams=null;CameraTarget = null;
         }
-        void OnApplicationPause(bool pause) { if (pause && Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
+        void OnApplicationPause(bool pause) {
+            Hud?.ResetInput();
+            if (pause && Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile);
+        }
+        void OnApplicationFocus(bool focused) { Hud?.ResetInput(); }
         void OnApplicationQuit() { if (Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
     }
 }

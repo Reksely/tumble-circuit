@@ -83,15 +83,16 @@ namespace TumbleCircuit
             var info = GameCatalog.Courses[index];
             var course = new CourseRuntime { Root = new GameObject(info.Name), Index = index, Kind = info.Kind };
             parent = course.Root.transform; floor = info.Color; trim = GameCatalog.Ink;
-            authoredGarden=info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
+            bool presentation=!(director.NetworkRace?.IsServer??false);
+            authoredGarden=presentation&&info.Kind==CourseKind.Race&&FestivalPresentation.TryGardenSet(index==1?"PierSet":index==5?"CloudHopSet":"GardenRaceSet",parent);
             if(index==1&&authoredGarden)director.Camera.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
             if (info.Kind == CourseKind.Race) BuildRace(course); else BuildArena(course,participantCount);
             Transform pondRoot=parent;
             if(course.Petal){pondRoot=new GameObject("Petal garden surround").transform;pondRoot.SetParent(parent,false);}
-            bool pond=(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(pondRoot,director.Camera);
+            bool pond=presentation&&(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(pondRoot,director.Camera);
             if(course.Petal)pondRoot.localScale=new Vector3(1.7f,1,1.7f);
             if(pond)PondGarden.ApplyArena(course.Arena);
-            if(!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            if(presentation&&!authoredGarden&&!pond)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             foreach(var hazard in course.Hazards)hazard.Speed*=.8f;
             return course;
         }
@@ -166,6 +167,13 @@ namespace TumbleCircuit
             {
                 Spinner(0, 27, 50, 8); Spinner(0, 74, -65, 8); Spinner(0, 121, 75, 8);
                 Bumper(-3.5f, 57); Bumper(3.5f, 89); ChargePad(104);
+            }
+            // Alternating padded gates require choosing a line, instead of holding
+            // forward along one safe edge for the entire race. Leave generous turns
+            // and checkpoint landings; obstacle speeds stay at the gentler pacing.
+            if(index!=6) {
+                if(index==5){RouteGate(-1.8f,38,6);RouteGate(1.8f,86,6);RouteGate(-1.8f,134,6);}
+                else {RouteGate(-2.3f,16,9);RouteGate(2.3f,36,9);RouteGate(-2.3f,77,9);RouteGate(2.3f,132,9);}
             }
             for (int z = 10; z < 140; z += 20)
                 WorldArt.Sign("▲", new Vector3(0, .08f, z), .26f, parent, GameCatalog.Cream);
@@ -254,6 +262,12 @@ namespace TumbleCircuit
             var h = Hazard("Sliding gate", new Vector3(0, 1.1f, z), CourseHazard.Motion.Slide, speed);
             PaddedObstacle("Padded gate",Vector3.zero,new Vector3(4,2.2f,1.1f),GameCatalog.Orange,h.transform);
             WorldArt.Shape("Gate stripe", PrimitiveType.Cube, new Vector3(0, .15f, -.57f), new Vector3(3.4f, .23f, .02f), GameCatalog.Cream, h.transform, false);
+        }
+        static void RouteGate(float x,float z,float width)
+        {
+            var h=Hazard("Route gate",new Vector3(x,1.15f,z),CourseHazard.Motion.Static,0);
+            PaddedObstacle("Soft route cushion",Vector3.zero,new Vector3(width,2.3f,1),GameCatalog.Mint,h.transform);
+            WorldArt.Shape("Route cushion stripe",PrimitiveType.Cube,new Vector3(0,.15f,-.51f),new Vector3(width-.6f,.23f,.025f),GameCatalog.Cream,h.transform,false);
         }
         static void Bumper(float x, float z)
         {

@@ -80,6 +80,7 @@ namespace TumbleCircuit
             command.Move=Vector2.ClampMagnitude(input.Move,1); command.Jump|=input.Jump; command.Dash|=input.Dash;
         }
         public RunnerCommand TakeCommand() { var input=command;command.Jump=command.Dash=false;return input; }
+        public void ClearCommand() { command=default; jumpBuffer=0; }
         void Update()
         {
             if(!match) return;
@@ -119,7 +120,7 @@ namespace TumbleCircuit
             Vector3 direction = new Vector3(input.x, 0, input.y);
             if (direction.sqrMagnitude > .01f && Stun <= 0 && diveTime <= 0)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), dt * 15);
-            float speed = IsBot ? 7.2f + (Id % 5) * .22f : 8.6f;
+            float speed = IsBot ? 8.0f + (Id % 5) * .15f : 8.6f;
             Vector3 move = direction * speed * (Stun > 0 ? .18f : 1);
             knockback = Vector3.MoveTowards(knockback, Vector3.zero, dt * (diveTime > 0 ? 12 : 23));
             vertical -= 27 * dt;

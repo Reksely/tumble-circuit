@@ -14,6 +14,7 @@ namespace TumbleCircuit
         RaceAllocation onlineAllocation;
         readonly Dictionary<int,int> reachedRound=new Dictionary<int,int>();
         readonly HashSet<int> forfeited=new HashSet<int>();
+        readonly Dictionary<int,RunnerMotor> replicas=new Dictionary<int,RunnerMotor>();
         float lastSnapshotTime,lastSnapshotElapsed;
         public void InitializeNetworkRace()
         {
@@ -72,18 +73,19 @@ namespace TumbleCircuit
             if(!IsOnline||HasSimulationAuthority||s.Round>onlineAllocation.playlist.Length||s.Course!=onlineAllocation.playlist[s.Round-1]||s.Runners.Any(r=>!Scores.ContainsKey(r.Slot)))return;
             bool newRound=RoundNumber!=s.Round||Course==null;MatchPhase previous=Phase;
             if(newRound) {
-                ClearWorld();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course,s.Runners.Length);StartTeamRound();
+                ClearWorld();replicas.Clear();RoundNumber=s.Round;RoundCount=s.Rounds;Course=CourseFactory.Build(this,s.Course,s.Runners.Length);StartTeamRound();
                 foreach(var state in s.Runners) {
                     var motor=new GameObject("Network Courier "+state.Slot).AddComponent<RunnerMotor>();
-                    motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);AddTeamMarker(motor);
+                    motor.Initialize(this,state.Slot,IsBotSlot(state.Slot),SlotPaint(state.Slot),state.Position);motor.SetReplica(true);Runners.Add(motor);replicas.Add(state.Slot,motor);AddTeamMarker(motor);
                 }
                 cameraSnap=1;Camera.fieldOfView=56;
             }
             Phase=s.Phase;Countdown=s.Countdown;Elapsed=s.Elapsed;Winner=s.Winner;lastSnapshotTime=Time.unscaledTime;lastSnapshotElapsed=s.Elapsed;
-            Standings=new RoundStandings(s.Runners.Select(r=>(int)r.Slot),s.Capacity);
+            if(newRound||Standings.Capacity!=s.Capacity)Standings=new RoundStandings(replicas.Keys,s.Capacity);
+            else Standings.ResetResults();
             foreach(byte id in s.FinishOrder)Standings.Qualify(id);
             foreach(var state in s.Runners) {
-                var motor=Runners.First(r=>r.Id==state.Slot);motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
+                var motor=replicas[state.Slot];motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
                 if((state.Flags&32)!=0)forfeited.Add(motor.Id);
             }
@@ -108,6 +110,13 @@ namespace TumbleCircuit
             if(!HasSimulationAuthority||!IsOnline||Phase==MatchPhase.Podium)return;forfeited.Add(slot);
             var runner=Runners.FirstOrDefault(r=>r.Id==slot);
             if(runner&&runner.Active){runner.Eliminated=true;Standings.Eliminate(slot);}
+        }
+        public void FinishUnattendedOnlineMatch()
+        {
+            if(!IsOnline||!HasSimulationAuthority||Phase==MatchPhase.Podium)return;
+            for(int slot=0;slot<onlineAllocation.players.Length;slot++)Forfeit(slot);
+            nextEntrants.Clear();
+            FinishMatch();
         }
         public MatchResults OnlineResults()
         {

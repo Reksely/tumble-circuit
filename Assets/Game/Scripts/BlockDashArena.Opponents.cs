@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 namespace TumbleCircuit
@@ -16,14 +15,16 @@ namespace TumbleCircuit
         public RunnerCommand Opponent(RunnerMotor runner,Vector3? goal=null)
         {
             if(!opponents.TryGetValue(runner.Id,out var state)) {
-                state=new OpponentState{Depth=Random.Range(-5.5f,4.5f),Offset=Random.Range(-.33f,.33f),Lead=Random.Range(.34f,.45f),Reaction=Random.Range(.09f,.18f),NextSpace=match.Elapsed+Random.Range(4,9)};
+                state=new OpponentState{Depth=Random.Range(-5.5f,4.5f),Offset=Random.Range(-.33f,.33f),Lead=Random.Range(.30f,.48f),Reaction=Random.Range(.14f,.26f),NextSpace=match.Elapsed+Random.Range(4,9)};
                 opponents[runner.Id]=state;
             }
             state.Command.Jump=false;state.Command.Dash=false;
             if(match.Elapsed<state.NextThink)return state.Command;
             state.NextThink=match.Elapsed+state.Reaction;
             var p=transform.InverseTransformPoint(runner.transform.position);
-            var wave=waves.Where(w=>w.Z>p.z-1&&(!IsRush||w.Z-p.z<16)).OrderBy(w=>w.Z).FirstOrDefault();
+            Wave wave=null;
+            foreach(var candidate in waves)
+                if(candidate.Z>p.z-1&&(!IsRush||candidate.Z-p.z<16)&&(wave==null||candidate.Z<wave.Z))wave=candidate;
             if(match.Elapsed>state.NextSpace&&wave==null){state.Depth=Random.Range(-5.5f,4.5f);state.NextSpace=match.Elapsed+Random.Range(4,9);}
             float targetX=state.Lane<0?state.Offset*15:LaneX(state.Lane)+state.Offset;
             int Height(int col) {
@@ -49,7 +50,11 @@ namespace TumbleCircuit
             // collapsing onto the same orb and abandoning their safe lanes.
             if(!goal.HasValue&&match.Teams&&match.Teams.State.Active) {
                 var orb=match.Teams.State.Position;
-                var rescuer=match.Runners.Where(r=>r.Active&&match.TeamOf(r.Id)==match.TeamOf(runner.Id)).OrderBy(r=>(r.transform.position-orb).sqrMagnitude).ThenBy(r=>r.Id).FirstOrDefault();
+                RunnerMotor rescuer=null;float nearest=float.PositiveInfinity;
+                foreach(var teammate in match.Runners)if(teammate.Active&&match.TeamOf(teammate.Id)==match.TeamOf(runner.Id)) {
+                    float distance=(teammate.transform.position-orb).sqrMagnitude;
+                    if(distance<nearest||(distance==nearest&&(!rescuer||teammate.Id<rescuer.Id))){rescuer=teammate;nearest=distance;}
+                }
                 if(rescuer==runner)goal=orb;
             }
             if(goal.HasValue&&(wave==null||wave.Z-p.z>6)){var local=transform.InverseTransformPoint(goal.Value);targetX=local.x;targetZ=local.z;}
