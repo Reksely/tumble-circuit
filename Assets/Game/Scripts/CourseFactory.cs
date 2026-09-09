@@ -34,6 +34,7 @@ namespace TumbleCircuit
         public float Speed = 55, Amplitude = 5, Force = 13, PhaseOffset;
         public Vector3 Axis = Vector3.right;
         Vector3 start;float previousMotionTime;
+        static readonly List<RunnerMotor> riders=new List<RunnerMotor>();
         public bool WalkableMotion=>Pattern==Motion.Turntable||Pattern==Motion.Conveyor||Pattern==Motion.Tip;
         public SeedBarrage Barrage;
         public CourseProjectile Projectile;
@@ -49,16 +50,28 @@ namespace TumbleCircuit
             if(Projectile){Projectile.Advance(t,match.HasSimulationAuthority);return;}
             if(WalkableMotion) {
                 var previous=transform.rotation;
+                // Who is riding must be decided against the pose they are actually standing
+                // on. Asking afterwards fails both ways: an unsynced surface blocks the
+                // carry sweep, and a synced one has already dropped out of the probe's reach.
+                riders.Clear();
+                if(match&&match.HasSimulationAuthority)foreach(var runner in match.Runners) {
+                    if(!runner.Active||!runner.Grounded)continue;
+                    if(!Physics.Raycast(runner.transform.position+Vector3.up*.3f,Vector3.down,out var floor,.65f,~0,QueryTriggerInteraction.Ignore)||!floor.transform.IsChildOf(transform))continue;
+                    riders.Add(runner);
+                }
                 if(Pattern==Motion.Turntable)transform.localRotation=Quaternion.Euler(0,t*Speed,0);
                 if(Pattern==Motion.Tip)transform.localRotation=Quaternion.Euler(Mathf.Sin(t*Speed*.04f+PhaseOffset)*Amplitude,0,0);
                 float dt=Mathf.Clamp(t-previousMotionTime,0,.05f);previousMotionTime=t;
-                if(match&&match.HasSimulationAuthority)foreach(var runner in match.Runners) {
-                    if(!runner.Active||!runner.Grounded)continue;
-                    var position=runner.transform.position;
-                    if(!Physics.Raycast(position+Vector3.up*.3f,Vector3.down,out var floor,.65f,~0,QueryTriggerInteraction.Ignore)||!floor.transform.IsChildOf(transform))continue;
-                    var movement=Pattern==Motion.Conveyor?Vector3.forward*(Speed*dt):
-                        transform.rotation*Quaternion.Inverse(previous)*(position-transform.position)+transform.position-position;
-                    runner.MoveWithObstacle(movement);
+                if(riders.Count>0) {
+                    // Transform writes only reach PhysX on the next physics step, so sync
+                    // before carrying anyone or they sweep against the surface's old pose.
+                    Physics.SyncTransforms();
+                    foreach(var runner in riders) {
+                        var position=runner.transform.position;
+                        var movement=Pattern==Motion.Conveyor?Vector3.forward*(Speed*dt):
+                            transform.rotation*Quaternion.Inverse(previous)*(position-transform.position)+transform.position-position;
+                        runner.MoveWithObstacle(movement);
+                    }
                 }
                 return;
             }

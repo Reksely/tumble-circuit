@@ -63,8 +63,11 @@ namespace TumbleCircuit.Tests
             // Feed the command-driven simulation directly before the next fixed tick.
             player.Simulate(1f/60);
             Assert.Greater(player.Velocity.y, 0, "Jump must create upward velocity.");
+            // A dive is a deliberate airborne press. The takeoff grace rejects a second tap
+            // in the same instant, so hold the press back until the courier is properly airborne.
+            for (int i = 0; i < 9; i++) { player.SetCommand(default); player.Simulate(1f/60); }
             player.SetCommand(new RunnerCommand { Jump = true }); player.Simulate(1f/60);
-            Assert.Greater(new Vector2(player.Velocity.x, player.Velocity.z).magnitude, 9, "Second airborne press must dive forward.");
+            Assert.Greater(new Vector2(player.Velocity.x, player.Velocity.z).magnitude, 9, "Deliberate airborne press must dive forward.");
             player.Teleport(new Vector3(0, .2f, game.Course.FinishZ)); game.TryFinish(player);
             Assert.IsFalse(player.Qualified, "Skipping checkpoints must not finish a race.");
             player.RespawnPoint = new Vector3(2, .2f, 49); player.Teleport(new Vector3(0, -10, 65)); game.Fall(player);
