@@ -44,6 +44,15 @@ namespace TumbleCircuit
                 recoveryMove=move;recoveryUntil=time+Range(.35f,.6f);
                 avoidedGate=null;gateCommitUntil=0;return;
             }
+            // Both side steps can be over open air on a narrow deck, in which case the
+            // courier used to choose nothing at all and stay pressed into the obstacle for
+            // another detection interval. Straight back is the one direction known to have
+            // floor, because that is where it just came from.
+            var retreat=new Vector2(0,-1);
+            if(GroundAhead(runner.transform.position+new Vector3(0,0,-1.2f))) {
+                recoveryMove=retreat;recoveryUntil=time+Range(.35f,.6f);
+                avoidedGate=null;gateCommitUntil=0;
+            }
         }
         void ThinkRace(Vector2 p,float time)
         {

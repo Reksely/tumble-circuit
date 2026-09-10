@@ -1,7 +1,16 @@
 import type pg from 'pg';
-import { ensure, transaction, type DB } from './db.js';
+import { ensure, Fault, transaction, type DB } from './db.js';
 import { credit } from './progression.js';
 
+// PERIOD POLICY (deliberate, unchanged): pass seasons and mission periods EXPIRE, they
+// do not roll over. A season is the calendar month in UTC and missions are keyed to the
+// start of their day or week; XP and progress are counted only inside that window. When a
+// period ends, anything still unclaimed is gone: a stale claim is refused with
+// SEASON_CHANGED or MISSION_EXPIRED rather than being honoured late or carried forward.
+//
+// This is an economic rule, not an oversight, so nothing here changes it automatically.
+// Introducing a grace window or carry-over would alter what players are owed and must be
+// an explicit product decision, not a side effect of a bug fix.
 const missions = [
   {id:'daily_play',period:'daily',title:'Play 3 matches',metric:'matches',target:3,bolts:40,xp:80},
   {id:'daily_finish',period:'daily',title:'Reach the final',metric:'finishes',target:1,bolts:30,xp:60},
@@ -37,13 +46,30 @@ export class Rewards {
     return {season:c.id,title:'Garden Pass',endsAt:(c.ends as Date).toISOString(),serverTime:(c.now as Date).toISOString(),xp,level:Math.min(12,Math.floor(xp/150)),premium,cost:passCost,tiers};
   }
   pass(player: string) {return this.passView(this.pool,player);}
+  // Each tier commits in its own transaction, which is what makes the batch safe to
+  // retry, but it also means a failure part-way through cannot undo the tiers already
+  // granted. Throwing here would report total failure for a call that really did pay
+  // out, so every tier's outcome is recorded and the batch reports what happened.
+  //
+  // 'claimed' keeps its original meaning: tiers this call actually awarded. A tier that
+  // a concurrent call had already taken is counted as alreadyClaimed rather than lost,
+  // so two simultaneous requests explain the same end state instead of under-reporting.
   async claimReadyPass(player:string) {
-    const pass=await this.pass(player);let claimed=0;
-    for(const tier of pass.tiers.filter(t=>t.xp<=pass.xp))for(const track of ['free','premium'] as const) {
-      if(track==='free'?tier.freeClaimed:tier.premiumClaimed)continue;
-      if((await this.claimPass(player,pass.season,tier.tier,track)).awarded)claimed++;
+    const pass=await this.pass(player);
+    let claimed=0,alreadyClaimed=0;const reasons:string[]=[];
+    outer: for(const tier of pass.tiers.filter(t=>t.xp<=pass.xp))for(const track of ['free','premium'] as const) {
+      if(track==='free'?tier.freeClaimed:tier.premiumClaimed){alreadyClaimed++;continue;}
+      try {
+        if((await this.claimPass(player,pass.season,tier.tier,track)).awarded)claimed++;else alreadyClaimed++;
+      } catch(error) {
+        const code=error instanceof Fault?error.code:'CLAIM_FAILED';
+        reasons.push(code);
+        // The season rolling over invalidates every remaining tier in this pass, so
+        // there is nothing to gain from attempting the rest.
+        if(code==='SEASON_CHANGED')break outer;
+      }
     }
-    return {claimed};
+    return {claimed,alreadyClaimed,failed:reasons.length,reasons:[...new Set(reasons)],complete:reasons.length===0};
   }
   async unlock(player: string,season: string) {
     const pass=await this.passView(this.pool,player);ensure(pass.season===season,409,'SEASON_CHANGED');
@@ -82,11 +108,21 @@ export class Rewards {
     return {serverTime:(c.now as Date).toISOString(),missions:result};
   }
   missions(player: string) {return this.missionView(this.pool,player);}
+  // Same contract as claimReadyPass: rewards already granted in this call are never
+  // discarded by a later failure, and the response says exactly what happened.
   async claimReadyMissions(player:string) {
-    const missions=await this.missions(player);let claimed=0;
-    for(const mission of missions.missions.filter(m=>!m.claimed&&m.progress>=m.target))
-      if((await this.claimMission(player,mission.key)).awarded)claimed++;
-    return {claimed};
+    const missions=await this.missions(player);
+    let claimed=0,alreadyClaimed=0;const reasons:string[]=[];
+    for(const mission of missions.missions.filter(m=>!m.claimed&&m.progress>=m.target)) {
+      try {
+        if((await this.claimMission(player,mission.key)).awarded)claimed++;else alreadyClaimed++;
+      } catch(error) {
+        const code=error instanceof Fault?error.code:'CLAIM_FAILED';
+        // An expired mission is an ordinary outcome at a period boundary, not a fault.
+        reasons.push(code);
+      }
+    }
+    return {claimed,alreadyClaimed,failed:reasons.length,reasons:[...new Set(reasons)],complete:reasons.length===0};
   }
   async claimMission(player: string,key: string) {
     return transaction(this.pool,async db=>{

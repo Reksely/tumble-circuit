@@ -175,3 +175,25 @@ therefore **never actually been exercised** — treat it as unverified, not as a
 
 None new. Sections 1-5 above still stand. Both completed prop exports are untouched, as are
 the approved C palette and narrow proportions.
+
+## Addendum — 2026-09-10 second pass
+
+Consolidated ledger: `docs/release/completion-ledger-2026-09-10.md`.
+
+New since the last section, all unverified:
+
+- **Cosmetics bug fixed.** `CourierSkins.Resolve` treated `body_cloud` and `body_mallow` as
+  complete skins, so every hat and backpack was invisible on a plain body and paint was
+  forced. Only `skin_*` looks own every slot now. **Please look at Mallow specifically**: it
+  no longer forces its cream tint and takes the player's selected paint instead. That is a
+  visible change and the one judgement call in this pass.
+- **Batch reward claims** report `claimed` / `alreadyClaimed` / `failed` / `reasons` /
+  `complete`, and the rewards screen no longer says "collected!" when part of a batch failed.
+  Rewards already granted are never rolled back.
+- **Bot recovery** gained a straight-back fallback when both side-steps are over open air.
+- Three fixtures repaired: BlockDash dive (consecutive-frame double tap), WorldFeedback
+  (needs `TC_ART_EFFECTS=1` in batch mode, now self-set), garden set names.
+
+Still needing a human, not code: the App Store Connect agreement, one combined verification
+pass, the Mallow/framing/deck-geometry art calls, and playtest evidence before any jump-arc or
+bot-difficulty tuning.

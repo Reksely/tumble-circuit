@@ -8,6 +8,17 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
+        ClaimSummary lastClaim;
+        // Never claim everything was collected when some of it was not. A partial batch
+        // keeps what it granted, so the message reports that honestly.
+        string ClaimMessage(string what)
+        {
+            if(lastClaim==null)return what+" collected!";
+            if(lastClaim.complete)return lastClaim.claimed>0?what+" collected!":what+" were already collected.";
+            return lastClaim.claimed>0
+                ? what+" partly collected. "+lastClaim.claimed+" granted, "+lastClaim.failed+" could not be claimed yet."
+                : what+" could not be collected. Please try again.";
+        }
         PassResponse seasonPass;
         MissionsResponse missions;
         int passPage,eventPage;
@@ -61,7 +72,7 @@ namespace TumbleCircuit
             LobbyText(page,(passPage+1)+" / 3",146,819,220,47,23);
             LobbyButton(page,"›",383,812,85,62,lobbyBlue,()=>{passPage++;PassScreen();},32).interactable=passPage<2;
             LobbyButton(page,ready>0?"COLLECT "+ready+" REWARD"+(ready==1?"":"S"):"KEEP GROWING",533,812,570,62,ready>0?lobbyYellow:lobbyBlue,
-                ()=>ServiceAction(async()=>{await service.ClaimReadyPass();seasonPass=await service.Pass();},()=>{PassScreen();Toast("Garden rewards collected!");}),25).interactable=ready>0;
+                ()=>ServiceAction(async()=>{lastClaim=await service.ClaimReadyPass();seasonPass=await service.Pass();},()=>{PassScreen();Toast(ClaimMessage("Garden rewards"));}),25).interactable=ready>0;
             LobbyButton(page,"MISSIONS",1175,812,373,62,lobbyYellow,OpenMissions,26);
         }
         void PassReward(PassTier tier,float x,float y,float width,float height)
@@ -104,7 +115,7 @@ namespace TumbleCircuit
             LobbyButton(page,"PLAY",40,812,360,65,lobbyYellow,PlayLobbyMode,32);
             int ready=(missions?.missions??Array.Empty<MissionItem>()).Count(m=>!m.claimed&&m.progress>=m.target);
             LobbyButton(page,ready>0?"COLLECT "+ready+" REWARD"+(ready==1?"":"S"):"PLAY TO MAKE PROGRESS",449,812,623,65,ready>0?lobbyYellow:lobbyBlue,
-                ()=>ServiceAction(async()=>{await service.ClaimReadyMissions();missions=await service.Missions();},()=>{MissionsScreen();Toast("Mission rewards collected!");}),24).interactable=ready>0;
+                ()=>ServiceAction(async()=>{lastClaim=await service.ClaimReadyMissions();missions=await service.Missions();},()=>{MissionsScreen();Toast(ClaimMessage("Mission rewards"));}),24).interactable=ready>0;
             LobbyButton(page,"GARDEN PASS",1125,812,425,65,lobbyPurple,OpenPass,28);
         }
         void MissionRow(MissionItem m,float x,float y,float width)

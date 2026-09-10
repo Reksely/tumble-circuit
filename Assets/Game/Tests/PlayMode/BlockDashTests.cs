@@ -86,8 +86,13 @@ namespace TumbleCircuit.Tests
             Settle(new Vector3(cell.transform.position.x,.1f,cell.transform.position.z-1.2f));
             game.Player.transform.rotation=Quaternion.identity;
             game.Player.SetCommand(new RunnerCommand{Jump=true});game.Player.Simulate(1f/60);
+            // The takeoff grace deliberately rejects a second press in the same instant, so
+            // pressing on two consecutive frames is an accidental double tap and never dives.
+            // Hold the press back until the courier is properly airborne, as CoursePlayTests
+            // was already corrected to do in 415bf3b.
+            for(int i=0;i<9;i++){game.Player.SetCommand(default);game.Player.Simulate(1f/60);}
             game.Player.SetCommand(new RunnerCommand{Jump=true});game.Player.Simulate(1f/60);
-            for(int i=0;i<15;i++)game.Player.Simulate(1f/60);
+            for(int i=0;i<24;i++)game.Player.Simulate(1f/60);
             var states=arena.Capture();Assert.IsTrue(states.Any(s=>s.Id==4&&s.Broken!=0),"The actual motor collision during a dive must break a fragile cell.");
             uint broken=states.First(s=>s.Id==4).Broken;
             game.ConfigureOnline(new RaceAllocation{matchId="block-test",mode="knockout",playlist=new[]{4},maxPlayers=1,players=new[]{new RacePlayer{id="block-human",name="Tester"}}},0,false);

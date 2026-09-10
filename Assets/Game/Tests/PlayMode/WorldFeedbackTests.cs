@@ -15,6 +15,11 @@ namespace TumbleCircuit.Tests
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Feedback test").AddComponent<MatchDirector>();yield return null;
             bool enabled=game.enabled,reduced=game.Profile.reducedMotion;game.enabled=false;game.Profile.reducedMotion=false;
+            // WorldFeedback.Available is off in batch mode unless this opt-in is set, so the
+            // whole fixture silently asserted against a system that could never emit. The
+            // process variable is restored below so no other test sees it.
+            string effects=System.Environment.GetEnvironmentVariable("TC_ART_EFFECTS");
+            System.Environment.SetEnvironmentVariable("TC_ART_EFFECTS","1");
             try {
                 game.StartMatch(PlayMode.Practice,0,0);Set(game,"Phase",MatchPhase.Playing);
                 var runner=game.Player;runner.SetReplica(true);var animation=runner.Visual.GetComponent<CourierAnimation>();
@@ -37,7 +42,8 @@ namespace TumbleCircuit.Tests
                 Assert.AreEqual(2,feedback.GetComponentsInChildren<ParticleSystem>().Length);
                 Assert.AreEqual(contacts,game.Course.Root.GetComponentsInChildren<Collider>().Length);Assert.AreEqual(random,Random.state,"Effects cannot perturb gameplay random choices.");
                 game.GoHome();yield return null;Assert.IsTrue(feedback==null,"Effects belong to the course and must be removed with it.");
-            }finally{game.Profile.reducedMotion=reduced;game.enabled=enabled;game.GoHome();}
+            }finally{System.Environment.SetEnvironmentVariable("TC_ART_EFFECTS",effects);
+                game.Profile.reducedMotion=reduced;game.enabled=enabled;game.GoHome();}
         }
         [UnityTest] public IEnumerator OrbitalReplicaMatchesTheAuthorityAtTheSlowerShrinkTimes()
         {

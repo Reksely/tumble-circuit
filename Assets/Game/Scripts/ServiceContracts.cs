@@ -2,6 +2,16 @@ using System;
 
 namespace TumbleCircuit.Services
 {
+    // Outcome of a batch reward claim. 'claimed' is what this call awarded; anything the
+    // player already held is alreadyClaimed rather than lost, and 'complete' is false when
+    // some entry could not be claimed even though earlier ones were paid out.
+    [System.Serializable] public sealed class ClaimSummary
+    {
+        public int claimed, alreadyClaimed, failed;
+        public string[] reasons;
+        public bool complete;
+    }
+
     [Serializable] public sealed class ServiceConfig { public string url, developmentUrl; }
     [Serializable] public sealed class SessionCredentials { public string playerId, refreshToken, accessToken; public int expiresIn; }
     [Serializable] public sealed class RefreshCredentials { public string playerId, refreshToken; }
