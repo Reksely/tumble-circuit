@@ -254,3 +254,176 @@ for that file after any batch run and revert it rather than committing the strip
 
 None new. The completed `SeedCannon` and `TippingPlank` exports remain untouched, as do the
 approved C warm-dusk palette and the narrow .88X proportions.
+
+---
+
+# Addendum — 2026-09-10: owner feedback batch (shop, run cycle, camera, nameplates, daily lineup)
+
+Everything below is **implemented and test-verified, and none of it has been looked at**. No iOS
+archive, no upload, no deploy. The live beta6 API and worker are untouched: the daily rotation and
+its queue gate exist only in source and on the isolated test database.
+
+Candidate for GUI review: `Builds/candidate/Tumble Circuit.app`, built 2026-09-10 00:26 and
+signed with `Apple Development: Alexandre Fomchenko`, `codesign --verify --deep --strict` clean.
+
+## Verification behind this build
+
+- Unity PlayMode focused batch **41/41**: `Verification/batch-focused-tests.xml`
+  (CourierAnimation, CourierEmote, CourierExpression, CameraOrbit, GameplayHud, OrbitalFloor,
+  LobbyFlow, RewardsUi, CosmeticPreview, PartyUi, MapCapacity, RaceProtocol).
+- Backend **69/69** plus `tsc --noEmit` clean, against `circuit_backend_test` only.
+- Prepare bakes the run cycle automatically: the build log shows `COURIER_RUN_IMPORTED` directly
+  after `COURIER_EMOTES_IMPORTED`.
+
+## What changed, and what to actually look at
+
+1. **Run cycle replaced** from `ArtSource/courier_run.blend` (frames 1-25 @24fps, four keyed
+   pivots). Width pumping while running is **gone**; the body bob is now restrained (peak .065 to
+   .026) and applied after the clip; playback follows ground speed (`RunTopCadence` 1.45 cycles/s,
+   floor .4) instead of wall clock. **Watch the legs and arms at full sprint and at a crawl.**
+2. **Camera much closer.** Race chase seat 12.52 -> 8.34 units (~33% nearer) and slightly flatter.
+   Survival/Collection, which is what Orbital Sweep uses, pulled in 35% (`ArenaPullIn = .65`).
+   **This is the owner's main visual priority: say whether hazards still read far enough ahead,
+   especially the first obstacle after a spawn and the Orbital Sweep sweeper.** Free look at rest
+   is unchanged by construction.
+3. **Nameplates replace the yellow head arrow.** Every active courier is labelled; own name in
+   lobby yellow, everyone else white. Plates hide behind camera and offscreen and drop rather than
+   stack when they collide, nearest courier winning. **Check readability in a 32-courier start.**
+4. **Bot usernames** are now 32 distinct id-derived handles (e.g. `Noodlehop`, `Zippyzoom`).
+   Deterministic from the slot id, so authority and replicas agree with no wire change.
+5. **Preview turning direction fixed** in lobby, skins and matchmaking: the preview is a turntable
+   and now follows the finger. Gameplay movement and the gameplay camera are untouched.
+6. **Matchmaking preview no longer stretches** (a 690x590 rect was showing a square 768x768 render)
+   and can be spun by dragging it.
+7. **Shop redesigned** to the recording's composition: left category rail, one strong featured
+   hero with a live 340px portrait and an action bar, clearer 2x3 cards. All earned; no price, no
+   ads, no currency purchase anywhere in the copy.
+8. **Play is a curated daily lineup** driven by a server-authoritative rotation
+   (`GET /v1/playlists`), a pure function of the UTC day, with a live "RESETS IN" countdown.
+   Practice / Custom Party / Events sit below it as secondary. Custom keeps its full settings flow.
+9. **Spectator HUD spacing**: the recenter button no longer sits on top of the match timer.
+
+## Two defects found and fixed during this batch, worth knowing about
+
+- The run cycle first went through an FBX export and came out with the **right leg wrong by a
+  constant 16 degrees on every frame** — that pivot is the one whose object rest rotation was left
+  at -6 degrees by keying, and Blender's FBX exporter folds a non-identity rest into the curves it
+  writes. The left leg, resting upright, was exact. The importer now reads the evaluated curves
+  from `Assets/Game/Art/Animation/CourierRun.json` and the baked values match the authored keys
+  exactly. `CourierRunImport` refuses any pivot that does not rest upright, so this cannot return
+  silently. **The .blend was never modified; its hash is unchanged.**
+- The Play screen asked for the lineup whenever it had none while a failed fetch redrew the Play
+  screen, so an unreachable service looped (synchronously, when the fetch failed before awaiting).
+  The backoff is now claimed inside `RefreshRotation` before any other early return.
+
+## Still explicitly NOT verified by anything
+
+- **Nothing here has been seen running.** Every layout number above is a proposal until reviewed.
+- Nameplate overlap thresholds and plate size are heuristics, unvalidated at a real 32-player start.
+- Shop and Play screen layouts are unverified at 1600x900 and never checked at phone aspect.
+- The daily rotation has never run against the live API. `Config.queueAnyMode` defaults to **off**,
+  so a deployed server would start refusing modes outside the day's lineup — deliberate, but it
+  means client and server must ship together.
+- No Apple sign-in round trip, no physical device, no iOS build of any of this.
+
+## Carried over from before, still open and untouched by this batch
+
+Items 1-6 of the original handoff above remain: wardrobe head-cosmetic pivots on both bodies,
+the account-deletion screens' copy fitting, SeedCannon/TippingPlank readability in a real round,
+whether Bloom Hunt plays better at 75s or 90s, emote-after-respawn, and the free-look camera
+control pass. The camera item now matters more, because the seat moved.
+
+---
+
+# Addendum — 2026-09-10: owner follow-up batch (names, emotes, result scenes, daily events, graphics, level text)
+
+Implemented and test-verified; **none of it has been seen running**. No build was made: the Mac
+candidate the owner was playing (`Builds/candidate`, 00:26) is untouched, no service was restarted,
+nothing was committed, and no iOS archive or upload was produced.
+
+## Verification
+
+- Unity PlayMode focused batch **77/77**, zero compile errors: `Verification/followup-focused-tests.xml`.
+- `WorldFeedbackTests` **2/2** run separately **with a graphics device**
+  (`Verification/worldfeedback-graphics.log`) — it cannot pass under `-nographics` because
+  `WorldFeedback.Available` requires a real graphics device, so a headless run proves nothing there.
+- Backend **71/71** plus `tsc --noEmit` clean, against `circuit_backend_test` only.
+
+## What changed
+
+1. **Name labels** — the pill behind every name is gone. Bare text, outlined on all four sides so it
+   reads over pale sky and dark scenery; own name in lobby yellow, everyone else white; nothing
+   takes raycasts.
+2. **Emotes** — a chosen emote now plays at **full weight** for its whole length (the old ease-in/out
+   only shrank a clip that already starts and ends at rest, which is why they looked invisible), and
+   a .05s grace stops a one-frame `isGrounded` flicker from cancelling it instantly. The performer
+   pops and turns to face the camera, a star ring marks the first beat, and pooled speech bubbles
+   float above whoever is performing — which is what makes a distant remote player's emote legible.
+   Remote path confirmed end to end: HUD -> `tc/emote-request` -> server validation and 3s cooldown
+   (unchanged) -> `tc/emote` -> `NetworkRace.PresentEmote` -> the replica's `CourierAnimation`.
+   No snapshot fields added, so the 1200-byte/32-runner budget is untouched. Picker rebuilt as six
+   156x152 tinted tiles with drawn stickers at 1040,288.
+3. **Result / elimination / fall scenes** — staged rather than flat. A qualifier drops onto the
+   podium, lands with a squash, turns square to the lens and plays a Twirl under a confetti shower;
+   an eliminated courier floats down with a half-strength settle under drifting petals and then a
+   Shy. Round board gets page dressing and a spotlight on the local courier's cell. Each scene has
+   one clear next action behind a breathing halo. In-world elimination no longer dives the camera
+   through the floor; it lifts, pulls back and clamps its look target.
+4. **Daily events are real, not a reskin** — `Backend/src/events.ts` derives the day's two activities
+   as a pure function of the UTC date (same seeded PRNG as the mode rotation) and MATERIALISES them
+   idempotently, because progress and claims are foreign-keyed to `events(id)`. Ids are
+   `daily_<key>_<YYYYMMDD>` — dated so yesterday's progress and its `event:<id>` ledger row stay
+   valid, and underscore-shaped because `POST /v1/events/claim` validates `^[a-z0-9_]{1,40}$`.
+   Six activities vary metric, target, route and reward; rewards are bolts and already-earnable
+   catalogue skins only. **Nothing existing is ever deleted, shortened or rewritten** — the live
+   Skyport Rush keeps its window and all progress against it.
+5. **Graphics settings** — Auto/Low/Medium/High that move real renderer state: URP render scale,
+   MSAA, HDR, post, AA, shadow distance/cascades/map size. Auto resolves from real capability
+   signals through a pure, testable function with a hard mobile cap, so Auto can never hand a phone
+   High. **iPhone 17 Pro Max resolves to MEDIUM** — render scale .8, 60fps, FXAA, post on,
+   40m/2-cascade/1024 shadows. Explicit choice persists through `ProfileStore` and beats Auto.
+   No physics or tick value is touched.
+6. **In-world text is gone** — `CHECKPOINT n`, `DELIVERED!`, `DEPARTURES`, the arena name board and
+   the BloomBattle `TEAM <name>` board. Triggers, checkpoint counts and finish logic are unchanged.
+   The words are replaced by a visual language: orange chevrons plus ordinal pips for checkpoint
+   number, an ink-on-cream checker at the finish, and a beacon that pulses on the gate *you* need
+   next, turns mint once cleared and stays dull further ahead (steady under reduced motion). Glyph
+   markers (arrows, snowflakes) were deliberately kept — they are markers, not copy.
+
+## Decisions taken on the owner's behalf, worth a second opinion
+
+- **Desktop High is pinned to 60fps, not display-paced.** The tier work originally made desktop High
+  follow the display; on a 120Hz panel that doubles GPU load and heat, and it would have silently
+  changed pacing for a player who never asked. Tiers now change what is drawn, never how fast.
+- **Gameplay turning was NOT inverted and was left alone.** Keyboard, gamepad, touch stick and
+  free-look steering all map correctly and the courier faces its direction of travel; the inversion
+  was only the preview turntable, which applies yaw to the subject instead of orbiting a camera.
+  `SteeringTests` now pins gameplay so a future preview fix cannot leak into it.
+
+## Defect found and fixed while working here
+
+`GameBuild.Prepare()` hardcoded `PlayerSettings.iOS.buildNumber = "1"`. Prepare runs before every
+bake, playtest and desktop build, so the number recorded as 8 in `ec52715` was being reset to 1
+whenever anyone imported an asset — and App Store Connect rejects a build number that goes
+backwards. Prepare no longer sets it; `Export iOS`/`Simulator` still set it from `TC_BUILD_NUMBER`.
+The file is back at 8.
+
+## Still NOT verified by anything
+
+- **Nothing in this batch has been seen running.** Every layout, timing and framing value is a
+  proposal until reviewed on screen.
+- Emote bubble placement, the picker at phone aspect, both result scenes, the Events page and the
+  new gate signage have never been rendered.
+- The graphics tiers have never been applied on a real device; the iPhone preset is a resolution
+  rule, not a measured frame rate.
+- The daily rotation and daily events have never run against the live API. `Config.queueAnyMode`
+  defaults to enforced, so client and server must ship together.
+- No Apple sign-in round trip, no physical device, no iOS build of any of this.
+
+## Optional Blender clips (nothing is blocked on them)
+
+- `Settle` (~1.4s, once): soft two-footed landing for the eliminated scene — knees-bend squash,
+  small forward wobble, arms out, straighten with a sheepish head tilt. Today that settle is
+  procedural followed by the generic `Shy`.
+- `Tumble` (~1.5s): faceplant on elimination in world, where `Out` is currently a static tilt/roll.
+- `Bow` (~1.2s) or `Slump` (~2s loop): winner flourish / eliminated idle on the results stage.

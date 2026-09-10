@@ -56,6 +56,10 @@ namespace TumbleCircuit.Editor
                 EditorUtility.SetDirty(library); AssetDatabase.SaveAssets();
                 Debug.Log($"COURIER_EMOTES_IMPORTED fps={animation.frameRate} duration={animation.length} root={bodyRest.scale} clips={library.clips.Length}");
             } finally { UnityEngine.Object.DestroyImmediate(model); }
+            // This rebuilds all seven clips from the emote sheet, including its old placeholder Run.
+            // The real run cycle is authored in a separate file, so re-bake it here or importing the
+            // emotes on its own would quietly put the wrong locomotion back.
+            CourierRunImport.Bake();
         }
         static CourierEmoteLibrary.Pose Capture(Transform part) => new CourierEmoteLibrary.Pose {
             position = part.localPosition, rotation = part.localRotation, scale = part.localScale };

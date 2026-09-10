@@ -5,8 +5,9 @@ import { jwtVerify } from 'jose';
 import { Pool } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
 import { readFileSync } from 'node:fs';
-import { mapPlayerLimits, playlistCapacity, publicModes, publicPlaylist } from '../src/playlists.js';
+import { dailyRotation, mapPlayerLimits, playlistCapacity, publicModes, publicPlaylist, rotationSize } from '../src/playlists.js';
 import { createApp } from '../src/app.js';
+import { dailyEventCount, dailyEvents, showcaseSkins } from '../src/events.js';
 
 const connectionString = process.env.TEST_DATABASE_URL;
 assert.ok(connectionString, 'Set TEST_DATABASE_URL to a disposable PostgreSQL database.');
@@ -24,7 +25,8 @@ const request = async (method: string, url: string, token?: string, payload?: un
 const guest = (name = 'Courier') => service.auth.guest(name);
 before(async () => {
   await migrate(pool);
-  service = await createApp({ pool, signingKey, ticketKey, servers: { alpha: serverKey, beta: secondServerKey }, adminKey });
+  // The suite queues every public mode on whatever date it runs; the rotation gate has its own test.
+  service = await createApp({ pool, signingKey, ticketKey, servers: { alpha: serverKey, beta: secondServerKey }, adminKey, queueAnyMode: true });
 });
 beforeEach(async () => {
   await pool.query('TRUNCATE players,lobbies,matches,events CASCADE');
@@ -170,7 +172,7 @@ test('trusted result settlement and event claims are atomic, authenticated and i
   assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,125);
   assert.equal((await request('GET','/v1/me',a.accessToken)).body.matches,1);
   assert.equal((await request('GET','/v1/me',b.accessToken)).body.bolts,45);
-  assert.equal((await request('GET','/v1/events',a.accessToken)).body.events[0].progress,1);
+  assert.equal((await request('GET','/v1/events',a.accessToken)).body.events.find((x:any)=>x.id===e).progress,1);
   const claims = await Promise.all([1,2].map(()=>request('POST','/v1/events/claim',a.accessToken,{eventId:e})));
   assert.ok(claims.every(x=>x.status===200)); assert.equal(claims.filter(x=>x.body.awarded).length,1);
   assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,225);
@@ -785,6 +787,147 @@ test('map capacity contract matches Unity and every random playlist fits its ope
       if(options.mode==='knockout'&&round+1<options.playlist.length)count=Math.max(1,Math.min(Math.floor(count/2),mapPlayerLimits[options.playlist[round+1]]));
     }
   }
+});
+
+test('daily rotation is a pure function of the UTC day, leads with Classic and fits every opening field',()=>{
+  const today=dailyRotation('2026-09-10');
+  assert.deepEqual(dailyRotation('2026-09-10'),today);
+  assert.notDeepEqual(dailyRotation('2026-09-11'),today);
+  assert.equal(today.length,rotationSize);assert.equal(today[0].key,'knockout');
+  const fortnight=Array.from({length:14},(_,i)=>JSON.stringify(dailyRotation(new Date(Date.UTC(2026,8,1+i)).toISOString().slice(0,10))));
+  assert.equal(new Set(fortnight).size,14);
+  for(let offset=0;offset<366;offset++) {
+    const rotation=dailyRotation(new Date(Date.UTC(2026,0,1+offset)).toISOString().slice(0,10));
+    assert.equal(new Set(rotation.map(m=>m.key)).size,rotationSize);
+    for(const m of rotation) {
+      assert.ok(publicModes.includes(m.key));assert.equal(m.botFill,true);
+      assert.ok(m.maxPlayers<=playlistCapacity(m.mode,m.playlist));
+      let count=m.maxPlayers;
+      for(let round=0;round<m.playlist.length;round++) {
+        assert.ok(count<=mapPlayerLimits[m.playlist[round]]);
+        if(m.mode==='knockout'&&round+1<m.playlist.length)count=Math.max(1,Math.min(Math.floor(count/2),mapPlayerLimits[m.playlist[round+1]]));
+      }
+    }
+  }
+});
+
+test('the playlist rotation resets at UTC midnight and Solo Play admits only the featured modes',async()=>{
+  assert.equal((await request('GET','/v1/playlists')).status,401);
+  const a=await guest('Rotation');
+  const view=(await request('GET','/v1/playlists',a.accessToken)).body;
+  const now=new Date(view.serverTime),ends=new Date(view.endsAt);
+  assert.equal(ends.getTime(),Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1));
+  assert.equal(view.day,view.serverTime.slice(0,10));
+  assert.deepEqual(view.modes.map((m:any)=>[m.key,m.title,m.playlist,m.maxPlayers]),dailyRotation(view.day).map(m=>[m.key,m.title,m.playlist,m.maxPlayers]));
+  const strict=await createApp({pool,signingKey,ticketKey,servers:{}});
+  try {
+    const enter=async(mode:string)=>{const r=await strict.app.inject({method:'POST',url:'/v1/queue',headers:{authorization:'Bearer '+a.accessToken},payload:{mode}});return {status:r.statusCode,body:r.json()};};
+    const outside=publicModes.find(k=>!view.modes.some((m:any)=>m.key===k))!;
+    const denied=await enter(outside);assert.equal(denied.status,409);assert.equal(denied.body.error,'MODE_NOT_IN_ROTATION');
+    const featured=view.modes[view.modes.length-1];
+    const room=(await enter(featured.key)).body;
+    assert.equal(room.queue_key,featured.key);assert.deepEqual(room.playlist,featured.playlist);assert.equal(room.max_players,featured.maxPlayers);
+    assert.equal((await enter(featured.key)).body.id,room.id);
+    // The shared fixture opts out of the gate, and still opens rotated modes on the day's fixed route.
+    assert.equal((await request('POST','/v1/queue',a.accessToken,{mode:outside})).body.queue_key,outside);
+    assert.deepEqual((await request('POST','/v1/queue',a.accessToken,{mode:view.modes[0].key})).body.playlist,view.modes[0].playlist);
+  } finally { await strict.app.close(); }
+});
+
+test('daily events are a pure function of the UTC day, vary across days and carry only earned rewards',async()=>{
+  const today=dailyEvents('2026-09-10');
+  assert.deepEqual(dailyEvents('2026-09-10'),today);
+  assert.notDeepEqual(dailyEvents('2026-09-11'),today);
+  assert.equal(today.length,dailyEventCount);
+  const fortnight=Array.from({length:14},(_,i)=>JSON.stringify(dailyEvents(new Date(Date.UTC(2026,8,1+i)).toISOString().slice(0,10))));
+  assert.equal(new Set(fortnight).size,14);
+  const earnable=new Set((await pool.query('SELECT id FROM cosmetics WHERE available AND (unlock_metric IS NOT NULL OR price>0)')).rows.map(r=>r.id));
+  for(const skin of showcaseSkins)assert.ok(earnable.has(skin),skin+' must already be earned through play');
+  let previous: ReturnType<typeof dailyEvents>=[];
+  for(let offset=0;offset<366;offset++) {
+    const day=new Date(Date.UTC(2026,0,1+offset)).toISOString().slice(0,10),set=dailyEvents(day);
+    assert.equal(new Set(set.map(e=>e.key)).size,dailyEventCount);
+    assert.notEqual(set[0].key,previous[0]?.key,'the lead activity never repeats on consecutive days');
+    assert.notDeepEqual(set.map(e=>e.key),previous.map(e=>e.key));
+    // Nothing in a generated event is bought, watched, or gated behind a pass: every reward is a
+    // positive Bolt grant or a skin the catalogue already hands out for play.
+    assert.doesNotMatch(JSON.stringify(set),/buy|purchase|offer|premium|pass|ticket|price|sale|ad\b|\$/i);
+    for(const e of set) {
+      assert.match(e.id,/^daily_[a-z0-9_]{1,25}_\d{8}$/);assert.ok(e.id.endsWith(day.replace(/-/g,'')));
+      assert.ok(['matches','finishes','wins'].includes(e.metric));assert.ok(e.target>=1&&e.target<=1000);
+      assert.ok(e.rewardBolts>0&&e.rewardBolts<=10000);
+      assert.ok(e.rewardCosmetic===null||showcaseSkins.includes(e.rewardCosmetic));
+      assert.ok(playlistCapacity(e.playlist.includes(8)?'teams':'knockout',e.playlist)>=8);
+    }
+    previous=set;
+  }
+});
+
+test('daily events materialise once per UTC day under dated ids, keep earlier claims, and never rewrite a published event',async()=>{
+  const a=await guest('Daily');
+  const view=(await request('GET','/v1/events',a.accessToken)).body;
+  const now=new Date(view.serverTime),midnight=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+  assert.equal(view.day,view.serverTime.slice(0,10));assert.equal(new Date(view.resetsAt).getTime(),midnight+86400000);
+  const expected=dailyEvents(view.day);
+  assert.deepEqual(view.events.map((e:any)=>e.id),expected.map(e=>e.id).sort());
+  for(const e of view.events) {
+    const source=expected.find(x=>x.id===e.id)!;
+    assert.equal(e.daily,true);assert.equal(e.progress,0);assert.equal(e.claimed_at,null);
+    assert.equal(new Date(e.starts_at).getTime(),midnight);assert.equal(e.ends_at,view.resetsAt);
+    assert.deepEqual([e.title,e.metric,e.target,e.reward_bolts,e.reward_cosmetic,e.playlist],[source.title,source.metric,source.target,source.rewardBolts,source.rewardCosmetic,source.playlist]);
+  }
+  // A longer event published by hand keeps running underneath today's set, untouched.
+  const long=(await request('PUT','/internal/events',adminKey,{id:'skyport_rush',title:'Skyport Rush',description:'Five days of races.',
+    startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+5*86400000).toISOString(),metric:'matches',target:10,rewardBolts:500,rewardCosmetic:null,playlist:[0]}));
+  assert.equal(long.status,200);
+  await pool.query('INSERT INTO event_progress(player_id,event_id,progress) VALUES($1,$2,1)',[a.playerId,expected[0].id]);
+  const again=(await request('GET','/v1/events',a.accessToken)).body;
+  assert.deepEqual(again.events.map((e:any)=>[e.id,e.daily]),[...expected.map(e=>e.id).sort().map(id=>[id,true]),['skyport_rush',false]]);
+  assert.equal(again.events.find((e:any)=>e.id===expected[0].id).progress,1,'re-reading the day neither duplicates nor resets progress');
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n,dailyEventCount+1);
+  // Materialisation is insert-or-nothing: a row that already exists is never rewritten.
+  await pool.query("UPDATE events SET title='Edited by hand' WHERE id=$1",[expected[0].id]);
+  assert.equal((await request('GET','/v1/events',a.accessToken)).body.events.find((e:any)=>e.id===expected[0].id).title,'Edited by hand');
+  // Yesterday's set has its own dated ids, so a reward claimed against it settles through the
+  // ledger under its own reason and holds once today's set exists alongside it.
+  const yesterdayDay=new Date(midnight-86400000).toISOString().slice(0,10),yesterday=dailyEvents(yesterdayDay)[0];
+  assert.ok(!expected.some(e=>e.id===yesterday.id));
+  await pool.query(`INSERT INTO events(id,title,description,starts_at,ends_at,metric,target,reward_bolts,reward_cosmetic,playlist)
+    VALUES($1,$2,$3,$4,now()+interval '1 hour',$5,$6,$7,$8,$9)`,[yesterday.id,yesterday.title,yesterday.description,new Date(midnight-86400000).toISOString(),
+    yesterday.metric,yesterday.target,yesterday.rewardBolts,yesterday.rewardCosmetic,JSON.stringify(yesterday.playlist)]);
+  await pool.query('INSERT INTO event_progress(player_id,event_id,progress) VALUES($1,$2,$3)',[a.playerId,yesterday.id,yesterday.target]);
+  const claim=await request('POST','/v1/events/claim',a.accessToken,{eventId:yesterday.id});
+  assert.equal(claim.status,200);assert.equal(claim.body.awarded,true);
+  const bolts=(await request('GET','/v1/me',a.accessToken)).body.bolts;
+  assert.equal(bolts,yesterday.rewardBolts);
+  await request('GET','/v1/events',a.accessToken);
+  const retry=await request('POST','/v1/events/claim',a.accessToken,{eventId:yesterday.id});
+  assert.equal(retry.status,200);assert.equal(retry.body.awarded,false);
+  assert.equal((await request('GET','/v1/me',a.accessToken)).body.bolts,bolts);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM wallet_ledger WHERE player_id=$1 AND reason=$2',[a.playerId,'event:'+yesterday.id])).rows[0].n,1);
+  assert.ok((await pool.query('SELECT claimed_at FROM event_progress WHERE player_id=$1 AND event_id=$2',[a.playerId,yesterday.id])).rows[0].claimed_at);
+  if(yesterday.rewardCosmetic)assert.ok((await request('GET','/v1/me',a.accessToken)).body.inventory.includes(yesterday.rewardCosmetic));
+});
+
+test('a waiting room left over from yesterday never collects today\'s entrants',async()=>{
+  const host=await guest('Stale Host'),joiner=await guest('Fresh Joiner');
+  const view=(await request('GET','/v1/playlists',host.accessToken)).body;
+  const featured=view.modes[0];
+  // Open today's room, then rewrite it to yesterday's route the way a room seeded before UTC
+  // midnight would look: same queue_key, still waiting, still room to spare.
+  const stale=(await request('POST','/v1/queue',host.accessToken,{mode:featured.key})).body;
+  const yesterday=dailyRotation(new Date(Date.parse(view.day+'T00:00:00Z')-86400000).toISOString().slice(0,10))
+    .find(m=>m.key===featured.key);
+  const route=yesterday&&!yesterday.playlist.every((id,i)=>id===featured.playlist[i])?yesterday.playlist:[...featured.playlist].reverse();
+  await pool.query('UPDATE lobbies SET playlist=$2 WHERE id=$1',[stale.id,JSON.stringify(route)]);
+
+  const fresh=(await request('POST','/v1/queue',joiner.accessToken,{mode:featured.key})).body;
+  assert.notEqual(fresh.id,stale.id,'A fresh entrant must not be dropped into yesterday\'s route.');
+  assert.deepEqual(fresh.playlist,featured.playlist,'The new room plays today\'s lineup.');
+  // The host is already a member there, so their own queue still resumes the stale room.
+  const resumed=(await request('POST','/v1/queue',host.accessToken,{mode:featured.key})).body;
+  assert.equal(resumed.id,stale.id,'An existing member keeps the room they are already queued in.');
+  assert.deepEqual(resumed.playlist,route);
 });
 
 test('private maps reject oversized fields, preserve full-size opening races and guard allocation',async()=>{

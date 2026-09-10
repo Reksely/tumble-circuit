@@ -32,5 +32,36 @@ namespace TumbleCircuit.Tests
             Assert.IsTrue(Object.FindObjectsByType<Text>(FindObjectsSortMode.None).Any(t=>t.text=="JUMP + DIVE"));
             game.GoHome();yield return null;
         }
+
+        // The Play screen asks for the lineup whenever it has none, and a failed fetch redraws the
+        // Play screen. Without a backoff those two call each other forever — and synchronously,
+        // whenever the fetch fails before ever awaiting — so the screen must respect the interval
+        // the refresh claims and only retry once it has elapsed.
+        [UnityTest] public IEnumerator AnUnreachableLineupRetriesOnItsBackoffInsteadOfRebuildingThePlayScreen()
+        {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Lineup Backoff Test").AddComponent<MatchDirector>();
+            yield return null;game.GoHome();yield return null;
+            var hud=game.Hud;var type=typeof(GameHud);
+            const System.Reflection.BindingFlags Private=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var window=type.GetField("nextRotationRefresh",Private);
+            var modeHub=type.GetMethod("ModeHub",Private);
+            var rotation=type.GetField("rotation",Private);
+            Assert.IsNotNull(window);Assert.IsNotNull(modeHub);Assert.IsNotNull(rotation);
+            rotation.SetValue(hud,null);
+
+            // A refresh that is not yet due must be left alone, however often the screen is drawn.
+            float held=Time.unscaledTime+900;
+            window.SetValue(hud,held);
+            for(int i=0;i<3;i++){modeHub.Invoke(hud,null);yield return null;}
+            Assert.AreEqual(held,(float)window.GetValue(hud),.001f,
+                "Drawing the Play screen must not restart a refresh that is still backed off.");
+
+            // Once the window has passed the screen is allowed to ask again, and claims a new one.
+            window.SetValue(hud,Time.unscaledTime-1);
+            modeHub.Invoke(hud,null);yield return null;
+            Assert.Greater((float)window.GetValue(hud),Time.unscaledTime,
+                "An elapsed backoff must let the lineup be requested again and claim a fresh window.");
+            game.GoHome();yield return null;
+        }
     }
 }

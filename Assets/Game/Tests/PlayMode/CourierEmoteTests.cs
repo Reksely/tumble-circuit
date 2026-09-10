@@ -44,6 +44,33 @@ namespace TumbleCircuit.Tests
             Assert.That(library.Find(CourierEmote.Cheer).rightHand.Max(p=>Quaternion.Angle(p.rotation,Quaternion.identity)),Is.GreaterThan(90));
         }
 
+        // The run cycle is authored separately from the emote sheet, in ArtSource/courier_run.blend,
+        // and baked over the sheet's Run clip by CourierRunImport. These assertions are what
+        // distinguishes the authored cycle from the old thirteen-frame placeholder, so a build that
+        // skipped the run bake fails here instead of shipping the wrong locomotion.
+        [Test]
+        public void RunCycleIsTheAuthoredTwentyFourFrameLoopWithOpposedLegs()
+        {
+            var run=Resources.Load<CourierEmoteLibrary>("CourierEmotes").Find(CourierEmote.Run);
+            Assert.That(run,Is.Not.Null);
+            Assert.That(run.leftFoot.Length,Is.EqualTo(25),"Frames 1-25 of the authored cycle.");
+            Assert.That(run.duration,Is.EqualTo(1f).Within(.001f),"24 frames at 24fps is one second.");
+            // Frame 25 repeats frame 1, so wrapping the phase cannot pop.
+            Assert.That(Vector3.Distance(run.leftFoot[0].position,run.leftFoot[24].position),Is.LessThan(.001f));
+            Assert.That(Quaternion.Angle(run.leftFoot[0].rotation,run.leftFoot[24].rotation),Is.LessThan(.1f));
+            // The authored stride swings the legs a full step apart and the arms oppose them.
+            float legs=Quaternion.Angle(run.leftFoot[0].rotation,run.rightFoot[0].rotation);
+            Assert.That(legs,Is.GreaterThan(20),"Legs must be opposed at the contact pose, not walking together.");
+            Assert.That(Quaternion.Angle(run.leftHand[0].rotation,run.rightHand[0].rotation),Is.GreaterThan(10),
+                "Arms swing opposite each other.");
+            // Restrained arms: the authored swing is about ten degrees, nowhere near a wave.
+            Assert.That(run.leftHand.Max(p=>Quaternion.Angle(p.rotation,Quaternion.identity)),Is.LessThan(30));
+            // Nothing in the authored cycle pumps the body wider.
+            foreach(var track in new[]{run.body,run.leftHand,run.rightHand,run.leftFoot,run.rightFoot})
+                foreach(var frame in track)
+                    Assert.That(Vector3.Distance(frame.scale,Vector3.one),Is.LessThan(.001f),"No width pumping is authored.");
+        }
+
         [UnityTest] public IEnumerator InterruptedEmoteReleasesGraduallyInsteadOfSnappingBackToTheRunPose()
         {
             var holder=new GameObject("Emote release root");
@@ -76,11 +103,17 @@ namespace TumbleCircuit.Tests
             try {
                 var hand=model.GetComponentsInChildren<Transform>().First(t=>t.name=="LeftArm");var rest=hand.localPosition;
                 var animation=model.AddComponent<CourierAnimation>();animation.ManualPreview=true;animation.Initialize();
+                // The authored run cycle swings the arms with a little travel of their own, so
+                // running is compared against a clean run pose rather than the rest pivot. Each
+                // frame reposes the joint from rest before sampling, so this is reproducible.
+                animation.RenderPose(CourierPose.Run,8,.8f);var running=hand.localPosition;
+                Assert.That(Vector3.Distance(running,rest),Is.LessThan(.001f),"Running keeps the arm near its authored pivot.");
                 animation.RenderPose(CourierPose.Celebrate,0,.7f);
                 Assert.That(Vector3.Distance(hand.localPosition,rest),Is.GreaterThan(.0001f));
                 Assert.That(holder.transform.position,Is.EqualTo(new Vector3(4,2,7)));
                 animation.RenderPose(CourierPose.Run,8,.8f);
-                Assert.That(Vector3.Distance(hand.localPosition,rest),Is.LessThan(.00001f));
+                Assert.That(Vector3.Distance(hand.localPosition,running),Is.LessThan(.00001f),
+                    "A finished celebration must leave no offset behind on the running pose.");
             } finally {Object.DestroyImmediate(holder);}
         }
     }

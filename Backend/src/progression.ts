@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
+import { materializeDailyEvents } from './events.js';
 
 export async function credit(db: DB, player: string, reason: string, bolts: number, xp = 0) {
   const result = await db.query(`INSERT INTO wallet_ledger(id,player_id,reason,bolts,xp) VALUES($1,$2,$3,$4,$5)
@@ -44,10 +45,12 @@ export class Progression {
     ensure(result.rowCount, 403, 'COSMETIC_NOT_OWNED'); return result.rows[0];
   }
   async events(player: string) {
-    const result = await this.pool.query(`SELECT e.*,coalesce(p.progress,0) AS progress,p.claimed_at FROM events e
+    const clock = await materializeDailyEvents(this.pool);
+    // Today's set leads; anything longer still running follows, soonest ending first.
+    const result = await this.pool.query(`SELECT e.*,starts_with(e.id,'daily_') AS daily,coalesce(p.progress,0) AS progress,p.claimed_at FROM events e
       LEFT JOIN event_progress p ON p.event_id=e.id AND p.player_id=$1
-      WHERE e.ends_at>now() ORDER BY e.starts_at LIMIT 30`, [player]);
-    return { serverTime: new Date().toISOString(), events: result.rows };
+      WHERE e.ends_at>now() ORDER BY daily DESC,e.ends_at,e.id LIMIT 30`, [player]);
+    return { ...clock, events: result.rows };
   }
   async claim(player: string, event: string) {
     return transaction(this.pool, async db => {

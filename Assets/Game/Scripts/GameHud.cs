@@ -119,7 +119,7 @@ namespace TumbleCircuit
             servicePage = ServicePage.None; navigationVersion++;pauseModal=null;
             if(menuBackdrop)menuBackdrop.gameObject.SetActive(false);
             for (int i = page.childCount - 1; i >= 0; i--) { page.GetChild(i).gameObject.SetActive(false); Destroy(page.GetChild(i).gameObject); }
-            clockText = counterText = countdownText = raceLabel = null; tagRect = null; stick = null; jump = dash = false;
+            clockText = counterText = countdownText = raceLabel = null; tagRect = null; ClearNamePlates(); stick = null; jump = dash = false;
             touchControls = spectatorControls = raceIntro = desktopAbility = null;
             if(toast)toast.transform.parent.gameObject.SetActive(false);
         }
@@ -193,10 +193,14 @@ namespace TumbleCircuit
                 game.Profile.effectVolume=StepVolume(game.EffectVolume);ApplyVolumes();Settings();});
             LobbyText(page,"REDUCED CAMERA MOTION",250,410,740,70,32,TextAnchor.MiddleLeft);
             LobbyButton(page,game.Profile.reducedMotion?"ON":"OFF",1040,410,300,70,lobbyBlue,()=>{game.Profile.reducedMotion=!game.Profile.reducedMotion;ProfileStore.Save(game.Profile);Settings();});
-            LobbyText(page,"TOUCH CONTROLS",250,520,660,70,32,TextAnchor.MiddleLeft);
-            LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,520,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
-            LobbyButton(page,"ACCOUNT",255,665,530,80,lobbyBlue,OpenAccount,30);
-            LobbyButton(page,"HOW TO PLAY",815,665,530,80,lobbyYellow,Tutorial,30);
+            // Settings is a home page, so applying here never swaps quality mid-match.
+            LobbyText(page,"GRAPHICS",250,520,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,GraphicsQuality.Label(game.Profile),1040,520,300,70,lobbyBlue,()=>{
+                game.Profile.GraphicsTier=GraphicsQuality.Next(game.Profile.GraphicsTier);ProfileStore.Save(game.Profile);GraphicsQuality.Apply(game.Profile);Settings();});
+            LobbyText(page,"TOUCH CONTROLS",250,630,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,630,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
+            LobbyButton(page,"ACCOUNT",255,760,530,80,lobbyBlue,OpenAccount,30);
+            LobbyButton(page,"HOW TO PLAY",815,760,530,80,lobbyYellow,Tutorial,30);
         }
         public void Daily()
         {

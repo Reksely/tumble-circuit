@@ -42,9 +42,11 @@ namespace TumbleCircuit.Services
     }
     [Serializable] public sealed class EventItem {
         public string id, title, description, starts_at, ends_at, metric, reward_cosmetic, claimed_at;
-        public int target, reward_bolts, progress; public int[] playlist;
+        public int target, reward_bolts, progress; public int[] playlist; public bool daily;
     }
-    [Serializable] public sealed class EventsResponse { public string serverTime; public EventItem[] events; }
+    [Serializable] public sealed class EventsResponse { public string serverTime,day,resetsAt; public EventItem[] events; }
+    [Serializable] public sealed class RotationMode { public string key,title,subtitle,mode; public int[] playlist; public int maxPlayers,teamCount; }
+    [Serializable] public sealed class RotationResponse { public string serverTime,day,endsAt; public RotationMode[] modes; }
     [Serializable] public sealed class PassResponse { public string season,title,endsAt,serverTime;public int xp,level,cost;public bool premium;public PassTier[] tiers; }
     [Serializable] public sealed class PassTier { public int tier,xp,freeBolts,premiumBolts;public string cosmetic;public bool freeClaimed,premiumClaimed; }
     [Serializable] public sealed class MissionsResponse { public string serverTime;public MissionItem[] missions; }

@@ -14,9 +14,9 @@ import { Rewards } from './rewards.js';
 import { Clans, registerClans } from './clans.js';
 import { registerRewardActions } from './reward-actions.js';
 import { Account, registerAccount } from './account.js';
-import { releasedMapCount } from './playlists.js';
+import { releasedMapCount, rotationView } from './playlists.js';
 
-export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier }
+export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier; queueAnyMode?: boolean }
 const uuid = z.string().uuid().transform(value=>value.toLowerCase());
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams','endless']), maxPlayers: z.number().int().min(2).max(32),
@@ -28,7 +28,7 @@ function secretMatches(value: string, expected: string) {
 export async function createApp(c: Config) {
   const app = Fastify({ logger: c.logger ? { redact: ['req.headers.authorization','req.body','res.headers'] } : false,
     bodyLimit: 32768, requestTimeout: 15000, trustProxy: false });
-  const auth = new Auth(c.pool, c.signingKey, c.ticketKey), progression = new Progression(c.pool), lobbies = new Lobbies(c.pool), matches = new Matches(c.pool, auth);
+  const auth = new Auth(c.pool, c.signingKey, c.ticketKey), progression = new Progression(c.pool), lobbies = new Lobbies(c.pool,c.queueAnyMode), matches = new Matches(c.pool, auth);
   const social = new Social(c.pool,lobbies);
   const rewards = new Rewards(c.pool);
   const apple = new AppleAuth(c.pool,auth,c.appleVerifier);
@@ -91,6 +91,10 @@ export async function createApp(c: Config) {
   app.post('/v1/cosmetics/buy', async r => progression.buy(await actor(r), z.object({ cosmeticId: id }).strict().parse(r.body).cosmeticId));
   app.post('/v1/cosmetics/equip', async r => progression.equip(await actor(r), z.object({ cosmeticId: id }).strict().parse(r.body).cosmeticId));
   app.get('/v1/events', async r => progression.events(await actor(r)));
+  app.get('/v1/playlists', async r => {
+    await actor(r); const view=await rotationView(c.pool);
+    return {...view,modes:view.modes.map(m=>({key:m.key,title:m.title,subtitle:m.subtitle,mode:m.mode,playlist:m.playlist,maxPlayers:m.maxPlayers,teamCount:m.teamCount??1}))};
+  });
   app.get('/v1/pass',async r=>rewards.pass(await actor(r)));
   app.get('/v1/missions',async r=>rewards.missions(await actor(r)));
   app.post('/v1/missions/claim',async r=>rewards.claimMission(await actor(r),z.object({key:z.string().regex(/^(daily|weekly)_(play|finish|win):\d{4}-\d{2}-\d{2}$/)}).strict().parse(r.body).key));

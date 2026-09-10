@@ -29,9 +29,13 @@ namespace TumbleCircuit
         public float musicVolume = -1;
         public float effectVolume = -1;
         public bool reducedMotion;
+        // GraphicsTier value. 0 is Auto and is written to disk like any other choice, so a
+        // player who deliberately returns to Auto is stored the same way as one who never left it.
+        public int graphicsQuality = (int)GraphicsTier.Auto;
         public string dailyDate = "";
         public int dailyFinishes;
         public bool dailyClaimed;
+        public GraphicsTier GraphicsTier { get => GraphicsQuality.Clamp(graphicsQuality); set => graphicsQuality = (int)value; }
         public int Level => 1 + experience / 250;
         public bool OwnsPaint(int index) => index >= 0 && index < 6 && (paintMask & (1 << index)) != 0;
         public bool BuyPaint(int index)
@@ -62,7 +66,7 @@ namespace TumbleCircuit
                 if (File.Exists(SavePath)) p = JsonUtility.FromJson<ProfileData>(File.ReadAllText(SavePath)) ?? p;
                 p.experience = Math.Max(0, p.experience); p.bolts = Math.Max(0, p.bolts); p.paintMask |= 1;
                 if (!p.OwnsPaint(p.selectedPaint)) p.selectedPaint = 0;
-                p.sound = Mathf.Clamp01(p.sound);
+                p.sound = Mathf.Clamp01(p.sound); p.graphicsQuality = (int)GraphicsQuality.Clamp(p.graphicsQuality);
             }
             catch (Exception e) { Debug.LogWarning("Profile could not be read; starting a fresh session. " + e.GetType().Name); }
             p.RefreshDaily(DateTime.UtcNow.ToString("yyyy-MM-dd"));

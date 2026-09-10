@@ -118,6 +118,36 @@ namespace TumbleCircuit
         }
     }
 
+    // Lights the gate the local courier still needs. It only reads the counter
+    // CourseZone advances; the trigger volumes stay the sole authority.
+    public sealed class CheckpointBeacon : MonoBehaviour
+    {
+        static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+        public MatchDirector Match; public int Checkpoint;
+        public Material Glow { get; private set; }
+        public void Configure(MatchDirector game, int checkpoint, params Renderer[] lamps)
+        {
+            Match = game; Checkpoint = checkpoint;
+            // An owned emissive clone: the pooled colour materials stay shared, and
+            // the festival material pass leaves emissive surfaces alone.
+            Glow = new Material(WorldArt.Material(GameCatalog.Orange)); Glow.EnableKeyword("_EMISSION");
+            foreach (var lamp in lamps) lamp.sharedMaterial = Glow;
+            Refresh();
+        }
+        void Update() => Refresh();
+        public void Refresh()
+        {
+            if (!Glow) return;
+            var runner = Match ? Match.Player : null;
+            int reached = runner ? runner.Checkpoint : -1;
+            bool next = reached == Checkpoint, cleared = reached > Checkpoint;
+            float pulse = Match && Match.Profile != null && Match.Profile.reducedMotion ? 1 : .6f + .4f * Mathf.Sin(Time.time * 4.5f);
+            Glow.color = cleared ? GameCatalog.Mint : GameCatalog.Orange;
+            Glow.SetColor(EmissionColor, next ? GameCatalog.Orange * (1.1f + pulse) : cleared ? GameCatalog.Mint * .25f : Color.black);
+        }
+        void OnDestroy() { if (Glow) Destroy(Glow); }
+    }
+
     public static partial class CourseFactory
     {
         static Transform parent;
@@ -181,13 +211,13 @@ namespace TumbleCircuit
                 course.Checkpoints.Add(48); course.Checkpoints.Add(93);
             }
             ExtendRace(course);
-            Arch(3, "DEPARTURES", GameCatalog.Cream);
+            Arch(3, Gate.Start);
             for (int i = 0; i < course.Checkpoints.Count; i++)
             {
-                float z = course.Checkpoints[i]; Arch(z, "CHECKPOINT " + (i + 1), GameCatalog.Cream);
+                float z = course.Checkpoints[i]; Arch(z, Gate.Checkpoint, i);
                 Zone(new Vector3(0, 2, z), new Vector3(14, 5, 1.2f), i, false, false);
             }
-            Arch(course.FinishZ, "DELIVERED!", GameCatalog.Cream);
+            Arch(course.FinishZ, Gate.Finish, course.Checkpoints.Count);
             Zone(new Vector3(0, 2, course.FinishZ), new Vector3(14, 5, 2), -1, true, false);
             for (int i = 0; i < 14; i++)
                 WorldArt.Shape("Finish stripe", PrimitiveType.Cube, new Vector3(-6.5f + i, .055f, course.FinishZ-2.5f), new Vector3(.95f, .04f, 2), i % 2 == 0 ? GameCatalog.Cream : GameCatalog.Ink, parent, false);
@@ -291,7 +321,6 @@ namespace TumbleCircuit
                 WorldArt.Shape("Wave gate post",PrimitiveType.Cylinder,new Vector3(side*8.7f,2.5f,12),new Vector3(.6f,2.5f,.6f),GameCatalog.Mint,parent,false);
             }
             WorldArt.Shape("Wave gate header",PrimitiveType.Cube,new Vector3(0,5.3f,12),new Vector3(18,.65f,.7f),GameCatalog.Cream,parent,false);
-            WorldArt.Sign(GameCatalog.Courses[course.Index].Name,new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink,16,.46f);
             if(course.Index==7) {
                 course.Collection=course.Root.AddComponent<BloomHunt>();course.Collection.Initialize(match);
                 Spinner(0,0,36,7);Slider(-4,29);Slider(4,-25);
@@ -387,12 +416,30 @@ namespace TumbleCircuit
             var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
             var zone = go.AddComponent<CourseZone>(); zone.Match = match; zone.Checkpoint = checkpoint; zone.Finish = finish; zone.Charge = charge;
         }
-        static void Arch(float z, string words, Color color)
+        enum Gate { Start, Checkpoint, Finish }
+        // Gates speak without words: a mint band opens the route, orange chevrons
+        // with ordinal pips mark each checkpoint, and cream-and-ink checkers echo
+        // the finish stripes. Posts and header keep their exact collision shapes;
+        // all dressing sits on the approach face and carries no collider.
+        static void Arch(float z, Gate gate, int checkpoint = 0)
         {
             foreach (int side in new[] { -1, 1 })
                 PresentationCollision("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Mint, parent);
-            PresentationCollision("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
-            WorldArt.Sign(words, new Vector3(0, 5.5f, z - .34f), .18f, parent, GameCatalog.Ink,12.4f,.92f);
+            PresentationCollision("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), GameCatalog.Cream, parent);
+            var dressing = new GameObject("Gate dressing").transform; dressing.SetParent(parent, false); dressing.localPosition = new Vector3(0, 5.5f, z - .34f);
+            if (gate == Gate.Start) { WorldArt.Shape("Gate band", PrimitiveType.Cube, Vector3.zero, new Vector3(13.2f, .34f, .08f), GameCatalog.Mint, dressing, false); return; }
+            if (gate == Gate.Checkpoint)
+            {
+                for (int i = -1; i <= 1; i++) WorldArt.Chevron("Gate chevron", new Vector3(i * 1.5f, -.05f, 0), 1.1f, .6f, .18f, .08f, GameCatalog.Orange, dressing);
+                for (int pip = 0; pip <= checkpoint; pip++) foreach (int side in new[] { -1, 1 })
+                    WorldArt.Shape("Gate pip", PrimitiveType.Sphere, new Vector3(side * (3.3f + pip * .7f), 0, 0), Vector3.one * .4f, GameCatalog.Ink, dressing, false);
+            }
+            else for (int col = 0; col < 20; col++) for (int row = 0; row < 2; row++)
+                if ((col + row) % 2 == 0) WorldArt.Shape("Gate checker", PrimitiveType.Cube, new Vector3(-6.65f + col * .7f, -.35f + row * .7f, 0), new Vector3(.68f, .68f, .08f), GameCatalog.Ink, dressing, false);
+            var lamps = new Renderer[2];
+            for (int i = 0; i < 2; i++)
+                lamps[i] = WorldArt.Shape("Gate lamp", PrimitiveType.Sphere, new Vector3((i * 2 - 1) * 6.7f, 1.05f, .34f), Vector3.one * .62f, GameCatalog.Orange, dressing, false).GetComponent<Renderer>();
+            dressing.gameObject.AddComponent<CheckpointBeacon>().Configure(match, checkpoint, lamps);
         }
         static void Scenery(CourseRuntime course)
         {

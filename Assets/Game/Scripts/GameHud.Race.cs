@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
@@ -48,7 +49,10 @@ namespace TumbleCircuit
             var clock=Box(page,1306,26,128,58,hudBackground);
             clockText=LobbyText(clock,"",7,3,114,50,29);
             CircleControl(page,"Pause",1448,26,112,HudSymbol.Shape.Pause,Pause);
-            recenterView=CircleControl(page,"Recenter view",1316,26,112,HudSymbol.Shape.Marker,game.Orbit.Recenter);
+            // Recenter sits left of the clock, not on it. At x=1316 its 112px circle covered the
+            // 1306..1434 timer panel, which only showed once free look had been used — so the
+            // button appeared on top of the digits the moment a player dragged the camera.
+            recenterView=CircleControl(page,"Recenter view",1174,26,112,HudSymbol.Shape.Marker,game.Orbit.Recenter);
 
             raceIntro=Rect(page,360,125,880,150,"Round intro");
             LobbyText(raceIntro,GameCatalog.Courses[game.Course.Index].Name.ToUpperInvariant(),0,0,880,66,49);
@@ -81,9 +85,12 @@ namespace TumbleCircuit
             spectatorLeave=LobbyButton(page,"LEAVE MATCH",1180,800,380,68,lobbyPurple,LeaveCurrentMatch,26);
             spectatorLeave.name="Spectator leave";
             matchDetail=LobbyText(page,"",395,840,810,32,22);
-            tagRect=Rect(page,0,0,34,30,"Player marker");
-            Symbol(tagRect,"Marker shadow",HudSymbol.Shape.Marker,0,0,34,hudBackground);
-            Symbol(tagRect,"Marker",HudSymbol.Shape.Marker,3,1,28,lobbyYellow);
+            // The local courier used to be flagged with a floating yellow arrow and nobody else was
+            // labelled at all. Every active courier now carries its name instead; the local one
+            // keeps its own colour so a player can still pick themselves out of a crowd.
+            tagRect=BuildNamePlate("Player marker",out tagName);
+            otherPlates=new RectTransform[MaxNamePlates];otherPlateNames=new Text[MaxNamePlates];
+            for(int i=0;i<MaxNamePlates;i++)otherPlates[i]=BuildNamePlate("Courier nameplate "+i,out otherPlateNames[i]);
             CreateRoundSelection();
             CreateEmotes();
             UpdateRace();
@@ -125,14 +132,93 @@ namespace TumbleCircuit
             if(game.IsBattle)RefreshBattleMeters();
             matchDetail.text=spectating?"":game.IsTeamRace?game.TeamRaceSummary():game.IsCollection?
                 "LEADER  "+game.NameOf(game.Course.Collection.Order()[0])+"  "+game.Course.Collection.Points(game.Course.Collection.Order()[0]):"";
-            if(tagRect&&!p)tagRect.gameObject.SetActive(false);
-            if(tagRect&&p)
-            {
-                var screen=game.Camera.WorldToScreenPoint(p.transform.position+Vector3.up*2.1f);
-                tagRect.gameObject.SetActive(screen.z>0&&active);
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(page,screen,null,out var local);
-                tagRect.anchoredPosition=new Vector2(local.x+800-17,local.y-450+30);
+            UpdateNamePlates(p,active,live||game.Phase==MatchPhase.Countdown);
+        }
+
+        const int MaxNamePlates=31;
+        const float NamePlateWidth=196,NamePlateHeight=36;
+        RectTransform[] otherPlates;
+        Text[] otherPlateNames;
+        Text tagName;
+        readonly List<Vector2> placedPlates=new List<Vector2>();
+        readonly List<RunnerMotor> plateOrder=new List<RunnerMotor>();
+        // Cached so the per-frame sort does not allocate a closure on the HUD path.
+        Vector3 plateEye;
+        System.Comparison<RunnerMotor> plateDepth;
+
+        // Clear() destroys every page child, so the cached plates must be dropped with it or the
+        // next race would place names into destroyed objects.
+        void ClearNamePlates(){ otherPlates=null;otherPlateNames=null;tagName=null;placedPlates.Clear();plateOrder.Clear(); }
+
+        // No panel behind a name: a pill over every courier turned a crowded start into a wall of
+        // boxes. The name is bare text instead, carrying its own outline so it stays readable over
+        // pale sky and dark scenery alike. Nothing here takes raycasts, so names never eat a tap.
+        RectTransform BuildNamePlate(string name,out Text label)
+        {
+            var plate=Rect(page,0,0,NamePlateWidth,NamePlateHeight,name);
+            label=LobbyText(plate,"",0,0,NamePlateWidth,NamePlateHeight,20);
+            // LobbyText outlines down-right only; the opposite offset closes the other two sides so
+            // the glyph edge reads against a light background too.
+            var back=label.gameObject.AddComponent<Outline>();
+            back.effectColor=new Color(.06f,.12f,.26f,.94f);back.effectDistance=new Vector2(-1.8f,1.8f);
+            plate.gameObject.SetActive(false);
+            return plate;
+        }
+
+        void UpdateNamePlates(RunnerMotor local,bool active,bool live)
+        {
+            if(otherPlates==null)return;
+            // Without a camera nothing can be projected, so every plate hides rather than holding
+            // its last position on screen.
+            if(!game.Camera){
+                if(tagRect)tagRect.gameObject.SetActive(false);
+                foreach(var plate in otherPlates)if(plate)plate.gameObject.SetActive(false);
+                return;
             }
+            placedPlates.Clear();
+            // The local plate is placed first so it always wins a crowded spot, and it stays the
+            // element that disappears when there is no local courier to label.
+            if(tagRect)tagRect.gameObject.SetActive(live&&local&&active&&PlaceNamePlate(tagRect,tagName,local,true));
+            plateOrder.Clear();
+            if(live)
+                foreach(var runner in game.Runners)
+                    if(runner&&runner!=local&&runner.Active)plateOrder.Add(runner);
+            // Nearest first: when two plates collide the closer courier keeps its name rather
+            // than losing it to someone further down the course.
+            plateEye=game.Camera.transform.position;
+            plateDepth??=(a,b)=>(a.transform.position-plateEye).sqrMagnitude.CompareTo((b.transform.position-plateEye).sqrMagnitude);
+            plateOrder.Sort(plateDepth);
+            int next=0;
+            foreach(var runner in plateOrder) {
+                if(next>=otherPlates.Length)break;
+                if(!PlaceNamePlate(otherPlates[next],otherPlateNames[next],runner,false))continue;
+                otherPlates[next].gameObject.SetActive(true);next++;
+            }
+            for(int i=next;i<otherPlates.Length;i++)if(otherPlates[i])otherPlates[i].gameObject.SetActive(false);
+        }
+
+        bool PlaceNamePlate(RectTransform plate,Text label,RunnerMotor runner,bool local)
+        {
+            if(!plate||!runner)return false;
+            var screen=game.Camera.WorldToScreenPoint(runner.transform.position+Vector3.up*2.1f);
+            // WorldToScreenPoint mirrors x/y for anything behind the camera, so the depth test has
+            // to come before the position is trusted at all.
+            if(screen.z<=0)return false;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(page,screen,null,out var point);
+            var anchor=new Vector2(point.x+800,point.y-450);
+            if(anchor.x<NamePlateWidth*.5f||anchor.x>1600-NamePlateWidth*.5f)return false;
+            if(anchor.y>-NamePlateHeight||anchor.y<-900+NamePlateHeight)return false;
+            foreach(var taken in placedPlates)
+                if(Mathf.Abs(taken.x-anchor.x)<NamePlateWidth*.72f&&Mathf.Abs(taken.y-anchor.y)<NamePlateHeight)return false;
+            placedPlates.Add(anchor);
+            // DisplayName is resolved once when the courier spawns — the allocation roster for a
+            // human, the stable id-derived handle for a bot — so no name is rebuilt or searched for
+            // here. NameOf would rescan the roster for every plate on every frame.
+            var name=runner.DisplayName;
+            if(label.text!=name)label.text=string.IsNullOrEmpty(name)?game.NameOf(runner.Id):name;
+            label.color=local?lobbyYellow:Color.white;
+            plate.anchoredPosition=new Vector2(anchor.x-NamePlateWidth*.5f,anchor.y+NamePlateHeight);
+            return true;
         }
     }
 }

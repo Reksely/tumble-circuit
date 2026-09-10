@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using TumbleCircuit.Services;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,6 +11,26 @@ namespace TumbleCircuit
     {
         enum LobbyMode { Classic, Practice, GrandPrix, Party, Endless, Teams, Survival, Battle }
         LobbyMode lobbyMode;
+        static readonly string[] onlineKeys={"knockout","teams","grand_prix","endless","survival","battle"};
+        static readonly LobbyMode[] onlineModes={LobbyMode.Classic,LobbyMode.Teams,LobbyMode.GrandPrix,LobbyMode.Endless,LobbyMode.Survival,LobbyMode.Battle};
+        static string QueueKey(LobbyMode mode)=>onlineKeys[Mathf.Max(0,Array.IndexOf(onlineModes,mode))];
+        static LobbyMode ModeFor(string key)=>onlineModes[Mathf.Max(0,Array.IndexOf(onlineKeys,key))];
+        // Shown while the service cannot be reached: the everyday set, led by Classic just as every server lineup is.
+        static readonly RotationMode[] offlineLineup={
+            new RotationMode{key="knockout",title="CLASSIC",subtitle="Make the cut. Be the last courier standing.",playlist=new[]{0,1,3},maxPlayers=32},
+            new RotationMode{key="teams",title="TEAMS",subtitle="Qualify together. Win as a team.",playlist=new[]{6,4},maxPlayers=16,teamCount=4},
+            new RotationMode{key="survival",title="SURVIVAL",subtitle="Three survival rounds. Outlast the field.",playlist=new[]{10,9,13},maxPlayers=16},
+            new RotationMode{key="grand_prix",title="GRAND PRIX",subtitle="Score points across every round.",playlist=new[]{2,5,7},maxPlayers=12}};
+        readonly List<Text> rotationClocks=new List<Text>();
+        float nextRotationTick,nextRotationRefresh;
+        RotationMode[] Lineup()
+        {
+            var live=rotation?.modes?.Where(m=>m.playlist!=null&&m.playlist.Length>0&&Array.IndexOf(onlineKeys,m.key)>=0).ToArray();
+            return live!=null&&live.Length>0?live:offlineLineup;
+        }
+        bool LineupLive=>Lineup()!=offlineLineup;
+        string ResetBadge(DateTime now)=>LineupLive?"RESETS IN "+TimeLeft(rotation.endsAt,now):"EVERYDAY LINEUP";
+        static string FieldSummary(RotationMode m)=>"UP TO "+m.maxPlayers+(m.teamCount>1?" · "+m.teamCount+" TEAMS":"")+" · "+(m.key=="endless"?"ENDLESS RUN":m.playlist.Length+" ROUND"+(m.playlist.Length==1?"":"S"));
         Font lobbyFont;
         Sprite[] lobbyIcons;
         float nextLobbyRefresh;
@@ -122,8 +144,9 @@ namespace TumbleCircuit
             Box(progress.transform,123,89,244,10,new Color(.19f,.11f,.40f));
             if(seasonPass!=null)Box(progress.transform,123,89,Mathf.Max(3,244*Mathf.Clamp01(seasonPass.xp/1800f)),10,lobbyYellow);
             LobbyBottom("EVENTS",5,455,OpenEvents);
-            LobbyBottom("GRAND PRIX",4,694,()=>{lobbyMode=LobbyMode.GrandPrix;Home();});
+            LobbyBottom("PRACTICE",4,694,()=>{lobbyMode=LobbyMode.Practice;CourseSelect();});
             LobbyBottom("CUSTOM",3,933,OpenClub);
+            if(LineupLive)LobbyText(page,"TODAY’S LINEUP · "+ResetBadge(now),1193,652,374,30,17,tint:lobbyYellow);
             string mode=ModeTitle(lobbyMode)+(lobbyMode==LobbyMode.Practice||lobbyMode==LobbyMode.Party?"":" · ONLINE");
             LobbyButton(page,mode+"  ›",1193,686,374,53,lobbyBlue,ModeHub,22);
             LobbyButton(page,"PLAY",1193,755,374,112,lobbyYellow,PlayLobbyMode,60);
@@ -139,23 +162,69 @@ namespace TumbleCircuit
         {
             if(lobbyMode==LobbyMode.Party){OpenClub();return;}
             if(lobbyMode==LobbyMode.Practice){CourseSelect();return;}
-            string queue=lobbyMode==LobbyMode.Teams?"teams":lobbyMode==LobbyMode.GrandPrix?"grand_prix":lobbyMode==LobbyMode.Endless?"endless":lobbyMode==LobbyMode.Survival?"survival":lobbyMode==LobbyMode.Battle?"battle":"knockout";
-            ServiceAction(async()=>{await service.Queue(queue);},PartyScreen);
+            EnterLineup(QueueKey(lobbyMode));
         }
+        // A refusal here means the lineup rolled over under us: refresh it before the toast
+        // shows, so the screen the player lands on already reflects the new day.
+        void EnterLineup(string key)=>ServiceAction(async()=>{
+            try{await service.Queue(key);}
+            catch(ServiceException e)when(e.Code=="MODE_NOT_IN_ROTATION"){await LoadRotation();throw;}
+        },PartyScreen);
         void ModeHub()
         {
-            PartyHeader("LET’S PLAY!",Home);
-            var modes=new[]{LobbyMode.Classic,LobbyMode.Teams,LobbyMode.Survival,LobbyMode.GrandPrix,LobbyMode.Endless,LobbyMode.Battle,LobbyMode.Party,LobbyMode.Practice};
-            int[] maps={0,6,10,2,4,8,5,9};
-            string[] badges={"UP TO 32","4 TEAMS","SURVIVAL","3 ROUNDS","ENDLESS","2 TEAMS","WITH FRIENDS","PRACTICE"};
-            for(int i=0;i<modes.Length;i++) {
-                var choice=modes[i];
-                var card=CourseCard(page,maps[i],50+i%4*379,148+i/4*332,360,304,()=>{
-                    lobbyMode=choice;if(choice==LobbyMode.Practice)CourseSelect();else if(choice==LobbyMode.Party)OpenClub();else Home();
-                },lobbyMode==choice,badges[i]);
-                card.name=ModeTitle(choice);
-                var texts=card.GetComponentsInChildren<Text>();
-                texts[texts.Length-1].text=ModeTitle(choice);
+            PartyHeader("LET’S PLAY!",Home);servicePage=ServicePage.Play;rotationClocks.Clear();
+            var lineup=Lineup();bool live=LineupLive;var now=ServerNow();
+            LobbyText(page,live?"TODAY’S LINEUP":"EVERYDAY LINEUP",50,108,700,44,27,TextAnchor.MiddleLeft);
+            if(live)rotationClocks.Add(LobbyText(page,ResetBadge(now),850,108,697,44,22,TextAnchor.MiddleRight,tint:lobbyYellow));
+            else LobbyButton(page,"TODAY’S LINEUP IS OFFLINE · TAP TO RETRY",900,106,647,48,lobbyPurple,()=>RefreshRotation(true),19);
+            int shown=Mathf.Min(4,lineup.Length);float start=(1600-(shown*360+(shown-1)*19))/2f;
+            for(int i=0;i<shown;i++) {
+                var m=lineup[i];var choice=ModeFor(m.key);
+                int map=Mathf.Clamp(m.playlist[0],0,GameCatalog.Courses.Length-1);
+                var card=CourseCard(page,map,start+i*379,160,360,436,()=>{lobbyMode=choice;Home();},lobbyMode==choice);
+                card.name=m.title;
+                var texts=card.GetComponentsInChildren<Text>();var title=texts[texts.Length-1];
+                title.text=m.title;title.rectTransform.anchoredPosition=new Vector2(12,-207);title.rectTransform.sizeDelta=new Vector2(336,44);
+                var badge=LobbyPlate(card.transform,16,16,206,38,lobbyPurple,"Reset countdown");
+                var clock=LobbyText(badge,ResetBadge(now),4,0,198,38,19);if(live)rotationClocks.Add(clock);
+                Label(card.transform,m.subtitle,14,254,332,48,17,cream,TextAnchor.MiddleCenter);
+                LobbyText(card.transform,FieldSummary(m),14,304,332,30,18,tint:mint);
+                LobbyButton(card.transform,"ENTER",12,348,336,72,lobbyYellow,()=>{lobbyMode=choice;EnterLineup(m.key);},34);
+            }
+            LobbyText(page,"MORE WAYS TO PLAY",50,626,700,36,22,TextAnchor.MiddleLeft,tint:mint);
+            LobbyButton(page,"PRACTICE",50,668,481,70,lobbyBlue,()=>{lobbyMode=LobbyMode.Practice;CourseSelect();},26);
+            LobbyButton(page,"CUSTOM PARTY",559,668,481,70,lobbyBlue,()=>{lobbyMode=LobbyMode.Party;OpenClub();},26);
+            LobbyButton(page,"EVENTS",1068,668,481,70,lobbyBlue,OpenEvents,26);
+            Label(page,"Custom parties set their own rules, players and maps. Everything above is ready to enter.",50,752,1500,34,19,cream,TextAnchor.MiddleLeft);
+            // Honours the backoff claimed in RefreshRotation, so a lineup that will not load
+            // redraws this page at most once per interval instead of on every rebuild.
+            if(!live)RefreshRotation();
+        }
+        void TickPlay()
+        {
+            if(Time.unscaledTime<nextRotationTick)return;nextRotationTick=Time.unscaledTime+1;
+            var now=ServerNow();
+            if(LineupLive&&TimeLeft(rotation.endsAt,now)!="ENDED"){string badge=ResetBadge(now);foreach(var clock in rotationClocks)if(clock)clock.text=badge;return;}
+            // Midnight passed, or the lineup never arrived: fetch again and redraw the new day.
+            if(Time.unscaledTime>=nextRotationRefresh)RefreshRotation();
+        }
+        // A failed fetch redraws the Play screen, and the Play screen asks for the lineup when it
+        // has none — so the backoff has to be claimed here, before anything else can return early,
+        // or those two would call each other without pause (and synchronously, whenever the fetch
+        // fails without ever awaiting). Only an explicit retry is allowed to skip it.
+        async void RefreshRotation(bool force=false)
+        {
+            if(!force&&Time.unscaledTime<nextRotationRefresh)return;
+            nextRotationRefresh=Time.unscaledTime+30;
+            if(Application.isBatchMode&&Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")!="1")return;
+            if(serviceBusy)return;
+            serviceBusy=true;int view=navigationVersion;
+            try { await ConnectService();await LoadRotation(); }
+            catch(OperationCanceledException) { }
+            catch(Exception) { rotation=null; }
+            finally {
+                serviceBusy=false;
+                if(!destroyed&&view==navigationVersion&&servicePage==ServicePage.Play)ModeHub();
             }
         }
 
@@ -189,7 +258,12 @@ namespace TumbleCircuit
             if(Application.isBatchMode&&Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")!="1")return;
             if(serviceBusy||Time.unscaledTime<nextLobbyRefresh)return;
             nextLobbyRefresh=Time.unscaledTime+60;serviceBusy=true;int view=navigationVersion;
-            try { await ConnectService();await LoadEvents();seasonPass=await service.Pass();lobbyStatus="CONNECTED"; }
+            try {
+                await ConnectService();await LoadEvents();
+                // An older service without the lineup route must not read as a lost connection.
+                try { await LoadRotation(); } catch(ServiceException) { rotation=null; }
+                seasonPass=await service.Pass();lobbyStatus="CONNECTED";
+            }
             catch(OperationCanceledException) { }
             catch(Exception) {lobbyStatus=service?.NeedsSessionRecovery==true?"SIGN IN TO CONTINUE":"TAP TO CONNECT";}
             finally {

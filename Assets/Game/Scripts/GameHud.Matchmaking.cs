@@ -10,6 +10,8 @@ namespace TumbleCircuit
         RawImage queuePicture;
         Text queueCaption,queueStatusLabel,queueRoster;
         Image[] queueSteps;
+        // Fixed dolly (near==far) so the searching portrait spins but never zooms.
+        CameraOrbit queueSpin;
         float nextQueuePicture;
         RectTransform roundSelection;
         RawImage[] selectionPictures;
@@ -64,8 +66,18 @@ namespace TumbleCircuit
             PartyHeader(room.state=="finished"?"MATCH COMPLETE":room.state=="playing"?"MATCH IN PROGRESS":"FINDING A MATCH",
                 ()=>ServiceAction(async()=>{await service.LeaveParty();},Home));
             servicePage=ServicePage.Party;
-            var hero=Rect(page,60,160,690,590,"Searching courier").gameObject.AddComponent<RawImage>();hero.raycastTarget=false;
-            hero.gameObject.AddComponent<ResultStage>().Show(hero,CourierWardrobe.FromProfile(service.Profile),GameCatalog.Cream,
+            // ResultStage renders a square 768x768 texture, and RawImage has no aspect preservation,
+            // so the old 690x590 rect stretched the courier wide. A square rect keeps the portrait
+            // at the same narrow scale the lobby and results screens already use.
+            var heroRect=Rect(page,110,160,590,590,"Searching courier");
+            var hero=heroRect.gameObject.AddComponent<RawImage>();
+            // The portrait is now the turntable itself, so it takes the gesture rather than letting
+            // it fall through to the hidden lobby showcase surface underneath.
+            hero.raycastTarget=true;
+            queueSpin=new CameraOrbit(ResultStage.RestHeading,6,1,1,1);
+            heroRect.gameObject.AddComponent<OrbitSurface>().Orbit=queueSpin;
+            var portrait=heroRect.gameObject.AddComponent<ResultStage>();portrait.Orbit=queueSpin;
+            portrait.Show(hero,CourierWardrobe.FromProfile(service.Profile),GameCatalog.Cream,
                 room.state=="finished"?CourierPose.Celebrate:CourierPose.Run,game.Profile.reducedMotion,false);
             queueStatusLabel=LobbyText(page,QueueStatus(),770,242,730,95,43,tint:lobbyYellow);
             queueRoster=LobbyText(page,"",794,343,677,45,25);

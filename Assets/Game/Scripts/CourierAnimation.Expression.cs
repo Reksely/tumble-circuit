@@ -73,7 +73,10 @@ namespace TumbleCircuit
                 bounds.Encapsulate(frame.InverseTransformPoint(renderer.transform.TransformPoint(local.center+Vector3.Scale(local.extents,new Vector3(x,y,z)))));
             return bounds;
         }
-        void RenderExpression(CourierPose pose,float time,float pace,float landing,bool reduced,float smoothing)
+        // "phase" is the run cycle's own turn count; only the running ear sway follows it, so the
+        // ears stay locked to the authored stride instead of drifting against it. Everything else
+        // here is wall-clock and keeps using "time".
+        void RenderExpression(CourierPose pose,float time,float phase,float pace,float landing,bool reduced,float smoothing)
         {
             if(face!=null) {
                 bool happy=pose==CourierPose.Celebrate||pose==CourierPose.Jump;
@@ -90,7 +93,7 @@ namespace TumbleCircuit
                 }
             }
             foreach(var ear in ears) {
-                float motion=pose==CourierPose.Run?Mathf.Sin(time*15-1.1f+ear.Side*.3f)*7*pace:
+                float motion=pose==CourierPose.Run?Mathf.Sin(phase*Mathf.PI*2-1.1f+ear.Side*.3f)*7*pace:
                     pose==CourierPose.Celebrate?Mathf.Sin(time*5-.7f+ear.Side*.2f)*9:
                     pose==CourierPose.Jump?-7:pose==CourierPose.Fall?5:pose==CourierPose.Dive?-11:Mathf.Sin(time*2.1f+ear.Side)*1.8f;
                 float target=(motion-Mathf.Clamp01(landing)*9)*ear.Side;

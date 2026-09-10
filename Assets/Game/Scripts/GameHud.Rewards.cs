@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TumbleCircuit.Services;
 using UnityEngine;
@@ -134,62 +135,126 @@ namespace TumbleCircuit
                 await service.ClaimMission(m.key);missions=await service.Missions();
             },MissionsScreen),23);
         }
+        // Countdown badges tick every second from the server-anchored clock, as the Play lineup does.
+        readonly List<(Text clock,string prefix,string until)> eventClocks=new List<(Text,string,string)>();
+        float nextEventTick;
+        static string Countdown(string value,DateTime now)
+        {
+            if(!DateTime.TryParse(value,null,System.Globalization.DateTimeStyles.RoundtripKind,out var end))return "";
+            var delta=end.ToUniversalTime()-now.ToUniversalTime();
+            if(delta.TotalSeconds<=0)return "ENDED";
+            return delta.TotalDays>=1?(int)delta.TotalDays+"d "+delta.Hours+"h":delta.TotalHours>=1?delta.Hours+"h "+delta.Minutes+"m":delta.Minutes+"m "+delta.Seconds+"s";
+        }
+        Text EventClock(Transform parent,string prefix,string until,DateTime now,float x,float y,float w,float h,int size)
+        {
+            var clock=LobbyText(parent,prefix+Countdown(until,now),x,y,w,h,size);eventClocks.Add((clock,prefix,until));return clock;
+        }
+        void TickEvents()
+        {
+            if(Time.unscaledTime<nextEventTick)return;nextEventTick=Time.unscaledTime+1;
+            var now=ServerNow();
+            foreach(var c in eventClocks)if(c.clock)c.clock.text=c.prefix+Countdown(c.until,now);
+        }
+        static string EventObjective(EventItem e)=>(e.metric=="wins"?"WIN ":e.metric=="finishes"?"FINISH ":"PLAY ")+e.target+" MATCH"+(e.target==1?"":"ES");
         void EventsScreen()
         {
-            PartyHeader("EVENTS",Home);servicePage=ServicePage.Events;
-            var events=serviceEvents?.events??Array.Empty<EventItem>();
-            var now=eventServerTime.AddSeconds(Time.realtimeSinceStartupAsDouble-eventsReceivedAt);
+            PartyHeader("EVENTS",Home);servicePage=ServicePage.Events;eventClocks.Clear();
+            var all=serviceEvents?.events??Array.Empty<EventItem>();
+            // Today's set leads; longer one-off events still running follow, as the server orders them.
+            var events=all.Where(e=>e.daily).Concat(all.Where(e=>!e.daily)).ToArray();
+            var now=ServerNow();
             nextEventBoundary=double.PositiveInfinity;
             foreach(var e in events)foreach(var raw in new[]{e.starts_at,e.ends_at})if(DateTime.TryParse(raw,out var date)&&date.ToUniversalTime()>now)
                 nextEventBoundary=Math.Min(nextEventBoundary,Time.realtimeSinceStartupAsDouble+(date.ToUniversalTime()-now).TotalSeconds);
             const int cardsPerPage=2;
             eventPage=Mathf.Clamp(eventPage,0,Mathf.Max(0,(events.Length-1)/cardsPerPage));
             int visible=Mathf.Min(cardsPerPage,Mathf.Max(0,events.Length-eventPage*cardsPerPage));
-            const float cardWidth=720, gap=32;
-            float eventStart=(1600-(visible*cardWidth+Mathf.Max(0,visible-1)*gap))/2f;
-            for(int i=0;i<visible;i++) {
-                var e=events[eventPage*cardsPerPage+i];
-                DateTime.TryParse(e.starts_at,out var start);DateTime.TryParse(e.ends_at,out var end);
-                bool upcoming=start.ToUniversalTime()>now,ended=end.ToUniversalTime()<=now,claimed=!string.IsNullOrEmpty(e.claimed_at);
-                var card=LobbyPlate(page,eventStart+i*(cardWidth+gap),142,cardWidth,638,
-                    upcoming?new Color(.30f,.31f,.57f):new Color(.47f,.23f,.72f),"Event "+e.id);
-                var art=Rect(card,12,12,696,242,"Event course").gameObject.AddComponent<RawImage>();art.raycastTarget=false;
-                int map=e.playlist!=null&&e.playlist.Length>0?Mathf.Clamp(e.playlist[0],0,GameCatalog.Courses.Length-1):0;
-                art.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
-                // Crop the wide course image rather than stretching the landscape.
-                if(art.texture) {
-                    float source=(float)art.texture.width/art.texture.height, target=696f/242;
-                    art.uvRect=source>target?new Rect((1-target/source)*.5f,0,target/source,1):new Rect(0,(1-source/target)*.5f,1,source/target);
-                }
-                art.color=upcoming?new Color(.71f,.78f,.90f):new Color(.91f,.95f,1);
-                var wash=Rect(card,12,136,696,118,"Event art shade").gameObject.AddComponent<LobbyPanel>();
-                wash.Top=new Color(.13f,.15f,.39f,0);wash.Bottom=new Color(.13f,.15f,.39f,.7f);wash.BorderWidth=0;wash.Radius=0;wash.raycastTarget=false;
-                string featuredSkin=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.slot=="body"?e.reward_cosmetic:i%2==0?"skin_star":"skin_petaldream";
-                PartyPortrait(card,new EquippedSlots{body=featuredSkin},424,8,256,CourierPose.Celebrate);
-                var badge=LobbyPlate(card,28,28,270,44,claimed?new Color(.19f,.52f,.47f):lobbyBlue,"Event countdown");
-                LobbyText(badge,claimed?"COLLECTED":ended?"ENDED":(upcoming?"IN ":"ENDS IN ")+TimeLeft(upcoming?e.starts_at:e.ends_at,now),4,0,262,44,23);
-                LobbyText(card,e.title.ToUpperInvariant(),28,166,420,70,36,TextAnchor.MiddleLeft);
-                string objective=e.metric=="wins"?"WIN ":e.metric=="finishes"?"FINISH ":"PLAY ";
-                LobbyText(card,objective+e.target+" MATCH"+(e.target==1?"":"ES"),30,275,530,44,30,TextAnchor.MiddleLeft);
-                LobbyText(card,Math.Min(e.progress,e.target)+" / "+e.target,558,275,130,44,28,TextAnchor.MiddleRight);
-                RewardBar(card,30,334,660,e.progress,e.target);
-                var reward=LobbyPlate(card,28,379,664,128,new Color(.27f,.16f,.46f),"Event reward");
-                RewardPicture(reward,e.reward_cosmetic,14,12,98);
-                string rewardName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.name;
-                LobbyText(reward,e.reward_bolts+" BOLTS",132,17,506,44,32,TextAnchor.MiddleLeft,tint:lobbyYellow);
-                LobbyText(reward,string.IsNullOrEmpty(rewardName)?"PLAY TO EARN":rewardName.ToUpperInvariant(),132,64,506,39,25,TextAnchor.MiddleLeft);
-                var action=LobbyButton(card,upcoming?"COMING SOON":ended?"ENDED":!claimed&&e.progress>=e.target?"CLAIM":"PLAY",28,539,664,76,lobbyYellow,()=>{
-                    if(!claimed&&e.progress>=e.target)ServiceAction(async()=>{await service.Claim(e.id);await LoadEvents();},EventsScreen);
-                    else ServiceAction(async()=>{await service.QueueEvent(e.id);},PartyScreen);
-                },35);action.interactable=!upcoming&&!ended;
-            }
-            if(events.Length==0){LobbyText(page,"MORE EVENTS SOON",290,345,1020,85,48);LobbyButton(page,"LET’S PLAY",535,509,530,83,lobbyYellow,ModeHub,35);}
+            NextRewardPanel(events,now);
+            const float cardWidth=590, gap=30, railLeft=350, railWidth=1210;
+            float eventStart=railLeft+(railWidth-(visible*cardWidth+Mathf.Max(0,visible-1)*gap))/2f;
+            for(int i=0;i<visible;i++)EventCard(events[eventPage*cardsPerPage+i],eventStart+i*(cardWidth+gap),now);
+            if(events.Length==0){LobbyText(page,"NEW EVENTS EVERY DAY",railLeft,345,railWidth,85,44);LobbyButton(page,"LET’S PLAY",690,509,530,83,lobbyYellow,ModeHub,35);}
             if(events.Length>cardsPerPage) {
-                LobbyButton(page,"‹",50,815,100,60,lobbyBlue,()=>{eventPage--;EventsScreen();},30).interactable=eventPage>0;
-                LobbyText(page,(eventPage+1)+" / "+Mathf.CeilToInt(events.Length/(float)cardsPerPage),168,815,280,60,25);
-                LobbyButton(page,"›",464,815,100,60,lobbyBlue,()=>{eventPage++;EventsScreen();},30).interactable=(eventPage+1)*cardsPerPage<events.Length;
+                LobbyButton(page,"‹",railLeft,815,100,60,lobbyBlue,()=>{eventPage--;EventsScreen();},30).interactable=eventPage>0;
+                LobbyText(page,(eventPage+1)+" / "+Mathf.CeilToInt(events.Length/(float)cardsPerPage),468,815,280,60,25);
+                LobbyButton(page,"›",764,815,100,60,lobbyBlue,()=>{eventPage++;EventsScreen();},30).interactable=(eventPage+1)*cardsPerPage<events.Length;
             }
             LobbyButton(page,"MISSIONS",1160,815,388,60,lobbyBlue,OpenMissions,27);
+        }
+        void EventCard(EventItem e,float x,DateTime now)
+        {
+            const float width=590, height=638;
+            DateTime.TryParse(e.starts_at,out var start);DateTime.TryParse(e.ends_at,out var end);
+            bool upcoming=start.ToUniversalTime()>now,ended=end.ToUniversalTime()<=now,claimed=!string.IsNullOrEmpty(e.claimed_at),ready=!claimed&&e.progress>=e.target;
+            var card=LobbyPlate(page,x,142,width,height,upcoming?new Color(.30f,.31f,.57f):e.daily?lobbyPurple:new Color(.47f,.23f,.72f),"Event "+e.id);
+            var art=Rect(card,12,12,566,214,"Event course").gameObject.AddComponent<RawImage>();art.raycastTarget=false;
+            int map=e.playlist!=null&&e.playlist.Length>0?Mathf.Clamp(e.playlist[0],0,GameCatalog.Courses.Length-1):0;
+            art.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
+            // Crop the wide course image rather than stretching the landscape.
+            if(art.texture) {
+                float source=(float)art.texture.width/art.texture.height, target=566f/214;
+                art.uvRect=source>target?new Rect((1-target/source)*.5f,0,target/source,1):new Rect(0,(1-source/target)*.5f,1,source/target);
+            }
+            art.color=upcoming?new Color(.71f,.78f,.90f):new Color(.91f,.95f,1);
+            var wash=Rect(card,12,120,566,106,"Event art shade").gameObject.AddComponent<LobbyPanel>();
+            wash.Top=new Color(.13f,.15f,.39f,0);wash.Bottom=new Color(.13f,.15f,.39f,.7f);wash.BorderWidth=0;wash.Radius=0;wash.raycastTarget=false;
+            string featuredSkin=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.slot=="body"?e.reward_cosmetic:e.daily?"skin_star":"skin_petaldream";
+            PartyPortrait(card,new EquippedSlots{body=featuredSkin},346,-4,232,CourierPose.Celebrate);
+            var badge=LobbyPlate(card,24,24,236,42,claimed?new Color(.19f,.52f,.47f):ended?new Color(.25f,.27f,.40f):lobbyBlue,"Event countdown");
+            if(claimed||ended)LobbyText(badge,claimed?"COLLECTED":"ENDED",4,0,228,42,22);
+            else EventClock(badge,upcoming?"IN ":"ENDS IN ",upcoming?e.starts_at:e.ends_at,now,4,0,228,42,22);
+            var tag=Box(card,462,24,104,42,new Color(.07f,.15f,.30f,.92f));
+            LobbyText(tag,e.daily?"TODAY":"LIMITED",3,0,98,42,18,tint:lobbyYellow);
+            LobbyText(card,(e.title??"").ToUpperInvariant(),24,236,542,50,32,TextAnchor.MiddleLeft);
+            LobbyText(card,EventObjective(e),24,290,380,38,26,TextAnchor.MiddleLeft);
+            LobbyText(card,Math.Min(e.progress,e.target)+" / "+e.target,410,290,156,38,24,TextAnchor.MiddleRight,tint:ready?mint:Color.white);
+            RewardBar(card,24,334,542,e.progress,e.target);
+            var reward=LobbyPlate(card,24,360,542,104,new Color(.27f,.16f,.46f),"Event reward");
+            RewardPicture(reward,e.reward_cosmetic,8,8,88);
+            string rewardName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.name;
+            LobbyText(reward,"+"+e.reward_bolts+" BOLTS",108,10,424,44,30,TextAnchor.MiddleLeft,tint:lobbyYellow);
+            LobbyText(reward,string.IsNullOrEmpty(rewardName)?"PLAY TO EARN":"+ "+rewardName.ToUpperInvariant(),108,56,424,36,21,TextAnchor.MiddleLeft);
+            var rounds=e.playlist??Array.Empty<int>();int shown=Mathf.Min(3,rounds.Length);
+            float chipWidth=shown>0?(542-(shown-1)*8)/shown:542;
+            for(int r=0;r<shown;r++) {
+                var chip=Box(card,24+r*(chipWidth+8),476,chipWidth,56,new Color(.07f,.15f,.30f,.92f));
+                int course=Mathf.Clamp(rounds[r],0,GameCatalog.Courses.Length-1);
+                LobbyText(chip,"ROUND "+(r+1),4,3,chipWidth-8,20,14,tint:lobbyYellow);
+                LobbyText(chip,GameCatalog.Courses[course].Name,4,22,chipWidth-8,30,17);
+            }
+            var action=LobbyButton(card,upcoming?"COMING SOON":ended?"ENDED":ready?"CLAIM":"ENTER",24,548,542,72,claimed?lobbyBlue:lobbyYellow,()=>{
+                if(ready)ServiceAction(async()=>{await service.Claim(e.id);await LoadEvents();},EventsScreen);
+                else ServiceAction(async()=>{await service.QueueEvent(e.id);},PartyScreen);
+            },34);action.interactable=!upcoming&&!ended;
+        }
+        void NextRewardPanel(EventItem[] events,DateTime now)
+        {
+            var panel=LobbyPlate(page,40,142,280,638,lobbyBlue,"Next reward");
+            LobbyText(panel,"NEXT REWARD",12,14,256,40,24);
+            bool Open(EventItem e)=>string.IsNullOrEmpty(e.claimed_at)&&DateTime.TryParse(e.ends_at,out var end)&&end.ToUniversalTime()>now&&DateTime.TryParse(e.starts_at,out var start)&&start.ToUniversalTime()<=now;
+            // The reward closest to being earned: one already complete first, then by progress.
+            var next=events.Where(Open).OrderByDescending(e=>e.progress>=e.target).ThenByDescending(e=>e.progress/(float)Mathf.Max(1,e.target)).FirstOrDefault();
+            var frame=Box(panel,40,64,200,200,new Color(.27f,.16f,.46f));frame.GetComponent<RoundedPanel>().Radius=24;
+            if(next==null) {
+                RewardPicture(frame,null,20,20,160);
+                LobbyText(panel,"PLAY TO EARN",12,278,256,40,26,tint:lobbyYellow);
+                LobbyText(panel,"EVERY REWARD IS EARNED BY PLAYING",16,322,248,60,18,tint:cream);
+            } else {
+                bool ready=next.progress>=next.target;
+                RewardPicture(frame,next.reward_cosmetic,20,20,160);
+                string rewardName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==next.reward_cosmetic)?.name;
+                LobbyText(panel,"+"+next.reward_bolts+" BOLTS",12,278,256,40,26,tint:lobbyYellow);
+                LobbyText(panel,string.IsNullOrEmpty(rewardName)?(next.title??"").ToUpperInvariant():"+ "+rewardName.ToUpperInvariant(),16,320,248,34,19);
+                RewardBar(panel,30,368,220,next.progress,next.target);
+                LobbyText(panel,Math.Min(next.progress,next.target)+" / "+next.target,12,388,256,34,22,tint:ready?mint:Color.white);
+                LobbyText(panel,EventObjective(next),12,424,256,32,17,tint:mint);
+                if(ready)LobbyButton(panel,"CLAIM",24,468,232,56,lobbyYellow,()=>ServiceAction(async()=>{await service.Claim(next.id);await LoadEvents();},EventsScreen),24);
+            }
+            string reset=serviceEvents?.resetsAt;
+            if(string.IsNullOrEmpty(reset))reset=events.FirstOrDefault(e=>e.daily)?.ends_at;
+            LobbyText(panel,"TODAY’S EVENTS",12,556,256,30,18,tint:lobbyYellow);
+            if(!string.IsNullOrEmpty(reset))EventClock(panel,"RESET IN ",reset,now,12,586,256,36,22);
+            else LobbyText(panel,"NEW SET EVERY DAY",12,586,256,36,20);
         }
     }
 }

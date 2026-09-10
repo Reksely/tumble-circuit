@@ -74,6 +74,17 @@ namespace TumbleCircuit
             Shape("Battery", PrimitiveType.Cube, new Vector3(0, .8f, -.3f), new Vector3(.39f, .5f, .24f), GameCatalog.Cream, root, false);
             return root;
         }
+        // Wordless course marker: two bars meeting at an apex, in the XY plane so it
+        // reads from the chase camera. Pure decoration, never a collider.
+        public static void Chevron(string name, Vector3 position, float width, float height, float thickness, float depth, Color color, Transform parent)
+        {
+            float length = Mathf.Sqrt(width * width * .25f + height * height), angle = Mathf.Atan2(height, width * .5f) * Mathf.Rad2Deg;
+            foreach (int side in new[] { -1, 1 })
+            {
+                var bar = Shape(name, PrimitiveType.Cube, position + new Vector3(side * width * .25f, 0, 0), new Vector3(length, thickness, depth), color, parent, false);
+                bar.transform.localRotation = Quaternion.Euler(0, 0, -side * angle);
+            }
+        }
         static Font boardFont;
         public static void Sign(string words, Vector3 position, float size, Transform parent, Color color, float maxWidth=0, float maxHeight=0)
         {

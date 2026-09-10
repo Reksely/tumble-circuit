@@ -108,6 +108,8 @@ namespace TumbleCircuit
         public RunnerMotor OutcomeCourier { get; private set; }
         public bool OutcomeQualified { get; private set; }
         float outcomeUntil;
+        // Where the camera settles while an eliminated courier's fall plays out; see StageOutcomeCamera.
+        Vector3 outcomeSeat;
         public bool StagingOutcome => OutcomeCourier && Time.unscaledTime < outcomeUntil;
         const float OutcomeSeconds = 2.8f;
         static CourierEmote CelebrationFor(int round) =>
@@ -118,7 +120,14 @@ namespace TumbleCircuit
             OutcomeCourier = runner; OutcomeQualified = qualified;
             outcomeUntil = Time.unscaledTime + OutcomeSeconds;
             Sound.Play(qualified ? SoundCue.Qualified : SoundCue.Eliminated);
-            if (qualified) runner.Visual?.GetComponent<CourierAnimation>()?.PlayEmote(CelebrationFor(RoundNumber));
+            if (qualified) {
+                runner.Visual?.GetComponent<CourierAnimation>()?.PlayEmote(CelebrationFor(RoundNumber));
+                WorldFeedback.Show(FeedbackBurst.Confetti, runner.transform.position + Vector3.up * 2.4f, GameCatalog.Mint, 1.2f, true);
+            }
+            // An eliminated courier has already dropped out of sight. The camera keeps its
+            // seat, lifted a touch and pulled back, so the fall settles in view rather than
+            // the camera diving through the floor after them.
+            if (!qualified && Camera) outcomeSeat = Camera.transform.position + Vector3.up * .9f - Camera.transform.forward * 1.4f;
             Hud?.ShowOutcome(qualified);
         }
         // Gentle: the camera eases round to the front so the celebration reads, then hands
@@ -129,6 +138,11 @@ namespace TumbleCircuit
             Vector3 focus = courier.position + Vector3.up * .85f;
             Vector3 seat = focus + courier.forward * 4.2f + Vector3.up * 1.15f;
             float blend = Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 3.4f);
+            if (!OutcomeQualified) {
+                // Look toward where they went, never straight down into the void.
+                focus.y = Mathf.Max(focus.y, Camera.transform.position.y - 6f);
+                seat = outcomeSeat; blend = Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 1.6f);
+            }
             Camera.transform.position = Vector3.Lerp(Camera.transform.position, seat, blend);
             Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation,
                 Quaternion.LookRotation(focus - Camera.transform.position), blend);
@@ -153,7 +167,11 @@ namespace TumbleCircuit
         void ApplyShowcase()
         {
             if(Phase!=MatchPhase.Home||!homeRobot||!showcaseFramed)return;
-            homeRobot.parent.localRotation=Quaternion.Euler(0,Showcase.Yaw,0);
+            // A preview is a turntable, not an orbiting camera: the surface under the finger has
+            // to travel with it. Applying Yaw straight to the subject spun it the opposite way,
+            // so mirror the drag about the authored rest heading. At rest this is exactly the
+            // authored framing, so an untouched preview is unchanged.
+            homeRobot.parent.localRotation=Quaternion.Euler(0,Showcase.Mirrored,0);
             // Limited vertical travel and a bounded dolly: the courier is never viewed from
             // under the stage, and the authored framing is the rest pose of both.
             var arm=showcaseSeat-showcaseFocus;
@@ -359,16 +377,21 @@ namespace TumbleCircuit
             }
             if(Course.Kind==CourseKind.Survival||IsCollection) {
                 var arena=new Vector3(0,0,1);
-                var seat=arena+Orbit.Offset(new Vector3(0,16,-21))+Vector3.up*16;
+                // The arena was framed from far enough out that its edges only filled the middle
+                // third of the screen. Pulling the whole seat in by a third reads much closer on
+                // Orbital Sweep while every edge of the full-size floor stays comfortably inside
+                // the frame, which is what the spectator framing test checks.
+                const float ArenaPullIn=.65f;
+                var seat=arena+Orbit.Offset(new Vector3(0,16,-21)*ArenaPullIn)+Vector3.up*(16*ArenaPullIn);
                 Camera.transform.position=Vector3.Lerp(Camera.transform.position,seat,cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
                 Camera.transform.LookAt(arena);cameraSnap=0;return;
             }
             Vector3 target = CameraTarget.transform.position + Vector3.up * .8f;
-            // Races pull in ~9% for a closer read on the courier while still showing the
-            // next obstacle and its landing. Survival keeps the wider arena framing, which
-            // needs the whole shrinking floor. Treat this as a proposal for visual review,
-            // not a settled value; the orbit's bounded dolly still overrides it either way.
-            Vector3 rest = Course.Kind == CourseKind.Survival ? new Vector3(0, 10, -13) : new Vector3(0, 6.9f, -10.45f);
+            // Races sit close behind the courier: about a third nearer than the old chase seat
+            // and slightly flatter, so the courier reads large while the next obstacle and its
+            // landing still clear the top of the frame. Survival never reaches here — it returns
+            // above — so this is the race seat only.
+            Vector3 rest = new Vector3(0, 4.45f, -7.05f);
             // An untouched orbit reproduces the authored chase offset exactly.
             Vector3 offset = Orbit.Adjusted ? Orbit.Offset(rest) : rest;
             float smoothing = cameraSnap > 0 || Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 7);

@@ -11,6 +11,7 @@ namespace TumbleCircuit
     public sealed partial class GameHud
     {
         RectTransform receiptPanel;
+        ResultScene resultScene;
         int resultBoardPage;
 
         string ResultMode()=>game.IsEndless?"ENDLESS":game.IsTeamMatch?"TEAMS":game.Mode==PlayMode.GrandPrix?"GRAND PRIX":game.Mode==PlayMode.Practice?"PRACTICE":"KNOCKOUT";
@@ -20,21 +21,46 @@ namespace TumbleCircuit
             if(toast)toast.transform.parent.gameObject.SetActive(false);
             var background=Rect(page,0,0,1600,900,"Results backdrop").gameObject.AddComponent<LobbyPanel>();
             background.Top=new Color(.15f,.54f,.80f);background.Bottom=new Color(.21f,.23f,.57f);background.BorderWidth=0;background.Radius=0;background.raycastTarget=false;
-            for(int i=0;i<18;i++) {
-                float x=40+i*43,y=200+(i*137)%520;
-                var spark=Box(page,x,y,i%2==0?11:7,i%2==0?20:11,celebration?(i%3==0?lobbyYellow:i%3==1?mint:new Color(1,.54f,.75f)):new Color(.4f,.67f,.84f,.35f));
-                spark.localRotation=Quaternion.Euler(0,0,i*47%90-45);spark.name="Result decoration";
+            // The scene lives on the backdrop so Clear() takes it down with the page.
+            resultScene=background.gameObject.AddComponent<ResultScene>();resultScene.Celebration=celebration;resultScene.Reduced=game.Profile.reducedMotion;
+            // Confetti for a celebration, drifting petals otherwise; both sit behind every panel.
+            int pieces=celebration?26:14;
+            for(int i=0;i<pieces;i++) {
+                float x=40+(i*173)%1520,y=(i*137)%900;
+                var spark=celebration?Box(page,x,y,i%2==0?11:7,i%2==0?20:11,i%5==0?lobbyYellow:i%5==1?mint:i%5==2?orange:i%5==3?cream:lobbyPurple)
+                    :Box(page,x,y,14,18,new Color(cream.r,cream.g,cream.b,.30f));
+                spark.localRotation=Quaternion.Euler(0,0,i*47%90-45);spark.name="Result decoration";resultScene.Confetti(spark);
             }
             LobbyText(page,title,65,40,1070,84,62,TextAnchor.MiddleLeft,tint:celebration?lobbyYellow:Color.white);
             var sub=LobbyText(page,subtitle,70,124,1060,52,25,TextAnchor.MiddleLeft);sub.resizeTextForBestFit=true;sub.resizeTextMinSize=18;sub.resizeTextMaxSize=25;
             var badge=LobbyPlate(page,1208,51,325,65,lobbyPurple,"Result mode");LobbyText(badge,ResultMode(),5,4,315,56,26);
         }
+        // A soft disc of light behind a subject. Decorative only: never a raycast target.
+        LobbyPanel StageGlow(Transform parent,float x,float y,float w,float h,Color color,float alpha,string name)
+        {
+            var glow=Rect(parent,x,y,w,h,name).gameObject.AddComponent<LobbyPanel>();
+            glow.Top=new Color(color.r,color.g,color.b,alpha);glow.Bottom=new Color(color.r,color.g,color.b,alpha*.15f);
+            glow.BorderWidth=0;glow.Radius=Mathf.Min(w,h)*.5f;glow.raycastTarget=false;
+            if(resultScene)resultScene.Glow(glow);
+            return glow;
+        }
+        // The one obvious thing to do next: the existing action, lit from behind so it reads
+        // first. The button itself is unchanged, including its name and its handler.
+        Button NextAction(string title,float x,float y,float w,float h,Color color,Action action,int size)
+        {
+            StageGlow(page,x-12,y-10,w+24,h+26,lobbyYellow,.38f,"Next action glow").Radius=34;
+            return LobbyButton(page,title,x,y,w,h,color,action,size);
+        }
         void ResultPortrait(int id,bool happy,string caption)
         {
+            // Portrait and glow share one square: the RenderTexture is square, and a RawImage
+            // has no aspect preservation, so any other shape would stretch the courier.
+            StageGlow(page,57,176,672,672,happy?lobbyYellow:lobbyBlue,happy?.30f:.24f,"Result stage glow");
             var image=Rect(page,57,176,672,672,"Result character portrait").gameObject.AddComponent<RawImage>();image.raycastTarget=false;
             int paint=Array.IndexOf(GameCatalog.PaintIds,game.OutfitFor(id)?.paint);
             var color=paint>=0?GameCatalog.Paints[paint]:GameCatalog.Paints[id==game.LocalPlayerId?game.AppearancePaint:Mathf.Abs(id)%GameCatalog.Paints.Length];
-            image.gameObject.AddComponent<ResultStage>().Show(image,game.OutfitFor(id),color,happy?CourierPose.Celebrate:CourierPose.Out,game.Profile.reducedMotion);
+            image.gameObject.AddComponent<ResultStage>().Show(image,game.OutfitFor(id),color,happy?CourierPose.Celebrate:CourierPose.Out,game.Profile.reducedMotion,true,true);
+            if(resultScene)resultScene.Pop(image.rectTransform);
             var label=LobbyPlate(page,113,701,560,63,lobbyBlue,"Result courier name");
             var text=LobbyText(label,caption,14,4,532,55,28);text.resizeTextForBestFit=true;text.resizeTextMinSize=18;text.resizeTextMaxSize=28;
         }
@@ -48,7 +74,7 @@ namespace TumbleCircuit
             RoundLineup();
             LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
             if(game.IsOnline)LobbyText(page,"NEXT ROUND…",820,809,715,70,25);
-            else LobbyButton(page,passed||game.Mode==PlayMode.GrandPrix?"NEXT ROUND":"SPECTATE NEXT",1045,808,490,70,lobbyYellow,game.NextRound,31);
+            else NextAction(passed||game.Mode==PlayMode.GrandPrix?"NEXT ROUND":"SPECTATE NEXT",1045,808,490,70,lobbyYellow,game.NextRound,31);
         }
         void RoundLineup()
         {
@@ -60,6 +86,9 @@ namespace TumbleCircuit
                 var runner=runners[i];bool local=runner.Id==game.LocalPlayerId;
                 var cell=Rect(page,80+i%columns*width,248+i/columns*height,width-10,height-12,"Round podium "+runner.Id);
                 float portrait=Mathf.Min(width-20,height-28);
+                // The local courier is the hero of the lineup: lit from behind, first in the cell so
+                // the pad, portrait and label all draw over it.
+                if(local)StageGlow(cell,-8,-16,width+6,height+20,runner.Qualified?lobbyYellow:lobbyBlue,.34f,"Local courier spotlight");
                 var pad=LobbyPlate(cell,10,height-48,width-30,25,runner.Qualified?new Color(.37f,.78f,.60f):new Color(.69f,.35f,.50f),"Podium pad");
                 if(local){pad.GetComponent<LobbyPanel>().Border=lobbyYellow;pad.GetComponent<LobbyPanel>().BorderWidth=3;}
                 var image=Rect(cell,(width-10-portrait)*.5f,0,portrait,portrait,"Courier portrait").gameObject.AddComponent<RawImage>();image.raycastTarget=false;
@@ -108,9 +137,9 @@ namespace TumbleCircuit
             LobbyButton(page,"HOME",65,811,305,66,lobbyBlue,game.GoHome,28);
             if(game.IsOnline) {
                 bool publicMatch=service?.Party?.visibility=="public";
-                LobbyButton(page,publicMatch?"PLAY AGAIN":"RETURN TO PARTY",1045,808,490,70,lobbyYellow,publicMatch?(Action)ReplayPublicMatch:ReturnToResultParty,30);
+                NextAction(publicMatch?"PLAY AGAIN":"RETURN TO PARTY",1045,808,490,70,lobbyYellow,publicMatch?(Action)ReplayPublicMatch:ReturnToResultParty,30);
             }
-            else LobbyButton(page,"PLAY AGAIN",1045,808,490,70,lobbyYellow,game.ReplayLocalMatch,33);
+            else NextAction("PLAY AGAIN",1045,808,490,70,lobbyYellow,game.ReplayLocalMatch,33);
         }
         void ReplayPublicMatch()
         {
@@ -143,7 +172,7 @@ namespace TumbleCircuit
             resultBoardPage=Mathf.Clamp(resultBoardPage,0,Mathf.Max(0,(ids.Length-1)/6));
             LobbyText(page,numbered?"FINAL SCOREBOARD":"FINAL ROUND COURIERS",818,196,716,55,33,TextAnchor.MiddleLeft,tint:lobbyYellow);
             ResultRows(ids,details,resultBoardPage,FinalStandings,numbered,true);
-            LobbyButton(page,"‹ BACK TO RESULTS",65,811,430,66,lobbyBlue,Podium,27);
+            NextAction("‹ BACK TO RESULTS",65,811,430,66,lobbyBlue,Podium,27);
         }
         void ReceiptMessage(string title,string detail)
         {

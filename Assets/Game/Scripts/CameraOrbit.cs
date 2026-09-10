@@ -25,6 +25,11 @@ namespace TumbleCircuit
             Yaw=yaw;Pitch=pitch;Distance=Mathf.Clamp(distance,minDistance,maxDistance);
         }
         public bool Adjusted => !Mathf.Approximately(Yaw,restYaw)||!Mathf.Approximately(Pitch,restPitch)||!Mathf.Approximately(Distance,restDistance);
+        // The authored rest heading. A turntable preview rotates the subject rather than
+        // orbiting a camera around it, so it mirrors the drag about this value instead of
+        // applying Yaw directly; see MatchDirector.ApplyShowcase.
+        public float RestYaw => restYaw;
+        public float Mirrored => Mathf.Repeat(2*restYaw-Yaw,360);
         // Only the first pointer to arrive owns the orbit. A second finger (the stick,
         // a button, a second drag) is ignored rather than fighting the first for the view.
         public bool Claim(int pointer)

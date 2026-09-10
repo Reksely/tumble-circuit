@@ -137,6 +137,7 @@ namespace TumbleCircuit.Services
         public async Task Rename(string name) { Profile=await Send<ServiceProfile>("PATCH","/v1/me",new NameRequest(name)); }
         public Task<CatalogResponse> Catalog() => Send<CatalogResponse>("GET","/v1/catalog");
         public Task<EventsResponse> Events() => Send<EventsResponse>("GET","/v1/events");
+        public Task<RotationResponse> Playlists() => Send<RotationResponse>("GET","/v1/playlists");
         public Task<PassResponse> Pass() => Send<PassResponse>("GET","/v1/pass");
         public Task<MissionsResponse> Missions() => Send<MissionsResponse>("GET","/v1/missions");
         public async Task UnlockPass(string season) {await Send<EmptyResponse>("POST","/v1/pass/unlock",new SeasonRequest(season));await RefreshProfile();}

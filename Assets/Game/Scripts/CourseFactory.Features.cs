@@ -27,12 +27,12 @@ namespace TumbleCircuit
                 IceLanding(course,0,197,14,20);CannonCrossing(course,-1,198,1.4f);
                 Landing(course,0,215,16,12);
             }
-            Arch(3,"DEPARTURES",GameCatalog.Cream);
+            Arch(3,Gate.Start);
             for(int i=0;i<course.Checkpoints.Count;i++) {
-                float z=course.Checkpoints[i];Arch(z,"CHECKPOINT "+(i+1),GameCatalog.Cream);
+                float z=course.Checkpoints[i];Arch(z,Gate.Checkpoint,i);
                 Zone(new Vector3(0,2,z),new Vector3(18,5,1.2f),i,false,false);
             }
-            Arch(course.FinishZ,"DELIVERED!",GameCatalog.Cream);
+            Arch(course.FinishZ,Gate.Finish,course.Checkpoints.Count);
             Zone(new Vector3(0,2,course.FinishZ),new Vector3(18,5,2),-1,true,false);
             for(int i=0;i<16;i++)WorldArt.Shape("Finish stripe",PrimitiveType.Cube,new Vector3(-7.5f+i,.055f,course.FinishZ-2),new Vector3(.95f,.04f,2),i%2==0?GameCatalog.Cream:GameCatalog.Ink,parent,false);
             DecorateFeatureRace(course);

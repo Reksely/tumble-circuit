@@ -94,7 +94,11 @@ namespace TumbleCircuit
             foreach(byte id in s.FinishOrder)Standings.Qualify(id);
             RaceApplyStage="runner-state";
             foreach(var state in s.Runners) {
-                var motor=replicas[state.Slot];motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
+                var motor=replicas[state.Slot];
+                // Seen from a client, a respawn is a position snap. Teleport() clears the emote on
+                // the authority; the replica must drop it here too or it keeps waving from its new spot.
+                if(!newRound&&Vector3.Distance(motor.transform.position,state.Position)>4&&motor.Visual)motor.Visual.GetComponent<CourierAnimation>()?.ClearEmote();
+                motor.ApplyReplica(state,newRound);Scores[state.Slot]=state.Score;
                 if(motor.Eliminated)Standings.Eliminate(motor.Id);
                 if((state.Flags&32)!=0)forfeited.Add(motor.Id);
             }

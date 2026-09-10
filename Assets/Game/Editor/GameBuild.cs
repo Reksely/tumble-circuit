@@ -38,6 +38,7 @@ namespace TumbleCircuit.Editor
                 iosKeychain.SetPlatformData(BuildTarget.iOS,"FrameworkDependencies","Foundation;Security");iosKeychain.SaveAndReimport();
             }
             PierRollerImport.Bake();
+            // Re-bakes the authored run cycle over the sheet's placeholder Run clip as its last step.
             CourierEmoteImport.Bake();
             var names = new[] { "CourierRobot", "CourierBuddy", "CourierMallowRound", "CourierExpression", "InflatableBumper", "CheckpointArch", "HexTrophy", "CaptainCap", "SignalCrown", "OrbitHeadphones", "ParcelPack", "TwinJetPack", "GardenRaceSet", "CloudHopSet", "GardenRaceSetSurround", "CloudHopSetSurround", "MeadowLobby", "PierSet", "BloomPickup", "PrismEmitter", "PetalTile", "SeedCannon", "SeedBomb", "TippingPlank" };
             foreach (string name in names)
@@ -100,7 +101,11 @@ namespace TumbleCircuit.Editor
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.iOS.targetOSVersionString = "15.0"; PlayerSettings.iOS.buildNumber = "1";
+            // Prepare deliberately does NOT set the iOS build number. It runs before every bake,
+            // playtest and desktop build, so stamping a literal here silently reset the recorded
+            // number (8 -> 1) whenever anyone imported an asset, and App Store Connect rejects a
+            // build number that goes backwards. Export IOS/Simulator set it from TC_BUILD_NUMBER.
+            PlayerSettings.iOS.targetOSVersionString = "15.0";
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

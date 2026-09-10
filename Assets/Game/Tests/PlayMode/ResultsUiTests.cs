@@ -39,6 +39,65 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t=>t.name=="Result portrait studio"));
             game.GoHome();yield return null;
         }
+        static readonly string[] Dressing={"Result decoration","Result stage glow","Next action glow","Result character portrait","Local courier spotlight"};
+        // Every decorative element of a result scene must let taps through to the next action.
+        static void AssertDressingIsPassive(params string[] required) {
+            var dressing=Object.FindObjectsByType<Graphic>(FindObjectsSortMode.None).Where(g=>Dressing.Contains(g.name)).ToArray();
+            Assert.IsNotEmpty(dressing);
+            foreach(string name in required)Assert.IsTrue(dressing.Any(g=>g.name==name),name+" must be part of the scene.");
+            foreach(var graphic in dressing)Assert.IsFalse(graphic.raycastTarget,graphic.name+" must never intercept the next action.");
+        }
+        static void AssertNextAction(string title) {
+            var button=Button(title);Assert.IsTrue(button.interactable);Assert.IsTrue(button.targetGraphic.raycastTarget);
+            var glow=Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Single(t=>t.name=="Next action glow");
+            Assert.AreEqual(button.transform.parent,glow.parent);
+            Assert.Less(glow.GetSiblingIndex(),button.transform.GetSiblingIndex(),"The glow draws under the button, never over it.");
+        }
+        [UnityTest] public IEnumerator PodiumStagesTheWinnerSceneWithAnUnblockedNextAction() {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Podium scene test").AddComponent<MatchDirector>();yield return null;
+            yield return Begin(game,PlayMode.Practice,0,3,1);
+            foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
+            yield return null;Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.IsTrue(Text("PRACTICE COMPLETE"));
+            var stage=Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None).Single();
+            Assert.IsTrue(stage.Staged);Assert.IsTrue(stage.Celebration,"A podium with a winner is a celebration scene.");
+            Assert.IsNotEmpty(Object.FindObjectsByType<ResultScene>(FindObjectsSortMode.None));
+            AssertDressingIsPassive("Result decoration","Result stage glow","Result character portrait");
+            AssertNextAction("PLAY AGAIN");
+            Assert.IsNotNull(Button("VIEW STANDINGS"));Assert.IsNotNull(Button("HOME"));
+            yield return null;yield return null;
+            Assert.AreEqual(1,Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None).Length,"The scene never spawns extra portraits while it plays.");
+            game.GoHome();yield return null;
+            Assert.IsEmpty(Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None));
+            Assert.IsFalse(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Any(t=>t.name=="Result portrait studio"));
+        }
+        [UnityTest] public IEnumerator EliminatedCourierGetsTheSoftSceneAndTheRoundBoardStaysPortraitFree() {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Elimination scene test").AddComponent<MatchDirector>();yield return null;
+            yield return Begin(game,PlayMode.Practice,0,3,1);
+            foreach(var runner in game.Runners.Where(r=>r.Id!=game.LocalPlayerId).ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
+            typeof(MatchDirector).GetMethod("EndRound",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(game,null);yield return null;
+            Assert.AreEqual(MatchPhase.Podium,game.Phase);Assert.AreNotEqual(game.LocalPlayerId,game.Winner);Assert.IsTrue(Text("ELIMINATED"));
+            Button("VIEW STANDINGS").onClick.Invoke();yield return null;
+            var stage=Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None).Single();
+            Assert.IsTrue(stage.Staged);Assert.IsFalse(stage.Celebration,"The standings board shows the local courier's own, softer scene.");
+            AssertDressingIsPassive("Result stage glow","Result character portrait");
+            AssertNextAction("‹ BACK TO RESULTS");
+            game.GoHome();yield return null;
+            Assert.IsEmpty(Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None));
+        }
+        [UnityTest] public IEnumerator RoundBoardSpotlightsTheLocalCourierWithoutALivePortrait() {
+            var game=MatchDirector.Instance;if(!game)game=new GameObject("Round board scene test").AddComponent<MatchDirector>();yield return null;
+            yield return Begin(game,PlayMode.GrandPrix,0,5,2);
+            foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
+            Assert.AreEqual(MatchPhase.RoundResults,game.Phase);
+            // The lineup is the scene here: the local courier is lit, the page is dressed, and
+            // there is still no live portrait on the round board.
+            Assert.IsEmpty(Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None));
+            Assert.IsNotEmpty(Object.FindObjectsByType<ResultScene>(FindObjectsSortMode.None));
+            AssertDressingIsPassive("Result decoration","Local courier spotlight");
+            Assert.AreEqual(1,Object.FindObjectsByType<Graphic>(FindObjectsSortMode.None).Count(g=>g.name=="Local courier spotlight"));
+            AssertNextAction("NEXT ROUND");
+            game.GoHome();yield return null;
+        }
         [UnityTest] public IEnumerator ReplayKeepsOriginalRouteAndRosterAndLocalResultsNeverShowRewards() {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Replay test").AddComponent<MatchDirector>();yield return null;
             yield return Begin(game,PlayMode.GrandPrix,1,3,2);

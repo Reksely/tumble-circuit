@@ -9,11 +9,12 @@ namespace TumbleCircuit
 {
     public sealed partial class GameHud
     {
-        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby, Friends, Missions, Pass }
+        enum ServicePage { None, Club, Party, Garage, Events, Playlist, Lobby, Friends, Missions, Pass, Play }
         ServicePage servicePage;
         GameServiceClient service;
         CatalogResponse serviceCatalog;
         EventsResponse serviceEvents;
+        RotationResponse rotation;
         bool serviceBusy, polling, destroyed, joiningRace;
         int navigationVersion, rosterPage, serviceActionVersion;
         float nextPoll, nextHeartbeat;
@@ -129,6 +130,7 @@ namespace TumbleCircuit
                 case "INSUFFICIENT_BOLTS": return "You need more bolts for that cosmetic.";
                 case "SKIN_LOCKED": return "Keep playing to unlock this skin.";
                 case "EVENT_NOT_AVAILABLE": return "That event has ended. Choose another event.";
+                case "MODE_NOT_IN_ROTATION": return "Today's lineup changed. Pick a mode from the new lineup.";
                 case "REWARD_LOCKED": return "Keep playing to unlock this reward.";
                 case "PASS_REQUIRED": return "Unlock the premium pass to claim this reward.";
                 case "SEASON_CHANGED": case "MISSION_EXPIRED": return "The rewards have refreshed. Open this page again.";
@@ -176,9 +178,22 @@ namespace TumbleCircuit
         async Task LoadEvents()
         {
             serviceEvents=await service.Events();
-            if (!DateTime.TryParse(serviceEvents.serverTime,null,System.Globalization.DateTimeStyles.RoundtripKind,out eventServerTime))
+            AnchorServerClock(serviceEvents.serverTime);
+        }
+        // Every countdown ticks from the last server time seen, so device clocks never disagree with the service.
+        void AnchorServerClock(string serverTime)
+        {
+            if (!DateTime.TryParse(serverTime,null,System.Globalization.DateTimeStyles.RoundtripKind,out eventServerTime))
                 throw new ServiceException("INVALID_SERVICE_RESPONSE",0);
             eventServerTime=eventServerTime.ToUniversalTime(); eventsReceivedAt=Time.realtimeSinceStartupAsDouble;
+        }
+        DateTime ServerNow()=>eventServerTime.AddSeconds(Time.realtimeSinceStartupAsDouble-eventsReceivedAt);
+        async Task LoadRotation()
+        {
+            rotation=await service.Playlists();
+            AnchorServerClock(rotation.serverTime);
+            // Yesterday's pick may have rotated out. Classic leads every lineup, so it is always safe.
+            if(Array.IndexOf(onlineModes,lobbyMode)>=0&&!Lineup().Any(m=>m.key==QueueKey(lobbyMode)))lobbyMode=LobbyMode.Classic;
         }
         void OpenEvents() => ServiceAction(async()=>{await LoadEvents();serviceCatalog=await service.Catalog();},EventsScreen);
         // Backgrounding freezes unscaled time, so the poll and heartbeat gates resume
@@ -190,7 +205,10 @@ namespace TumbleCircuit
         {
             TickSocial();TickPublicQueue();
             if(servicePage==ServicePage.Lobby)RefreshLobbyData();
-            if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) EventsScreen();
+            if(servicePage==ServicePage.Play)TickPlay();
+            if(servicePage==ServicePage.Events)TickEvents();
+            // An event edge is usually the daily reset: fetch the new set rather than redraw the old one.
+            if (!serviceBusy && servicePage==ServicePage.Events && Time.realtimeSinceStartupAsDouble>=nextEventBoundary) {nextEventBoundary=double.PositiveInfinity;OpenEvents();}
             if(service==null||service.Party==null||serviceBusy||polling||Time.unscaledTime<nextPoll) return;
             polling=true;nextPoll=Time.unscaledTime+(service.Party.state=="allocating"?.5f:2);
             try {

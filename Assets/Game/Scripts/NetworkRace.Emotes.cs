@@ -39,9 +39,20 @@ namespace TumbleCircuit.Online
         {
             if(IsServer || !welcomed || sender != NetworkManager.ServerClientId || reader.Length != 3) return;
             reader.ReadValueSafe(out byte round); reader.ReadValueSafe(out byte slot); reader.ReadValueSafe(out byte value);
-            if(round != game.RoundNumber || !CourierEmoteLibrary.IsPlayerEmote((CourierEmote)value)) return;
+            if(round != game.RoundNumber) return;
+            PresentEmote(slot, (CourierEmote)value);
+        }
+        // Every courier on a client is a replica, the local player's included, so this is the
+        // one place an accepted emote becomes visible. Nothing plays speculatively: the server's
+        // broadcast is what starts the performance on every screen, at the same moment.
+        public bool PresentEmote(int slot, CourierEmote emote)
+        {
+            if(!CourierEmoteLibrary.IsPlayerEmote(emote)) return false;
             var runner = game.Runners.FirstOrDefault(r => r.Id == slot);
-            if(runner && runner.Active) runner.Visual?.GetComponent<CourierAnimation>()?.PlayEmote((CourierEmote)value);
+            if(!runner || !runner.Active) return false;
+            var animation = runner.Visual ? runner.Visual.GetComponent<CourierAnimation>() : null;
+            if(!animation) return false;
+            animation.PlayEmote(emote); return true;
         }
     }
 }

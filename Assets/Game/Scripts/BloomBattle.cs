@@ -40,7 +40,12 @@ namespace TumbleCircuit
                 WorldArt.Shape("Block arena floor",PrimitiveType.Cube,new Vector3(0,-.12f,0),new Vector3(16,.3f,18),MatchDirector.TeamColors[team],court);
                 PondGarden.ApplyArena(court);
                 foreach(int edge in new[]{-1,1})WorldArt.Shape("Team border",PrimitiveType.Cube,new Vector3(edge*8.05f,.02f,0),new Vector3(.14f,.08f,18),MatchDirector.TeamColors[team],court,false);
-                WorldArt.Sign("TEAM "+MatchDirector.TeamName(team),Origin(team)+new Vector3(0,5.3f,12),.28f,transform,MatchDirector.TeamColors[team],14,.9f);
+                // A side is read from its colour, not from the word "TEAM" hanging over the court.
+                // Same position and footprint the sign had, as a banner: cream backing so the team
+                // colour reads against the sky, and no collider so it never blocks a bloom or a jump.
+                var banner=Origin(team)+new Vector3(0,5.3f,12);
+                WorldArt.Shape("Team banner backing",PrimitiveType.Cube,banner,new Vector3(6.4f,1.2f,.16f),GameCatalog.Cream,transform,false);
+                WorldArt.Shape("Team banner",PrimitiveType.Cube,banner+new Vector3(0,0,-.1f),new Vector3(5.7f,.74f,.12f),MatchDirector.TeamColors[team],transform,false);
                 courts[team]=court.gameObject.AddComponent<BlockDashArena>();courts[team].Initialize(match,false,team);
                 revival[team]=court.gameObject.AddComponent<TeamSurvival>();revival[team].Initialize(match,team,Origin(team));
                 sides[team].AttackPoint=Origin(team)+new Vector3(0,.2f,6);

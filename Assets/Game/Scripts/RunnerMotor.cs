@@ -77,10 +77,18 @@ namespace TumbleCircuit
             if(!Active){command=default;Velocity=Vector3.zero;}
         }
         public void SetArenaVisible(bool visible){if(arenaVisible==visible)return;arenaVisible=visible;RefreshParticipation();}
+        static readonly string[] BotStems = { "Noodle", "Zippy", "Rivet", "Pixel", "Boop", "Mochi", "Sprocket", "Pebble",
+            "Comet", "Waffle", "Orbit", "Pogo", "Toast", "Biscuit", "Copper", "Bleep" };
+        static readonly string[] BotTails = { "bop", "zoom", "pip", "roll", "dash", "wisp", "jam", "hop", "puff", "byte", "snap", "fizz", "dot" };
+        // Derived from the slot id alone, with no randomness: the authority and every replica
+        // build the same handle locally, so a name never has to travel in the snapshot. The two
+        // list lengths are coprime and the tail advances seven at a time, so a full 32-courier
+        // field gets 32 different names instead of the old 16-name list repeating twice.
         static string BotName(int id)
         {
-            string[] names = { "Noodle", "Zippy", "Rivet", "Pixel", "Boop", "Mochi", "Sprocket", "Pebble", "Comet", "Waffle", "Orbit", "Pogo", "Toast", "Biscuit", "Copper", "Bleep" };
-            return names[(id - 1 + names.Length) % names.Length];
+            int stem = ((id - 1) % BotStems.Length + BotStems.Length) % BotStems.Length;
+            int tail = ((id * 7) % BotTails.Length + BotTails.Length) % BotTails.Length;
+            return BotStems[stem] + BotTails[tail];
         }
         public void SetCommand(RunnerCommand input) {
             if(float.IsNaN(input.Move.x)||float.IsNaN(input.Move.y)||float.IsInfinity(input.Move.x)||float.IsInfinity(input.Move.y)) input.Move=Vector2.zero;

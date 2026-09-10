@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { ensure, transaction, type DB } from './db.js';
-import { publicPlaylist, publicWaitMs, playlistCapacity, fitPlaylist, type PublicMode, poolCapacity, drawPools, releasedMap } from './playlists.js';
+import { publicPlaylist, publicWaitMs, playlistCapacity, fitPlaylist, type PublicMode, poolCapacity, drawPools, releasedMap, rotationView } from './playlists.js';
 
 export interface LobbyOptions {
   mode: 'knockout' | 'grand_prix' | 'teams' | 'endless'; maxPlayers: number;
@@ -11,6 +11,7 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCode = () => Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
 // These are roster slots, including bots reserved for the imminent launch.
 // A real arrival replaces a reserved bot; this never claims another human joined.
+const sameRoute=(a:number[],b:number[])=>a.length===b.length&&a.every((id,i)=>id===b[i]);
 export function queuedSlots(room: {visibility:string;bot_fill:boolean;state:string;max_players:number;created_at:string|Date}, humans:number, now=Date.now()) {
   if(room.visibility!=='public'||!room.bot_fill)return humans;
   const progress=room.state==='waiting'?Math.max(0,Math.min(1,(now-new Date(room.created_at).getTime())/publicWaitMs)):1;
@@ -18,7 +19,9 @@ export function queuedSlots(room: {visibility:string;bot_fill:boolean;state:stri
 }
 export class Lobbies {
   private maintenanceAfter: string | null = null;
-  constructor(readonly pool: pg.Pool) {}
+  // queueAnyMode lets a fixture exercise every public mode on any date; production
+  // leaves it off so Solo Play only admits the day's rotation.
+  constructor(readonly pool: pg.Pool, readonly queueAnyMode = false) {}
   async view(db: DB, id: string, player: string) {
     ensure((await db.query('SELECT 1 FROM lobby_members WHERE lobby_id=$1 AND player_id=$2', [id, player])).rowCount, 403, 'NOT_IN_PARTY');
     const { rows } = await db.query('SELECT * FROM lobbies WHERE id=$1', [id]);
@@ -128,6 +131,10 @@ export class Lobbies {
         }
         await this.removeMember(db,player,existing);
       }
+      // A pending queue above resumes even after midnight; only a fresh entry is held to
+      // today's lineup, and the room it opens plays that lineup's fixed route.
+      const rotated=mode==='event'?undefined:(await rotationView(db)).modes.find(m=>m.key===mode);
+      ensure(rotated||mode==='event'||this.queueAnyMode,409,'MODE_NOT_IN_ROTATION');
       let eventOptions: LobbyOptions | undefined;
       if(mode==='event') {
         const event=(await db.query('SELECT playlist FROM events WHERE id=$1 AND starts_at<=now() AND ends_at>now()',[eventId])).rows[0];
@@ -140,9 +147,14 @@ export class Lobbies {
       const { rows } = await db.query(`SELECT l.id,l.mode,l.team_count,l.max_players,l.playlist FROM lobbies l WHERE visibility='public' AND state='waiting'
         AND queue_key=$1 AND (SELECT count(*) FROM lobby_members m WHERE m.lobby_id=l.id)<l.max_players ORDER BY l.created_at FOR UPDATE`,[queueKey]);
       // Older waiting rooms may predate the map limits; do not add players to them.
-      const room=rows.find(r=>r.max_players<=playlistCapacity(r.mode,r.playlist));
+      // A waiting room also outlives the day it opened, and queue_key carries no date, so a room
+      // seeded before midnight would otherwise keep collecting today's entrants into yesterday's
+      // route. A fresh join therefore only reuses a room already playing today's lineup; a player
+      // already queued resumes their own room above, even across midnight.
+      const room=rows.find(r=>r.max_players<=playlistCapacity(r.mode,r.playlist)
+        &&(!rotated||sameRoute(r.playlist,rotated.playlist)));
       if (!room) {
-        const options=eventOptions??publicPlaylist(mode as PublicMode);
+        const options=eventOptions??rotated??publicPlaylist(mode as PublicMode);
         const id = await this.createRow(db, player, options, 'public');
         await db.query('UPDATE lobbies SET queue_key=$2 WHERE id=$1',[id,queueKey]);
         return this.view(db, id, player);

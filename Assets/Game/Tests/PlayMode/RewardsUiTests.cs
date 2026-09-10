@@ -65,7 +65,11 @@ namespace TumbleCircuit.Tests
                     Capture(game,"events");Assert.AreEqual(2,UnityEngine.Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(p=>p.name.StartsWith("Event event")));
                     Button("›").onClick.Invoke();yield return null;Assert.IsNotNull(GameObject.Find("Event event3"));
                     Show(hud,"ModeHub");yield return null;Capture(game,"modes");
-                    foreach(string title in new[]{"CLASSIC","TEAMS","GRAND PRIX","ENDLESS BLOCKS","SURVIVAL","BLOOM BATTLE"})Assert.IsNotNull(Button(title));
+                    // Play is a curated daily lineup now, not the whole mode list: without a
+                    // server the everyday set is shown, led by Classic, and the open-ended
+                    // routes sit below it as secondary choices, not as peers of the cards.
+                    foreach(string title in new[]{"CLASSIC","TEAMS","SURVIVAL","GRAND PRIX"})Assert.IsNotNull(Button(title));
+                    foreach(string title in new[]{"PRACTICE","CUSTOM PARTY","EVENTS"})Assert.IsNotNull(Button(title));
                 }finally{Set(hud,"service",previous);Set(hud,"serviceBusy",false);game.GoHome();}
             }
             yield return null;

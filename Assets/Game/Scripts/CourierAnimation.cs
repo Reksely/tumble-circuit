@@ -64,21 +64,31 @@ namespace TumbleCircuit
             float blink=blinkTime<.18f?1-Mathf.Sin(blinkTime/.18f*Mathf.PI)*.96f:1;
             RenderPose(pose,speed,clock,blink,impact,reduced,dt);
         }
+        // The authored run cycle is a whole second of Blender time at 24fps. Playback follows
+        // ground speed so the feet keep pace with the course instead of running at a fixed rate,
+        // with a floor so a slow walk still reads as walking rather than sliding.
+        public const float RunTopCadence=1.45f;
+        public static float RunCadence(float pace)=>Mathf.Clamp(pace*RunTopCadence,.4f,RunTopCadence);
         public void RenderPose(CourierPose pose,float speed,float time,float blink=1,float landing=0,bool reduced=false,float smoothing=1)
         {
             Initialize();CurrentPose=pose;
-            float pace=Mathf.Clamp01(speed/8.6f),stride=Mathf.Sin(time*15)*pace;
+            float pace=Mathf.Clamp01(speed/8.6f);
+            // One turn of the authored cycle. Everything that swings with the run reads its phase
+            // from here, so the procedural swing underneath the clip cannot beat against it.
+            float phase=time*RunCadence(pace),stride=Mathf.Sin(phase*Mathf.PI*2)*pace;
             float foot=pose==CourierPose.Run?stride*32:pose==CourierPose.Jump?-18:pose==CourierPose.Dive?30:0;
             float hand=pose==CourierPose.Run?-stride*20:0;
             float spread=pose==CourierPose.Jump||pose==CourierPose.Fall?34:pose==CourierPose.Celebrate?65:pose==CourierPose.Dive?20:8;
             leftFoot?.Pose(foot,0);rightFoot?.Pose(pose==CourierPose.Run?-foot:foot,0);
             leftHand?.Pose(hand,spread);rightHand?.Pose(-hand,-spread);
             if(pose==CourierPose.Idle&&!reduced&&time%9<1.25f)rightHand?.Pose(Mathf.Sin(time*20)*18,-58);
-            float squash=pose==CourierPose.Jump?1.055f:pose==CourierPose.Dive?.93f:pose==CourierPose.Run?1-Mathf.Abs(stride)*.035f:1+Mathf.Sin(time*2)*.009f;
+            // Running no longer squashes: the stride-driven squash widened the body on every step,
+            // which read as the courier pumping wider as it ran. Landing impact still squashes.
+            float squash=pose==CourierPose.Jump?1.055f:pose==CourierPose.Dive?.93f:pose==CourierPose.Run?1:1+Mathf.Sin(time*2)*.009f;
             squash-=Mathf.Clamp01(landing)*.07f;
             float tilt=pose==CourierPose.Dive?30:pose==CourierPose.Run?7*pace:pose==CourierPose.Stunned?-15:0;
             float roll=pose==CourierPose.Stunned?Mathf.Sin(time*24)*14:pose==CourierPose.Celebrate?Mathf.Sin(time*5)*5:pose==CourierPose.Out?5:0;
-            float bob=pose==CourierPose.Run?Mathf.Abs(stride)*.065f:pose==CourierPose.Celebrate?Mathf.Abs(Mathf.Sin(time*5))*.13f:pose==CourierPose.Idle?Mathf.Sin(time*2)*.012f:0;
+            float bob=pose==CourierPose.Celebrate?Mathf.Abs(Mathf.Sin(time*5))*.13f:pose==CourierPose.Idle?Mathf.Sin(time*2)*.012f:0;
             if(reduced){squash=1;tilt=0;roll=0;bob=0;}
             float blend=1-Mathf.Exp(-Mathf.Max(0,smoothing)*16);
             blendTilt=Mathf.Lerp(blendTilt,tilt,blend);blendRoll=Mathf.Lerp(blendRoll,roll,blend);
@@ -90,7 +100,12 @@ namespace TumbleCircuit
             else if(pose==CourierPose.Celebrate)openness*=.86f;
             foreach(var lid in lids){lid.Pivot.localScale=Vector3.Scale(lid.Scale,new Vector3(1,openness,1));if(lid.Glint)lid.Glint.enabled=openness>.3f;}
             ApplyAuthoredEmote(pose,time,reduced,pace);
-            RenderExpression(pose,time,pace,landing,reduced,smoothing);
+            // The authored cycle keys only the four limb pivots, so its body track is flat and
+            // would lerp any earlier lift back out. The run's vertical bounce is therefore added
+            // after the clip, restrained, and phase-locked to the two foot contacts per cycle.
+            if(pose==CourierPose.Run&&!reduced)
+                transform.localPosition+=Vector3.up*(Mathf.Abs(Mathf.Sin(phase*Mathf.PI*2))*.026f*pace);
+            RenderExpression(pose,time,phase,pace,landing,reduced,smoothing);
         }
     }
 }
