@@ -72,6 +72,15 @@ export class Matches {
         await credit(db, p.playerId, 'match:' + id, 20 + (p.finished ? 25 : 0) + (p.place === 1 && p.finished ? 80 : 0),
           50 + (p.finished ? 60 : 0) + (p.place === 1 && p.finished ? 120 : 0));
         await db.query('UPDATE players SET matches=matches+1,wins=wins+$2 WHERE id=$1', [p.playerId, p.place === 1 && p.finished ? 1 : 0]);
+        // Complete skins used to be granted only when the wardrobe was opened, so a player
+        // who qualified for one and never looked never actually owned it. Award them here,
+        // against the totals this match just wrote. The inventory primary key makes the
+        // insert idempotent, so a replayed settlement cannot double-grant.
+        await db.query(`INSERT INTO inventory(player_id,cosmetic_id)
+          SELECT $1,c.id FROM cosmetics c, players p
+           WHERE p.id=$1 AND c.unlock_metric IS NOT NULL
+             AND CASE c.unlock_metric WHEN 'matches' THEN p.matches WHEN 'wins' THEN p.wins ELSE p.xp END >= c.unlock_target
+          ON CONFLICT DO NOTHING`, [p.playerId]);
         await db.query(`INSERT INTO event_progress(player_id,event_id,progress)
           SELECT $1,e.id,CASE e.metric WHEN 'matches' THEN 1 WHEN 'finishes' THEN $2 ELSE $3 END FROM events e
           WHERE e.starts_at<=$4 AND e.ends_at>now() AND e.playlist=$5::jsonb

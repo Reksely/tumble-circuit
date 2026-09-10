@@ -80,6 +80,21 @@ namespace TumbleCircuit
             var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>(); r.SetParent(parent, false);
             r.anchorMin = r.anchorMax = new Vector2(0, 1); r.pivot = new Vector2(0, 1); r.anchoredPosition = new Vector2(x, -y); r.sizeDelta = new Vector2(w, h); return r;
         }
+        // Box() deliberately disables raycasts so panels never swallow input, which makes
+        // it the wrong base for a gesture surface. This builds the one element that must
+        // receive pointers: fully transparent, stretched over the whole canvas, and added
+        // before any control so uGUI hands a gesture to a control whenever one is on top.
+        OrbitSurface OrbitLayer(Transform parent, string name, CameraOrbit orbit)
+        {
+            var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            r.SetParent(parent, false);
+            r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one;
+            r.pivot = new Vector2(.5f, .5f); r.anchoredPosition = Vector2.zero; r.sizeDelta = Vector2.zero;
+            var image = r.gameObject.AddComponent<Image>();
+            image.color = new Color(0, 0, 0, 0); image.raycastTarget = true;
+            r.SetAsFirstSibling();
+            var surface = r.gameObject.AddComponent<OrbitSurface>(); surface.Orbit = orbit; return surface;
+        }
         RectTransform Box(Transform parent, float x, float y, float w, float h, Color c)
         {
             var r = Rect(parent, x, y, w, h, "Panel"); var image = r.gameObject.AddComponent<RoundedPanel>(); image.Radius=(w>=1500||h<=12)?0:20; image.color = c; image.raycastTarget = false; return r;
@@ -157,15 +172,29 @@ namespace TumbleCircuit
             }
             LobbyButton(page,"TRY SKYPORT",1055,785,485,70,lobbyYellow,()=>game.StartMatch(PlayMode.Practice,0,0),30);
         }
+        // Four steps rather than a slider: quicker to hit on a phone and impossible to
+        // leave stranded at an inaudible value.
+        static string VolumeLabel(float value)=>value<=0?"OFF":value<.45f?"LOW":value<.8f?"MEDIUM":"FULL";
+        static float StepVolume(float value)=>value<=0?.35f:value<.45f?.7f:value<.8f?1f:0f;
+        void ApplyVolumes()
+        {
+            game.Sound.SetVolume(game.MusicVolume,game.EffectVolume);
+            game.Profile.sound=Mathf.Max(game.MusicVolume,game.EffectVolume);
+            ProfileStore.Save(game.Profile);
+        }
         public void Settings()
         {
             PartyHeader("SETTINGS",Home);
-            LobbyText(page,"SOUND",250,220,660,70,32,TextAnchor.MiddleLeft);
-            LobbyButton(page,game.Profile.sound>0?"ON":"OFF",1040,220,300,70,lobbyBlue,()=>{game.Profile.sound=game.Profile.sound>0?0:.7f;game.Sound.SetVolume(game.Profile.sound);ProfileStore.Save(game.Profile);Settings();});
-            LobbyText(page,"REDUCED CAMERA MOTION",250,340,740,70,32,TextAnchor.MiddleLeft);
-            LobbyButton(page,game.Profile.reducedMotion?"ON":"OFF",1040,340,300,70,lobbyBlue,()=>{game.Profile.reducedMotion=!game.Profile.reducedMotion;ProfileStore.Save(game.Profile);Settings();});
-            LobbyText(page,"TOUCH CONTROLS",250,460,660,70,32,TextAnchor.MiddleLeft);
-            LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,460,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
+            LobbyText(page,"MUSIC",250,190,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,VolumeLabel(game.MusicVolume),1040,190,300,70,lobbyBlue,()=>{
+                game.Profile.musicVolume=StepVolume(game.MusicVolume);ApplyVolumes();Settings();});
+            LobbyText(page,"SOUND EFFECTS",250,300,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,VolumeLabel(game.EffectVolume),1040,300,300,70,lobbyBlue,()=>{
+                game.Profile.effectVolume=StepVolume(game.EffectVolume);ApplyVolumes();Settings();});
+            LobbyText(page,"REDUCED CAMERA MOTION",250,410,740,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,game.Profile.reducedMotion?"ON":"OFF",1040,410,300,70,lobbyBlue,()=>{game.Profile.reducedMotion=!game.Profile.reducedMotion;ProfileStore.Save(game.Profile);Settings();});
+            LobbyText(page,"TOUCH CONTROLS",250,520,660,70,32,TextAnchor.MiddleLeft);
+            LobbyButton(page,previewTouchControls?"PREVIEW":"AUTO",1040,520,300,70,lobbyBlue,()=>{previewTouchControls=!previewTouchControls;Settings();});
             LobbyButton(page,"ACCOUNT",255,665,530,80,lobbyBlue,OpenAccount,30);
             LobbyButton(page,"HOW TO PLAY",815,665,530,80,lobbyYellow,Tutorial,30);
         }
@@ -202,6 +231,28 @@ namespace TumbleCircuit
             LobbyButton(modal,"RESUME",45,185,580,74,lobbyYellow,Pause,34);
             LobbyButton(modal,"LEAVE MATCH",45,289,580,66,lobbyPurple,LeaveCurrentMatch,29);
         }
+        Text outcomeText; float outcomeUntil;
+        // One word, briefly, over the celebration. Deliberately not a banner with a
+        // paragraph in it: the courier's own performance carries the moment.
+        public void ShowOutcome(bool qualified)
+        {
+            if (!safe) return;
+            if (!outcomeText) {
+                var holder = Rect(safe, 300, 250, 1000, 150, "Outcome");
+                outcomeText = Label(holder, "", 0, 0, 1000, 150, 96, Color.white, TextAnchor.MiddleCenter);
+            }
+            outcomeText.text = qualified ? "QUALIFIED" : "ELIMINATED";
+            outcomeText.color = qualified ? new Color(.55f, .93f, .62f) : new Color(1, .58f, .58f);
+            outcomeUntil = Time.unscaledTime + 2.4f;
+            outcomeText.transform.parent.gameObject.SetActive(true);
+        }
+        void UpdateOutcome()
+        {
+            if (!outcomeText || !outcomeText.transform.parent.gameObject.activeSelf) return;
+            float left = outcomeUntil - Time.unscaledTime;
+            if (left <= 0) { outcomeText.transform.parent.gameObject.SetActive(false); return; }
+            var colour = outcomeText.color; colour.a = Mathf.Clamp01(left / .6f); outcomeText.color = colour;
+        }
         public void Toast(string text, float seconds = 2.6f)
         {
             if (!toast) return; toast.text = text; toastUntil = Time.unscaledTime + seconds; toast.transform.parent.gameObject.SetActive(true);
@@ -228,6 +279,7 @@ namespace TumbleCircuit
             if (!safe) return;
             if (Screen.safeArea != lastSafe || safe.rect.size != lastCanvasSize || page.localScale.x == 0) UpdateSafe();
             if (toast && Time.unscaledTime > toastUntil) toast.transform.parent.gameObject.SetActive(false);
+            UpdateOutcome();
             UpdateRace();
         }
     }

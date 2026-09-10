@@ -38,6 +38,8 @@ namespace TumbleCircuit
         public bool IsLocalHuman => !IsBot && match && Id==match.LocalPlayerId;
         public bool IsBreaking => Stun<=0&&(diveTime>0||dashBurst>0);
         public bool IsDiving=>replica?replicaDiving:diveTime>0;
+        // Tuned together: distance carried by a dive is roughly DiveBoost^2 / (2*DiveDecay).
+        public const float DiveBoost = 9.5f, DiveDecay = 14f;
         float dashBurst;
         public bool Active => !Qualified && !Eliminated;
         public float Progress => transform.position.z;
@@ -111,8 +113,13 @@ namespace TumbleCircuit
                 else if (hasDived && vertical < 0) jumpBuffer = .14f;
                 else if (!hasDived && airTime >= .12f && Stun <= 0)
                 {
+                    // The dive, not the jump, was the excessive horizontal travel: a running
+                    // jump carries ~6.4 units, and the old dive added ~5.3 more on top. The
+                    // widest gap any course actually asks for is ~5.5 (course 2, z 118->131),
+                    // so the plain arc is deliberately untouched and only the boost is cut,
+                    // to about 3.2 units. Gap feasibility is therefore unchanged by design.
                     hasDived = true; diveTime = .52f; vertical = Mathf.Max(vertical, 2.3f);
-                    knockback = transform.forward * 12;
+                    knockback = transform.forward * DiveBoost;
                     if (IsLocalHuman) match.Sound.Play(SoundCue.Dive);
                 }
             }
@@ -137,7 +144,7 @@ namespace TumbleCircuit
             // instant response, so only a slippery surface takes the momentum path.
             glide = grip >= 1 ? desired : Vector3.Lerp(glide, desired, 1 - Mathf.Exp(-dt * 26 * grip));
             Vector3 move = glide;
-            knockback = Vector3.MoveTowards(knockback, Vector3.zero, dt * (diveTime > 0 ? 12 : 23));
+            knockback = Vector3.MoveTowards(knockback, Vector3.zero, dt * (diveTime > 0 ? DiveDecay : 23));
             vertical -= 27 * dt;
             Velocity = move + knockback + Vector3.up * vertical;
             float previousY=transform.position.y;

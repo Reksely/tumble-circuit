@@ -16,6 +16,9 @@ namespace TumbleCircuit
         readonly HashSet<int> forfeited=new HashSet<int>();
         readonly Dictionary<int,RunnerMotor> replicas=new Dictionary<int,RunnerMotor>();
         float lastSnapshotTime,lastSnapshotElapsed;
+        // How stale the newest authoritative snapshot is. This is presentation lag, which
+        // is what a player actually feels; it is not a ping and must not be reported as one.
+        public float PresentationLagMs => HasSimulationAuthority||lastSnapshotTime<=0 ? 0 : (Time.unscaledTime-lastSnapshotTime)*1000;
         public void InitializeNetworkRace()
         {
             NetworkRace=gameObject.AddComponent<NetworkRace>();NetworkRace.Initialize(this);

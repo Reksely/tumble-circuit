@@ -41,8 +41,7 @@ namespace TumbleCircuit
             // Added before every control: uGUI delivers a gesture to the topmost raycast
             // target, so anything starting on the stick, a button or a panel never reaches
             // this surface, and a second finger on open view still orbits the camera.
-            var look=Box(page,0,0,1600,900,new Color(0,0,0,0));look.name="Look area";
-            look.gameObject.AddComponent<OrbitSurface>().Orbit=game.Orbit;
+            OrbitLayer(page,"Look area",game.Orbit);
             var score=Box(page,32,26,210,82,hudBackground);score.name="Race score";
             counterText=LobbyText(score,"",12,4,186,43,31);
             raceLabel=LobbyText(score,"",12,48,186,24,17);

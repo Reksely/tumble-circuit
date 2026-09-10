@@ -117,3 +117,61 @@ the abandoned one.
 Claude did not touch `ArtSource/seed_cannon.blend`, `Assets/Game/Art/Models/SeedCannon.fbx`,
 `ArtSource/tipping_plank.blend` or `Assets/Game/Art/Models/TippingPlank.fbx`. All other
 `ArtSource/*.blend` and character FBX WIP from your dusk/model pass is preserved untouched.
+
+---
+
+# Consolidated verification handoff — 2026-09-10
+
+Implementation-only pass, per the owner's override: **nothing was built, run or tested in
+this pass**. Everything below is source that compiles-by-inspection only and needs one
+combined verification before any candidate is trusted. No TestFlight, no deployment.
+
+## Defect I introduced and have now fixed
+
+The camera surfaces committed in 13ba2b8 **did not work**. `GameHud.Box()` sets
+`Image.raycastTarget = false`, so attaching `OrbitSurface` to a Box received no gestures at
+all. Both surfaces now use a new `OrbitLayer()` helper that creates a transparent,
+raycast-enabled, canvas-stretched image and calls `SetAsFirstSibling()`. Camera orbit has
+therefore **never actually been exercised** — treat it as unverified, not as a regression check.
+
+## What to verify, in one pass
+
+1. **Compile.** Several files use C# 9 or-patterns and `??=`; confirm the project's language
+   level accepts them.
+2. **PlayMode suite.** Expect the previously recorded set minus Bloom Hunt. New/changed:
+   - `CameraOrbitTests` (6, new)
+   - `RunnerJumpTests.JumpAndDiveTravelStayInsideTheirTunedBudget` (new) — prints
+     `JUMP_TRAVEL standing/running/dive`. **Report those three numbers.**
+   - `RunnerJumpTests` dive assertion is `> 9` and `DiveBoost` is now `9.5`. That margin is
+     thin by design; if it fails, the constant is the thing to discuss, not the test.
+3. **Backend suite** on `circuit_backend_test` only. `matches.settle` now grants earned
+   skins, so `backend.test.ts` settlement cases are the ones most likely to move.
+4. **Then** a normal Mac candidate, and only then the internal-TestFlight decision.
+
+## Manual checks that need eyes
+
+- **Camera orbit** — controls listed in section 6 above. It has never run; check ownership
+  first (drag on stick must not move camera; second finger must orbit while steering).
+- **Celebration** — every completed level now stages a short camera-facing celebration for
+  the local courier using the authored Hop/Wave/Cheer clips, cycling by round, then a brief
+  `QUALIFIED` / `ELIMINATED` word that fades. Staging begins only after the outcome is
+  already confirmed, so it must never interrupt live play. Confirm it reads as happy and
+  short, and that the courier actually turns to face the camera.
+- **Music** — three original themes (lobby / race / survival) with three phrase variations
+  each, crossfaded at loop boundaries, ducked under outcome cues. Confirm it no longer feels
+  like one repeating loop, and that the race and survival themes are distinguishable.
+- **Volumes** — Settings now has separate MUSIC and SOUND EFFECTS steps (OFF/LOW/MEDIUM/FULL).
+- **SFX** — added landing (own courier only, above a fall speed threshold), bloom pickup,
+  countdown ticks, and distinct qualify/eliminate stingers. The menu click stays silent
+  deliberately. Confirm nothing is annoying or spammy.
+- **Jump** — dive boost cut from 12 to 9.5 with faster decay; the plain jump arc is
+  deliberately **unchanged** so authored gaps stay feasible (widest is ~5.5 units, course 2
+  z 118->131). Confirm gaps are still clearable and the dive still feels worth using.
+- **Performance** — run with `TC_PERF=1` and report the `TC_PERF` lines. They separate
+  `avg_ms`, `worst_ms`, `main_ms`, `gc_bytes_per_frame` and `net_lag_ms` so "lag" can be
+  attributed instead of guessed. `net_lag_ms` is presentation lag, not ping.
+
+## Blender / art requests
+
+None new. Sections 1-5 above still stand. Both completed prop exports are untouched, as are
+the approved C palette and narrow proportions.

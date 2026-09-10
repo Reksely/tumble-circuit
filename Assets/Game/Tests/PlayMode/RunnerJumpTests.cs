@@ -57,6 +57,39 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(runner.IsDiving,"Landing ends the dive pose and burst.");
             yield return null;
         }
+        // Reports standing, running and dive travel separately so the horizontal reach is a
+        // measured number rather than a feeling. The bound is the widest gap any course
+        // asks a courier to clear (~5.5 units, course 2 z 118->131) plus margin.
+        [UnityTest] public IEnumerator JumpAndDiveTravelStayInsideTheirTunedBudget()
+        {
+            game.StartMatch(PlayMode.Practice,0,0);
+            while(game.Phase==MatchPhase.Countdown)yield return null;
+            var player=game.Player;player.IsBot=false;
+
+            float Travel(Vector2 move,bool dive)
+            {
+                player.Teleport(new Vector3(0,.2f,20));
+                for(int i=0;i<12;i++){player.SetCommand(new RunnerCommand{Move=move});player.Simulate(1f/60);}
+                var from=player.transform.position;
+                player.SetCommand(new RunnerCommand{Move=move,Jump=true});player.Simulate(1f/60);
+                bool dived=false;
+                for(int i=0;i<180&&!player.Grounded;i++) {
+                    var command=new RunnerCommand{Move=move};
+                    if(dive&&!dived&&i>=9){command.Jump=true;dived=true;}
+                    player.SetCommand(command);player.Simulate(1f/60);
+                }
+                return Vector3.Distance(new Vector3(from.x,0,from.z),new Vector3(player.transform.position.x,0,player.transform.position.z));
+            }
+            float standing=Travel(Vector2.zero,false);
+            float running=Travel(Vector2.up,false);
+            float diving=Travel(Vector2.up,true);
+            Debug.Log($"JUMP_TRAVEL standing={standing:F2} running={running:F2} dive={diving:F2}");
+            Assert.Less(standing,1.5f,"A standing jump must go almost straight up.");
+            Assert.Greater(running,5.9f,"A running jump must still clear the widest authored gap.");
+            Assert.Less(running,7.5f,"A running jump must not float across whole sections.");
+            Assert.Less(diving,10.5f,"The dive boost must stay trimmed.");
+            Assert.Greater(diving,running,"A dive must still be worth doing.");
+        }
         [UnityTest] public IEnumerator RespawnDiscardsInputQueuedBeforeTeleport()
         {
             var runner=game.Player;

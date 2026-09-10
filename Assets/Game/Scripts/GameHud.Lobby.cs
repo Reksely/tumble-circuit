@@ -36,11 +36,7 @@ namespace TumbleCircuit
         // Added first so it sits under every card, list and button: a drag that starts on
         // UI is delivered to that UI, and only a drag on the visible courier orbits it.
         // Scrolling and list selection are therefore untouched.
-        void ShowcaseSurface()
-        {
-            var surface=Box(page,0,0,1600,900,new Color(0,0,0,0));surface.name="Showcase orbit";
-            surface.gameObject.AddComponent<OrbitSurface>().Orbit=game.Showcase;
-        }
+        void ShowcaseSurface()=>OrbitLayer(page,"Showcase orbit",game.Showcase);
         Button LobbyButton(Transform parent,string title,float x,float y,float w,float h,Color color,Action action,int size=28)
         {
             var rect=LobbyPlate(parent,x,y,w,h,color,title);

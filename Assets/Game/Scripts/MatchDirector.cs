@@ -13,6 +13,9 @@ namespace TumbleCircuit
         public ProfileData Profile { get; private set; }
         public GameHud Hud { get; private set; }
         public GameSound Sound { get; private set; }
+        // A profile saved before the split follows its old master value.
+        public float MusicVolume => Profile.musicVolume < 0 ? Profile.sound : Profile.musicVolume;
+        public float EffectVolume => Profile.effectVolume < 0 ? Profile.sound : Profile.effectVolume;
         public int AppearancePaint {
             get {
                 string paint=Hud?.OnlineService?.Profile?.equipment?.FirstOrDefault(e=>e.slot=="paint")?.cosmetic_id;
@@ -74,7 +77,8 @@ namespace TumbleCircuit
             var sun = new GameObject("Festival sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.65f; sun.color=new Color(1,.94f,.84f);
             sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(40, -35, 0);
             FestivalPresentation.Lighting(Camera,transform);
-            Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(Profile.sound);
+            Sound = gameObject.AddComponent<GameSound>(); Sound.Initialize(MusicVolume, EffectVolume);
+            gameObject.AddComponent<PerformanceProbe>();
             Hud = gameObject.AddComponent<GameHud>(); Hud.Initialize(this);
             InitializeNetworkRace();
             // Match workers never need to construct the shop/lobby or open a guest session.
@@ -85,6 +89,7 @@ namespace TumbleCircuit
         {
             NetworkRace?.StopClient();ResetOnline();
             ClearWorld(); Phase = MatchPhase.Home; settled = false;
+            OutcomeCourier = null; outcomeUntil = 0; Sound?.PlayTheme(MusicTheme.Lobby);
             homeWorld = new GameObject("Home showcase");
             FestivalPresentation.Showcase(homeWorld.transform);
             var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
@@ -97,6 +102,43 @@ namespace TumbleCircuit
         // The approved framing stays the rest pose; the orbit only ever deviates from it
         // once the player drags, and every context change puts it back.
         Vector3 showcaseSeat,showcaseFocus;bool showcaseFramed;
+        // Every completed level gets its own short, camera-facing celebration, not just the
+        // overall winner. Staging only ever begins once the outcome is already confirmed
+        // and the courier is out of play, so authoritative play is never interrupted.
+        public RunnerMotor OutcomeCourier { get; private set; }
+        public bool OutcomeQualified { get; private set; }
+        float outcomeUntil;
+        public bool StagingOutcome => OutcomeCourier && Time.unscaledTime < outcomeUntil;
+        const float OutcomeSeconds = 2.8f;
+        static CourierEmote CelebrationFor(int round) =>
+            (round % 3) == 0 ? CourierEmote.Cheer : (round % 3) == 1 ? CourierEmote.Hop : CourierEmote.Wave;
+        public void StageOutcome(RunnerMotor runner, bool qualified)
+        {
+            if (!runner || !runner.IsLocalHuman) return;
+            OutcomeCourier = runner; OutcomeQualified = qualified;
+            outcomeUntil = Time.unscaledTime + OutcomeSeconds;
+            Sound.Play(qualified ? SoundCue.Qualified : SoundCue.Eliminated);
+            if (qualified) runner.Visual?.GetComponent<CourierAnimation>()?.PlayEmote(CelebrationFor(RoundNumber));
+            Hud?.ShowOutcome(qualified);
+        }
+        // Gentle: the camera eases round to the front so the celebration reads, then hands
+        // back to the ordinary follow or spectator camera when the moment is over.
+        void StageOutcomeCamera()
+        {
+            var courier = OutcomeCourier.transform;
+            Vector3 focus = courier.position + Vector3.up * .85f;
+            Vector3 seat = focus + courier.forward * 4.2f + Vector3.up * 1.15f;
+            float blend = Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 3.4f);
+            Camera.transform.position = Vector3.Lerp(Camera.transform.position, seat, blend);
+            Camera.transform.rotation = Quaternion.Slerp(Camera.transform.rotation,
+                Quaternion.LookRotation(focus - Camera.transform.position), blend);
+            if (OutcomeQualified) {
+                // Turn to face the camera so the authored clip plays to the player.
+                var toCamera = Camera.transform.position - courier.position; toCamera.y = 0;
+                if (toCamera.sqrMagnitude > .01f)
+                    courier.rotation = Quaternion.Slerp(courier.rotation, Quaternion.LookRotation(toCamera), blend);
+            }
+        }
         const float ShowcaseRestPitch = 6;
         public CameraOrbit Showcase { get; } = new CameraOrbit(165, ShowcaseRestPitch, 1, .86f, 1.18f);
         public void FrameShowcase(bool centered)
@@ -173,6 +215,8 @@ namespace TumbleCircuit
             // Each round is a new context, so the view starts centred on the new course.
             Orbit.Reset();
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
+            OutcomeCourier = null; outcomeUntil = 0;
+            Sound?.PlayTheme(Course.Kind == CourseKind.Race ? MusicTheme.Race : MusicTheme.Survival);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : GameCatalog.QualifierCapacity(entrants.Count,playlist[RoundNumber]);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
             if(IsTeamMatch)cap=entrants.Count;
@@ -252,13 +296,19 @@ namespace TumbleCircuit
             float dt=Time.fixedDeltaTime;
             if (Phase==MatchPhase.Countdown)
             {
-                Countdown-=dt;
+                float before=Countdown;Countdown-=dt;
+                // One tick per whole second over the final three, then the GO cue.
+                if(Countdown>0&&Countdown<3&&Mathf.FloorToInt(before)!=Mathf.FloorToInt(Countdown))Sound?.Play(SoundCue.Countdown);
                 if(Countdown<=0) { Phase=MatchPhase.Playing;Sound.Play(SoundCue.Go); }
             }
             else if(Phase==MatchPhase.Playing)
             {
                 Elapsed+=dt;
-                if(IsEndless)foreach(var runner in Runners.Where(r=>r.Active))Scores[runner.Id]=Mathf.RoundToInt(Elapsed*100);
+                int activeRunners=0;
+                for(int i=0;i<Runners.Count;i++)if(Runners[i].Active) {
+                    activeRunners++;
+                    if(IsEndless)Scores[Runners[i].Id]=Mathf.RoundToInt(Elapsed*100);
+                }
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
                 if(IsBattle)Course.Battle.AdvanceWaves(Elapsed,true);
@@ -273,11 +323,11 @@ namespace TumbleCircuit
                     float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:SurvivalArenaScale(Elapsed);
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Petal?10:Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
-                    else if (!IsEndless && Runners.Count(r => r.Active) <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
+                    else if (!IsEndless && activeRunners <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
                 if(IsTeamRace&&Phase==MatchPhase.Playing&&TeamRaceDecided())FinishTeamRace();
-                if(Phase==MatchPhase.Playing&&!Runners.Any(r=>r.Active)){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
+                if(Phase==MatchPhase.Playing&&activeRunners==0){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
                 if (!CameraTarget || !CameraTarget.Active) CameraTarget = AutoSpectatorTarget();
             }
             else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
@@ -285,6 +335,7 @@ namespace TumbleCircuit
         void LateUpdate()
         {
             if (Phase == MatchPhase.Home) { ApplyShowcase(); return; }
+            if (StagingOutcome) { StageOutcomeCamera(); return; }
             if (!CameraTarget) return;
             if(UpdateCoursePreview())return;
             if(Course.Petal) {
@@ -335,7 +386,7 @@ namespace TumbleCircuit
             Scores[runner.Id] += Mathf.Max(1, entrants.Count - Standings.FinishOrder.Count + 1) * 10;
             if (runner.IsLocalHuman)
             {
-                Sound.Play(SoundCue.Finish); Hud.Toast("DELIVERED! · Place " + Standings.FinishOrder.Count, 5);
+                StageOutcome(runner, true);
             }
             if (Standings.FinishOrder.Count >= Standings.Capacity) {if(IsTeamRace)FinishTeamRace();else EndRound();}
         }
@@ -354,7 +405,7 @@ namespace TumbleCircuit
                 runner.EliminationTime=Online.RaceInputGate.Finite(eliminationTime)?Mathf.Clamp(eliminationTime,Elapsed-Time.fixedDeltaTime,Elapsed):Elapsed;
                 runner.Eliminated = true; eliminatedOrder.Add(runner.Id);Teams?.RecordElimination(runner.Id);Course.Battle?.RecordElimination(runner.Id);
                 if (runner.IsLocalHuman) {
-                    Sound.Play(SoundCue.Hit);Hud.Toast(IsEndless?"SURVIVED "+SurvivalTime(SurvivalTicks(runner.Id))+" · Spectating":"OUT THIS ROUND · Spectating",5);
+                    StageOutcome(runner, false);
                     if(IsEndless&&!IsOnline){Profile.endlessBestTicks=Mathf.Max(Profile.endlessBestTicks,SurvivalTicks(runner.Id));ProfileStore.Save(Profile);}
                 }
             }

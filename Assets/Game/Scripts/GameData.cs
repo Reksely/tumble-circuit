@@ -24,6 +24,10 @@ namespace TumbleCircuit
         public int selectedPaint;
         public int paintMask = 1;
         public float sound = .7f;
+        // Music and effects are adjusted separately; -1 means "follow the legacy
+        // master value", so an existing saved profile keeps behaving as it did.
+        public float musicVolume = -1;
+        public float effectVolume = -1;
         public bool reducedMotion;
         public string dailyDate = "";
         public int dailyFinishes;
