@@ -14,3 +14,7 @@ Verification/
 *.blend2
 Backend/node_modules/
 Backend/dist/
+
+# Database dumps contain live player data and never belong in the repo.
+Backend/backups/
+*.sql.gz
