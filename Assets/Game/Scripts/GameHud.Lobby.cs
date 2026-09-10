@@ -33,6 +33,14 @@ namespace TumbleCircuit
             panel.Top=Color.Lerp(color,Color.white,.17f);panel.Bottom=color;panel.raycastTarget=false;
             return rect;
         }
+        // Added first so it sits under every card, list and button: a drag that starts on
+        // UI is delivered to that UI, and only a drag on the visible courier orbits it.
+        // Scrolling and list selection are therefore untouched.
+        void ShowcaseSurface()
+        {
+            var surface=Box(page,0,0,1600,900,new Color(0,0,0,0));surface.name="Showcase orbit";
+            surface.gameObject.AddComponent<OrbitSurface>().Orbit=game.Showcase;
+        }
         Button LobbyButton(Transform parent,string title,float x,float y,float w,float h,Color color,Action action,int size=28)
         {
             var rect=LobbyPlate(parent,x,y,w,h,color,title);
@@ -69,7 +77,7 @@ namespace TumbleCircuit
         public void Home()
         {
             if(Application.isBatchMode&&Environment.GetEnvironmentVariable("TC_LOBBY_CONNECT")!="1")lobbyStatus="LOCAL PREVIEW";
-            game.RefreshPaint();game.FrameShowcase(true);Clear();servicePage=ServicePage.Lobby;
+            game.RefreshPaint();game.FrameShowcase(true);Clear();ShowcaseSurface();servicePage=ServicePage.Lobby;
             var account=service?.Profile;
             var profile=LobbyButton(page,"",30,22,420,98,lobbyBlue,OpenLobbyProfile);profile.name="Profile";
             LobbyPortrait(profile.transform,12,11);
@@ -157,7 +165,7 @@ namespace TumbleCircuit
 
         int endlessBots;
         void EndlessSetup() {
-            Clear();game.FrameShowcase(false);
+            Clear();ShowcaseSurface();game.FrameShowcase(false);
             LobbyButton(page,"‹ BACK",35,30,175,65,lobbyBlue,ModeHub,25);
             LobbyText(page,"PARCEL PANIC ENDLESS",45,155,860,90,48);
             LobbyText(page,"HOW LONG CAN YOU LAST?",60,261,830,50,30,tint:lobbyYellow);

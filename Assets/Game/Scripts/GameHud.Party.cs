@@ -12,8 +12,8 @@ namespace TumbleCircuit
         static string PartyModeDescription(string mode)=>mode=="teams"?"Qualify together. Win as a team.":mode=="grand_prix"?"Score points across every round.":mode=="endless"?"Survive the blocks. Beat your time.":"Make the cut. Be the last courier standing.";
         void PartyHeader(string title,Action back)
         {
-            game.FrameShowcase(true);Clear();
-            Box(page,0,0,1600,900,new Color(.09f,.22f,.45f));
+            game.FrameShowcase(true);Clear();ShowcaseSurface();
+            if(menuBackdrop)menuBackdrop.gameObject.SetActive(true);
             LobbyButton(page,"‹",30,24,100,76,lobbyBlue,back,45);
             LobbyText(page,title,153,24,920,76,43,TextAnchor.MiddleLeft);
             connectionLabel=LobbyText(page,connectionStatus,1140,37,410,50,19,TextAnchor.MiddleRight,tint:mint);
@@ -113,10 +113,17 @@ namespace TumbleCircuit
         }
         void SelectPartyMode(string mode)
         {
-            draft.mode=mode;draft.mapPools=Array.Empty<RoundMapPool>();
+            draft.mode=mode;
             if(mode!="teams")draft.playlist=draft.playlist.Select(i=>i==8?4:i).ToArray();
             if(mode=="endless")draft.playlist=new[]{4};
             if(mode=="teams"){draft.playlist=draft.playlist.Select(i=>MatchDirector.SupportsTeams(i)?i:4).ToArray();draft.maxPlayers=Mathf.Max(4,draft.maxPlayers);}
+            // Teams and endless constrain every pooled map, so their pools are rebuilt from
+            // the resulting route. Ordinary modes keep the host's configured pools, losing
+            // only a round whose own map the mode change substituted away.
+            if(mode=="teams"||mode=="endless")draft.mapPools=Array.Empty<RoundMapPool>();
+            else if(draft.mapPools!=null)
+                draft.mapPools=draft.mapPools.Select((pool,i)=>i<draft.playlist.Length&&pool?.maps!=null&&pool.maps.Contains(draft.playlist[i])?pool:null).ToArray();
+            NormalizeDraftPools();
             RouteDraftScreen();
         }
         void RouteDraftScreen()

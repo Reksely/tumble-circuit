@@ -9,7 +9,7 @@ namespace TumbleCircuit
         RectTransform touchControls, spectatorControls, raceIntro, desktopAbility;
         Text spectatorName, abilityStatus, matchDetail;
         HudSymbol dashRing;
-        Button touchDash;
+        Button touchDash, recenterView, spectatorLeave;
         bool previewTouchControls;
         public bool TouchControlsVisible => touchControls && touchControls.gameObject.activeInHierarchy;
         public bool SpectatorControlsVisible => spectatorControls && spectatorControls.gameObject.activeInHierarchy;
@@ -38,12 +38,18 @@ namespace TumbleCircuit
         {
             if(game.NetworkRace&&game.NetworkRace.IsServer)return;
             Clear();
-            var score=Box(page,32,26,286,82,hudBackground);score.name="Race score";
-            counterText=LobbyText(score,"",12,4,262,43,31);
-            raceLabel=LobbyText(score,"",12,48,262,24,17);
-            var clock=Box(page,1280,26,154,58,hudBackground);
-            clockText=LobbyText(clock,"",7,3,140,50,29);
+            // Added before every control: uGUI delivers a gesture to the topmost raycast
+            // target, so anything starting on the stick, a button or a panel never reaches
+            // this surface, and a second finger on open view still orbits the camera.
+            var look=Box(page,0,0,1600,900,new Color(0,0,0,0));look.name="Look area";
+            look.gameObject.AddComponent<OrbitSurface>().Orbit=game.Orbit;
+            var score=Box(page,32,26,210,82,hudBackground);score.name="Race score";
+            counterText=LobbyText(score,"",12,4,186,43,31);
+            raceLabel=LobbyText(score,"",12,48,186,24,17);
+            var clock=Box(page,1306,26,128,58,hudBackground);
+            clockText=LobbyText(clock,"",7,3,114,50,29);
             CircleControl(page,"Pause",1448,26,112,HudSymbol.Shape.Pause,Pause);
+            recenterView=CircleControl(page,"Recenter view",1316,26,112,HudSymbol.Shape.Marker,game.Orbit.Recenter);
 
             raceIntro=Rect(page,360,125,880,150,"Round intro");
             LobbyText(raceIntro,GameCatalog.Courses[game.Course.Index].Name.ToUpperInvariant(),0,0,880,66,49);
@@ -73,6 +79,8 @@ namespace TumbleCircuit
             LobbyText(panel,"WATCHING",12,5,358,20,15,tint:mint);
             spectatorName=LobbyText(panel,"",12,26,358,34,25);
             CircleControl(spectatorControls,"Next player",400,2,64,HudSymbol.Shape.Next,game.CycleSpectator);
+            spectatorLeave=LobbyButton(page,"LEAVE MATCH",1180,800,380,68,lobbyPurple,LeaveCurrentMatch,26);
+            spectatorLeave.name="Spectator leave";
             matchDetail=LobbyText(page,"",395,840,810,32,22);
             tagRect=Rect(page,0,0,34,30,"Player marker");
             Symbol(tagRect,"Marker shadow",HudSymbol.Shape.Marker,0,0,34,hudBackground);
@@ -96,6 +104,8 @@ namespace TumbleCircuit
             touchDash.gameObject.SetActive(game.AbilitiesEnabled);
             bool spectating=!active&&(game.Phase==MatchPhase.Countdown||live);
             spectatorControls.gameObject.SetActive(spectating);
+            if(spectatorLeave)spectatorLeave.gameObject.SetActive(spectating);
+            if(recenterView)recenterView.gameObject.SetActive(game.Orbit.Adjusted);
             spectatorName.text=game.CameraTarget?game.NameOf(game.CameraTarget.Id):"Waiting for results";
             desktopAbility.gameObject.SetActive(!touch&&active&&live&&game.AbilitiesEnabled);
             if(p){dashRing.Amount=1-p.DashCooldown/6f;abilityStatus.text=p.DashCooldown>0?Mathf.CeilToInt(p.DashCooldown)+"s":"SHIFT";}

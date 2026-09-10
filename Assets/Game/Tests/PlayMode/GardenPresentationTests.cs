@@ -76,8 +76,12 @@ namespace TumbleCircuit.Tests
             foreach(int courseIndex in new[]{0,1,5})
             {
                 game.StartMatch(PlayMode.Practice,courseIndex,0);yield return new WaitForFixedUpdate();
-                var art=game.Course.Root.transform.Find(courseIndex==1?"PierSet":courseIndex==5?"CloudHopSet":"GardenRaceSet");
-                Assert.IsNotNull(art,"The playable round must actually use the Blender set.");
+                // Mirror the production rule in CourseFactory: modular crossing routes
+                // (0, 2, 5) instantiate the Surround variants, which carry the scenery.
+                bool modular=courseIndex==0||courseIndex==2||courseIndex==5;
+                string setName=courseIndex==1?"PierSet":courseIndex==5?"CloudHopSetSurround":modular?"GardenRaceSetSurround":"GardenRaceSet";
+                var art=game.Course.Root.transform.Find(setName);
+                Assert.IsNotNull(art,"The playable round must actually use the Blender set: "+setName);
                 Assert.IsEmpty(art.GetComponentsInChildren<Collider>());
                 if(courseIndex==1) {
                     var renderers=art.GetComponentsInChildren<Renderer>();Assert.LessOrEqual(renderers.Length,9,"The editable source must be batched by palette for runtime.");

@@ -57,7 +57,10 @@ namespace TumbleCircuit.Tests
             var meshes = player.Visual.GetComponentsInChildren<Renderer>();
             Bounds visible = meshes[0].bounds;
             foreach (var mesh in meshes) visible.Encapsulate(mesh.bounds);
-            Assert.Greater(visible.size.y, 1.6f, "Idle animation must preserve the upright FBX import orientation.");
+            // Re-baselined for the approved compact silhouette (.88 width, 9% shorter
+            // Cloud_Head): upright now measures ~1.52. A model imported on its side
+            // collapses to roughly its width, so this still catches a bad orientation.
+            Assert.Greater(visible.size.y, 1.45f, "Idle animation must preserve the upright FBX import orientation.");
             player.IsBot = false;
             player.SetCommand(new RunnerCommand { Jump = true });
             // Feed the command-driven simulation directly before the next fixed tick.

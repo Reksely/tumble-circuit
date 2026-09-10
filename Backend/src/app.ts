@@ -13,6 +13,7 @@ import { Matches } from './matches.js';
 import { Rewards } from './rewards.js';
 import { Clans, registerClans } from './clans.js';
 import { registerRewardActions } from './reward-actions.js';
+import { Account, registerAccount } from './account.js';
 import { releasedMapCount } from './playlists.js';
 
 export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier }
@@ -57,6 +58,7 @@ export async function createApp(c: Config) {
   const actor = async (r: FastifyRequest) => (await identity(r)).id;
   registerClans(app,new Clans(c.pool),actor);
   registerRewardActions(app,rewards,actor);
+  registerAccount(app,new Account(c.pool),actor);
   const roomId = (r: FastifyRequest) => z.object({ id: uuid }).parse(r.params).id;
   const server = (r: FastifyRequest) => {
     const token = r.headers.authorization?.replace(/^Bearer /,'') ?? '';

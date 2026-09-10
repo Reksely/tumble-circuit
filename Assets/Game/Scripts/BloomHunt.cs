@@ -8,6 +8,10 @@ namespace TumbleCircuit
     // Shared pickups are consumed once on the server, never by client trigger messages.
     public sealed class BloomHunt : MonoBehaviour
     {
+        // Collection keeps the shorter round it was designed with. Survival pacing was
+        // slowed to 90 in 92337c9 through the shared non-race branch, which swept this
+        // mode along with it; every other special mode owns its own duration.
+        public const float RoundSeconds=75;
         public const int CommonCount=24,PickupCount=29;
         public const uint CommonMask=(1u<<CommonCount)-1,StageMask=(1u<<28)-1,ValidMask=(1u<<PickupCount)-1;
         readonly Dictionary<int,int> points=new Dictionary<int,int>();

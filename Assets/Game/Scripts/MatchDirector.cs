@@ -28,6 +28,9 @@ namespace TumbleCircuit
         public bool AbilitiesEnabled { get; private set; } = true;
         public RunnerMotor Player => Runners.FirstOrDefault(r => r.Id == LocalPlayerId);
         public RunnerMotor CameraTarget { get; private set; }
+        // Free look. Rest pose is the authored chase angle, so an untouched orbit
+        // reproduces the previous camera exactly and every existing shot is unchanged.
+        public CameraOrbit Orbit { get; } = new CameraOrbit(0, 24, 1, .62f, 1.35f);
         public float Elapsed { get; private set; }
         public float Countdown { get; private set; }
         public bool IsBattle => Course?.Battle;
@@ -41,7 +44,7 @@ namespace TumbleCircuit
         public int Winner { get; private set; } = -1;
         public int LastBolts { get; private set; }
         public int LastXP { get; private set; }
-        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 90 : 135;
+        public float RoundDuration => IsEndless ? float.PositiveInfinity : IsBattle ? BloomBattle.RoundSeconds : Course?.Petal ? PetalPlunge.RoundSeconds : Course?.Prism ? PrismPond.RoundSeconds : Course?.Collection ? BloomHunt.RoundSeconds : Course != null && Course.Kind != CourseKind.Race ? 90 : 135;
         public readonly Dictionary<int, int> Scores = new Dictionary<int, int>();
         readonly List<int> entrants = new List<int>();
         readonly List<int> eliminatedOrder = new List<int>();
@@ -86,15 +89,35 @@ namespace TumbleCircuit
             FestivalPresentation.Showcase(homeWorld.transform);
             var modelRoot = new GameObject("Courier showcase").transform; modelRoot.SetParent(homeWorld.transform); modelRoot.position = new Vector3(2.3f, 0, 0); modelRoot.localScale = Vector3.one * 1.75f;
             homeRobot = WorldArt.Robot(modelRoot, GameCatalog.Paints[AppearancePaint],OutfitFor(LocalPlayerId));
+            FestivalPresentation.ApplyMaterials(homeWorld.transform);
             modelRoot.rotation = Quaternion.Euler(0, 165, 0);
+            LobbyStage.Ground(homeRobot);
             Hud.Home();
         }
+        // The approved framing stays the rest pose; the orbit only ever deviates from it
+        // once the player drags, and every context change puts it back.
+        Vector3 showcaseSeat,showcaseFocus;bool showcaseFramed;
+        const float ShowcaseRestPitch = 6;
+        public CameraOrbit Showcase { get; } = new CameraOrbit(165, ShowcaseRestPitch, 1, .86f, 1.18f);
         public void FrameShowcase(bool centered)
         {
             if(Phase!=MatchPhase.Home)return;
             if(centered)FaceShowcase(false);
-            Camera.transform.position=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(-2.4f,3.8f,-10.5f);
-            Camera.transform.LookAt(new Vector3(centered?2.3f:-2.4f,centered?1.5f:1.25f,0));Camera.fieldOfView=centered?45:48;
+            showcaseSeat=centered?new Vector3(2.3f,2.6f,-7.8f):new Vector3(-2.4f,3.8f,-10.5f);
+            showcaseFocus=new Vector3(centered?2.3f:-2.4f,centered?1.5f:1.25f,0);
+            Camera.fieldOfView=centered?45:48;showcaseFramed=true;
+            Showcase.Reset();ApplyShowcase();
+        }
+        void ApplyShowcase()
+        {
+            if(Phase!=MatchPhase.Home||!homeRobot||!showcaseFramed)return;
+            homeRobot.parent.localRotation=Quaternion.Euler(0,Showcase.Yaw,0);
+            // Limited vertical travel and a bounded dolly: the courier is never viewed from
+            // under the stage, and the authored framing is the rest pose of both.
+            var arm=showcaseSeat-showcaseFocus;
+            float lift=Mathf.Clamp((Showcase.Pitch-ShowcaseRestPitch)*.055f,-1.15f,1.6f);
+            Camera.transform.position=showcaseFocus+(arm+Vector3.up*lift)*Showcase.Distance;
+            Camera.transform.LookAt(showcaseFocus);
         }
         public void PreviewCosmetic(TumbleCircuit.Services.CosmeticItem item)
         {
@@ -103,9 +126,9 @@ namespace TumbleCircuit
             Color paint=GameCatalog.Paints[AppearancePaint];
             if(item.slot=="paint"){int index=Array.IndexOf(GameCatalog.PaintIds,item.id);if(index>=0)paint=GameCatalog.Paints[index];}
             else if(item.slot=="body")outfit.body=item.id;else if(item.slot=="head")outfit.head=item.id;else if(item.slot=="back")outfit.back=item.id;
-            var root=homeRobot.parent;Destroy(homeRobot.gameObject);homeRobot=WorldArt.Robot(root,paint,outfit);
+            var root=homeRobot.parent;Destroy(homeRobot.gameObject);homeRobot=WorldArt.Robot(root,paint,outfit);LobbyStage.Ground(homeRobot);
         }
-        public void FaceShowcase(bool rear){if(homeRobot)homeRobot.parent.localRotation=Quaternion.Euler(0,rear?-15:165,0);}
+        public void FaceShowcase(bool rear){if(homeRobot)homeRobot.parent.localRotation=Quaternion.Euler(0,rear?-15:165,0);Showcase.Recenter();}
         public void TurnShowcase(float degrees){if(homeRobot)homeRobot.parent.Rotate(0,degrees,0);}
         public void RefreshPaint()
         {
@@ -114,6 +137,7 @@ namespace TumbleCircuit
             {
                 var root = homeRobot.parent; Destroy(homeRobot.gameObject);
                 homeRobot = WorldArt.Robot(root, GameCatalog.Paints[AppearancePaint],OutfitFor(LocalPlayerId));
+                LobbyStage.Ground(homeRobot);
             }
             ProfileStore.Save(Profile);
         }
@@ -146,6 +170,8 @@ namespace TumbleCircuit
         {
             ClearWorld(); eliminatedOrder.Clear(); nextEntrants.Clear();
             RoundNumber++; Elapsed = 0; Countdown = RoundIntroLength; Phase = MatchPhase.Countdown;
+            // Each round is a new context, so the view starts centred on the new course.
+            Orbit.Reset();
             Course = CourseFactory.Build(this, playlist[Mathf.Min(RoundNumber - 1, playlist.Count - 1)],entrants.Count);
             int cap = Mode == PlayMode.GrandPrix || Mode == PlayMode.Practice ? entrants.Count : RoundNumber == RoundCount ? 1 : GameCatalog.QualifierCapacity(entrants.Count,playlist[RoundNumber]);
             if (Course.Kind == CourseKind.Survival && Mode != PlayMode.Knockout) cap = 1;
@@ -194,8 +220,31 @@ namespace TumbleCircuit
                         if (keyboard.eKey.wasPressedThisFrame) Hud.ToggleEmotes();
                     }
                     if (pad != null) { cmd.Move += pad.leftStick.ReadValue(); cmd.Jump |= pad.buttonSouth.wasPressedThisFrame; cmd.Dash |= pad.buttonWest.wasPressedThisFrame; }
+                    ReadLookInput(pad);
+                    // Steering follows the eye. The rotation is applied to the command
+                    // before it is sent, so the authority still receives one plain move
+                    // vector and no speed or physics rule changes.
+                    if (cmd.Move.sqrMagnitude > 0) {
+                        var steered = Quaternion.Euler(0, Orbit.Yaw, 0) * new Vector3(cmd.Move.x, 0, cmd.Move.y);
+                        cmd.Move = new Vector2(steered.x, steered.z);
+                    }
                     Player.SetCommand(cmd);
                 }
+        }
+        // Desktop and controller share the touch surface's orbit state. The mouse takes a
+        // reserved pointer id so it cannot be stolen by, or steal from, a live touch.
+        const int MousePointer = -100;
+        void ReadLookInput(Gamepad pad)
+        {
+            var mouse = Mouse.current;
+            if (mouse != null) {
+                if (mouse.rightButton.wasPressedThisFrame) Orbit.Claim(MousePointer);
+                if (mouse.rightButton.isPressed) Orbit.Drag(MousePointer, mouse.delta.ReadValue());
+                if (mouse.rightButton.wasReleasedThisFrame) Orbit.Release(MousePointer);
+                float wheel = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wheel) > .01f) Orbit.Zoom(Mathf.Sign(wheel));
+            }
+            if (pad != null) Orbit.Look(pad.rightStick.ReadValue(), Time.unscaledDeltaTime);
         }
         void FixedUpdate()
         {
@@ -235,7 +284,8 @@ namespace TumbleCircuit
         }
         void LateUpdate()
         {
-            if (Phase == MatchPhase.Home || !CameraTarget) return;
+            if (Phase == MatchPhase.Home) { ApplyShowcase(); return; }
+            if (!CameraTarget) return;
             if(UpdateCoursePreview())return;
             if(Course.Petal) {
                 int tier=Course.Petal.UpdateView(CameraTarget.transform.position);
@@ -252,11 +302,19 @@ namespace TumbleCircuit
                 Camera.transform.LookAt(origin+new Vector3(0,0,1));cameraSnap=0;return;
             }
             if(Course.Kind==CourseKind.Survival||IsCollection) {
-                Camera.transform.position=Vector3.Lerp(Camera.transform.position,new Vector3(0,16,-21),cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
-                Camera.transform.LookAt(new Vector3(0,0,1));cameraSnap=0;return;
+                var arena=new Vector3(0,0,1);
+                var seat=arena+Orbit.Offset(new Vector3(0,16,-21))+Vector3.up*16;
+                Camera.transform.position=Vector3.Lerp(Camera.transform.position,seat,cameraSnap>0?1:1-Mathf.Exp(-Time.deltaTime*7));
+                Camera.transform.LookAt(arena);cameraSnap=0;return;
             }
             Vector3 target = CameraTarget.transform.position + Vector3.up * .8f;
-            Vector3 offset = Course.Kind == CourseKind.Survival ? new Vector3(0, 10, -13) : new Vector3(0, 7.5f, -11.5f);
+            // Races pull in ~9% for a closer read on the courier while still showing the
+            // next obstacle and its landing. Survival keeps the wider arena framing, which
+            // needs the whole shrinking floor. Treat this as a proposal for visual review,
+            // not a settled value; the orbit's bounded dolly still overrides it either way.
+            Vector3 rest = Course.Kind == CourseKind.Survival ? new Vector3(0, 10, -13) : new Vector3(0, 6.9f, -10.45f);
+            // An untouched orbit reproduces the authored chase offset exactly.
+            Vector3 offset = Orbit.Adjusted ? Orbit.Offset(rest) : rest;
             float smoothing = cameraSnap > 0 || Profile.reducedMotion ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 7);
             Vector3 desired = target + offset;
             float distance = offset.magnitude;
@@ -267,7 +325,7 @@ namespace TumbleCircuit
             // Move inward immediately to avoid briefly interpolating through the occluder.
             if ((Camera.transform.position - target).sqrMagnitude > distance * distance) smoothing = 1;
             Camera.transform.position = Vector3.Lerp(Camera.transform.position, desired, smoothing);
-            Camera.transform.LookAt(target + Vector3.forward * 3); cameraSnap = 0;
+            Camera.transform.LookAt(Orbit.Adjusted ? target : target + Vector3.forward * 3); cameraSnap = 0;
         }
         public void TryFinish(RunnerMotor runner)
         {
@@ -386,8 +444,9 @@ namespace TumbleCircuit
         void OnApplicationPause(bool pause) {
             Hud?.ResetInput();
             if (pause && Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile);
+            if (!pause) Hud?.ResumeServices();
         }
-        void OnApplicationFocus(bool focused) { Hud?.ResetInput(); }
+        void OnApplicationFocus(bool focused) { Hud?.ResetInput(); if (focused) Hud?.ResumeServices(); }
         void OnApplicationQuit() { if (Profile != null && !(NetworkRace?.IsServer??false)) ProfileStore.Save(Profile); }
     }
 }

@@ -55,7 +55,7 @@ namespace TumbleCircuit
                 if (!destroyed && view==navigationVersion) {
                     if (service?.NeedsSessionRecovery==true) { connectionStatus="SESSION UNAVAILABLE"; SessionRecoveryScreen(); }
                     else {
-                        if (error is ServiceException failure && (failure.Status==0 || failure.Status==401 || failure.Status>=500)) connectionStatus="CONNECTION UNAVAILABLE";
+                        if (error is ServiceException failure && (failure.Status==0 || failure.Status==401 || failure.Status>=500) && !LocalSignInOutcome(failure)) connectionStatus="CONNECTION UNAVAILABLE";
                         if(connectionLabel)connectionLabel.text=connectionStatus;
                         Toast(ServiceMessage(error),6);
                     }
@@ -72,6 +72,12 @@ namespace TumbleCircuit
                 await service.ResetInvalidSession(); await ConnectService(); await service.CurrentParty();
             },ClubScreen,false),24);
         }
+        // These carry Status 0 because they never reach the service: the sheet was
+        // cancelled, timed out or is still open. Reporting them as a connection
+        // failure tells the player the game is offline when it is not.
+        static bool LocalSignInOutcome(ServiceException failure)=>
+            failure.Code=="APPLE_SIGN_IN_CANCELLED"||failure.Code=="APPLE_SIGN_IN_TIMEOUT"||
+            failure.Code=="APPLE_SIGN_IN_FAILED"||failure.Code=="APPLE_DEVICE_REQUIRED"||failure.Code=="SIGN_IN_BUSY";
         static string ServiceMessage(Exception error)
         {
             if (error is DllNotFoundException || error is EntryPointNotFoundException) return "Secure storage could not open on this device.";
@@ -175,6 +181,11 @@ namespace TumbleCircuit
             eventServerTime=eventServerTime.ToUniversalTime(); eventsReceivedAt=Time.realtimeSinceStartupAsDouble;
         }
         void OpenEvents() => ServiceAction(async()=>{await LoadEvents();serviceCatalog=await service.Catalog();},EventsScreen);
+        // Backgrounding freezes unscaled time, so the poll and heartbeat gates resume
+        // exactly where they stopped while the server kept counting real seconds against
+        // a 45s roster timeout. Re-sync at once instead of up to ten seconds later, so a
+        // membership dropped while away is noticed and recovered on the first tick back.
+        public void ResumeServices(){ nextPoll=0; nextHeartbeat=0; nextLobbyRefresh=0; }
         async void TickServices()
         {
             TickSocial();TickPublicQueue();

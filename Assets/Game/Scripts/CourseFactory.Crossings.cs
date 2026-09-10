@@ -65,23 +65,6 @@ namespace TumbleCircuit
                 Landing(course,0,211,14,24);RouteGate(-2,213,8);
                 Landing(course,0,235,14,20);PivotGate(0,232,8,1.6f);
             }
-            DecorateExtension();
-        }
-        static void DecorateExtension()
-        {
-            if(match.NetworkRace&&match.NetworkRace.IsServer)return;
-            var island=Resources.Load<GameObject>("CloudCrossing");var shrub=Resources.Load<GameObject>("MeadowShrub");
-            if(!island||!shrub)return;
-            // Reuse authored garden pieces beyond the original scenery's boundary.
-            // These islands are scenery only and never alter the verified route.
-            for(int i=0;i<5;i++)foreach(int side in new[]{-1,1}) {
-                var root=new GameObject("Garden overlook "+i+" "+side).transform;root.SetParent(parent,false);
-                root.localPosition=new Vector3(side*(12.5f+i%3*1.7f),-2.2f+(i%2)*.6f,155+i*18+side*3);
-                root.localRotation=Quaternion.Euler(0,i*47+side*23,0);
-                var baseModel=Object.Instantiate(island,root,false);baseModel.transform.localScale=new Vector3(.72f+i%2*.16f,1,.72f+i%2*.16f);
-                var plant=Object.Instantiate(shrub,root,false);plant.transform.localPosition=Vector3.up*.32f;plant.transform.localScale=Vector3.one*(3.2f+i%3*.45f);
-                foreach(var collider in root.GetComponentsInChildren<Collider>())Object.Destroy(collider);
-            }
         }
         static void MovingLanding(CourseRuntime course,float x,float z,float width,float length,CourseHazard.Motion motion,float speed,bool disk=false,float height=0)
         {
@@ -124,7 +107,7 @@ namespace TumbleCircuit
             var baseRoot=new GameObject("Icing foundation").transform;baseRoot.SetParent(root.transform,false);baseRoot.localPosition=Vector3.down*.4f;
             RoundedBlockVisual.Build(baseRoot,new Vector3(width,.8f,length),GameCatalog.Cream);
             var surface=new GameObject("Soft landing surface").transform;surface.SetParent(root.transform,false);surface.localPosition=Vector3.down*.065f;
-            RoundedBlockVisual.Build(surface,new Vector3(width-.18f,.16f,length-.18f),course.Index==2?GameCatalog.Hex("A8D4E6"):course.Index==5?GameCatalog.Hex("C9B6E8"):GameCatalog.Hex("95C880"));
+            RoundedBlockVisual.Build(surface,new Vector3(width-.18f,.16f,length-.18f),RacePresentation.LandingColor(course.Index));
             return root.transform;
         }
     }

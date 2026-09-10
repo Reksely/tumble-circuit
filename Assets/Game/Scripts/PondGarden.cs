@@ -17,10 +17,10 @@ namespace TumbleCircuit
         static void Materials()
         {
             if(grass)return;
-            grass=Surface("Meadow grass",new Color(.27f,.57f,.19f),new Color(.49f,.73f,.31f),0);
-            grass.SetFloat("_DetailStrength",.6f);grass.SetColor("_CliffColor",new Color(.68f,.62f,.45f));
+            grass=Surface("Meadow grass",new Color(.38f,.61f,.30f),new Color(.59f,.77f,.40f),0);
+            grass.SetFloat("_DetailStrength",.6f);grass.SetColor("_CliffColor",new Color(.76f,.65f,.51f));
             stone=Surface("Garden paving",new Color(.76f,.79f,.65f),new Color(.87f,.85f,.73f),1);
-            foundation=Surface("River stone",new Color(.38f,.47f,.44f),new Color(.55f,.62f,.53f),2);
+            foundation=Surface("River stone",new Color(.42f,.38f,.56f),new Color(.60f,.56f,.70f),2);
             leaves=Surface("Pond leaves",new Color(.30f,.52f,.35f),new Color(.42f,.66f,.38f),3);
             lightLeaves=Surface("Sunlit pond leaves",new Color(.47f,.66f,.42f),new Color(.65f,.78f,.47f),3);
             leaves.SetFloat("_DetailStrength",.25f);lightLeaves.SetFloat("_DetailStrength",.25f);
@@ -45,14 +45,36 @@ namespace TumbleCircuit
                 var vertices=f.sharedMesh.vertices;
                 foreach(int i in f.sharedMesh.triangles)triangles.Add(root.InverseTransformPoint(f.transform.TransformPoint(vertices[i])));
             }
-            Scatter(root,triangles,"GardenPlant",leaves,241,60,.45f,.85f);
-            Scatter(root,triangles,"GardenPlant",lightLeaves,359,35,.40f,.70f);
-            Scatter(root,triangles,"MeadowShrub",leaves,487,20,1.7f,2.8f);
-            Scatter(root,triangles,"MeadowShrub",lightLeaves,541,16,1.3f,2.2f);
-            Scatter(root,triangles,"SoftBlock",foundation,719,28,.45f,.85f);
-            Scatter(root,triangles,"BloomPickup",blossoms,811,58,.85f,1.3f,"BloomPetals","Pond blossoms");
-            Scatter(root,triangles,"BloomPickup",flowerCenters,811,58,.85f,1.3f,"BloomCenter","Pond flower centers");
+            // Deliberate repeated beds replace evenly scattered isolated plants.
+            Scatter(root,triangles,"MeadowShrub",leaves,487,34,2.1f,3.3f);
+            Scatter(root,triangles,"MeadowShrub",lightLeaves,541,25,1.5f,2.5f);
+            Scatter(root,triangles,"SoftBlock",foundation,719,36,.8f,1.4f);
+            Scatter(root,triangles,"BloomPickup",blossoms,811,94,1.0f,1.6f,"BloomPetals","Pink shoreline flower beds");
+            Scatter(root,triangles,"BloomPickup",flowerCenters,811,94,1.0f,1.6f,"BloomCenter","Warm flower centers");
+            BuildGardenLandmarks(root,triangles);
             return true;
+        }
+        static void BuildGardenLandmarks(Transform root,List<Vector3> terrain)
+        {
+            // Authored plump cloud-islands and blossoms form three shore focal points.
+            // The near shore stays low so it cannot cover the arena or the player.
+            var island=Resources.Load<GameObject>("GardenIslet")??Resources.Load<GameObject>("CloudCrossing");
+            var bloom=Resources.Load<GameObject>("BloomPickup");
+            if(!island||!bloom)return;
+            foreach(var point in new[]{new Vector2(-23,9),new Vector2(23,13),new Vector2(0,31)}) {
+                if(!Height(terrain,point.x,point.y,out float y))continue;
+                var garden=new GameObject("Blossom shore landmark").transform;garden.SetParent(root,false);
+                garden.localPosition=new Vector3(point.x,y-.18f,point.y);
+                var bed=Object.Instantiate(island,garden,false);bed.transform.localScale=new Vector3(.7f,.75f,.65f);
+                for(int i=0;i<5;i++) {
+                    var flower=Object.Instantiate(bloom,garden,false);
+                    float angle=i*Mathf.PI*.4f;
+                    flower.transform.localPosition=new Vector3(Mathf.Sin(angle)*1.05f,.28f,Mathf.Cos(angle)*.8f);
+                    flower.transform.localScale=Vector3.one*(i%2==0?2.2f:1.6f);
+                    foreach(var renderer in flower.GetComponentsInChildren<Renderer>())renderer.sharedMaterial=renderer.name=="BloomCenter"?flowerCenters:blossoms;
+                }
+                foreach(var collider in garden.GetComponentsInChildren<Collider>()){collider.enabled=false;Object.Destroy(collider);}
+            }
         }
         static Material orbital;
         public static void ApplyOrbital(Transform arena)
@@ -61,15 +83,18 @@ namespace TumbleCircuit
             if(!orbital)orbital=Surface("Orbital sun court",GameCatalog.Hex("E8B845"),GameCatalog.Hex("F6D77B"),6);
             arena.Find("Arena surface").GetComponent<Renderer>().sharedMaterial=orbital;
             arena.Find("Arena foundation").GetComponent<Renderer>().sharedMaterial=foundation;
+            ArenaPresentation.Build(arena,true);
         }
         public static void ApplyArena(Transform arena)
         {
+            if(!arena)return;
             Materials();
             foreach(var r in arena.GetComponentsInChildren<Renderer>()) {
                 if(r.name=="Block arena floor")r.sharedMaterial=stone;
                 if(r.name=="Block arena foundation")r.sharedMaterial=foundation;
                 if(r.name=="Lane seam"||r.name=="Tile seam")r.enabled=false;
             }
+            if(arena.name=="Fixed block arena")ArenaPresentation.Build(arena,false);
         }
         // Sample the authored triangles without installing decorative physics colliders.
         static bool Height(List<Vector3> triangles,float x,float z,out float y)
@@ -92,8 +117,10 @@ namespace TumbleCircuit
             var filters=prefab.GetComponentsInChildren<MeshFilter>().Where(f=>partName==null||f.name==partName).ToArray();
             var pieces=new List<CombineInstance>();var random=new System.Random(seed);
             for(int i=0,attempt=0;i<count&&attempt<count*8;attempt++) {
-                float angle=(float)random.NextDouble()*Mathf.PI*2;
-                float radius=18+(float)random.NextDouble()*13;
+                // Eight broad planting pockets, with visible open shoreline between.
+                int bed=attempt%8;
+                float angle=bed*Mathf.PI*.25f+((float)random.NextDouble()-.5f)*.30f;
+                float radius=20+(float)random.NextDouble()*7;
                 float x=Mathf.Cos(angle)*radius*1.25f,z=8+Mathf.Sin(angle)*radius;
                 if(!Height(terrain,x,z,out float y))continue;
                 float size=Mathf.Lerp(min,max,(float)random.NextDouble());

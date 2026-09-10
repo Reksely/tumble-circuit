@@ -15,7 +15,7 @@ namespace TumbleCircuit
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void EnableFixture()
         {
-            if(Application.isBatchMode&&!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TC_ART_CAPTURE")))new GameObject("Art capture fixture").AddComponent<DevelopmentArtCapture>();
+            if((Application.isBatchMode||Environment.GetEnvironmentVariable("TC_ART_SCREEN")=="1")&&!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TC_ART_CAPTURE")))new GameObject("Art capture fixture").AddComponent<DevelopmentArtCapture>();
         }
         IEnumerator Start()
         {
@@ -100,6 +100,19 @@ namespace TumbleCircuit
                     float blink=Environment.GetEnvironmentVariable("TC_ART_BLINK")=="1"?.04f:1;
                     animation.RenderPose(pose,8.6f,1.4f,blink);
                 }
+            DevelopmentLookPreview.Apply(Environment.GetEnvironmentVariable("TC_LOOK_PREVIEW"),game.Camera);
+            if(Environment.GetEnvironmentVariable("TC_ART_SCREEN")=="1") {
+                foreach(var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                    if(character||courseDetail)canvas.gameObject.SetActive(false);
+                string screenshot=Environment.GetEnvironmentVariable("TC_ART_CAPTURE");
+                Directory.CreateDirectory(Path.GetDirectoryName(screenshot));
+                // Use the normal camera loop, including its real post-processing and
+                // display conversion, for comparable visual-option screenshots.
+                for(int i=0;i<12;i++)yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(screenshot);
+                for(int i=0;i<12;i++)yield return new WaitForEndOfFrame();
+                Debug.Log("TC_ART_CAPTURE_COMPLETE");Application.Quit(0);yield break;
+            }
             int width=icon?1024:1600,height=icon?1024:900;
             var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32);target.Create();
             var camera=game.Camera;camera.targetTexture=target;camera.aspect=(float)width/height;

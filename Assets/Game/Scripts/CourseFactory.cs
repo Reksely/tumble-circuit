@@ -141,8 +141,11 @@ namespace TumbleCircuit
             bool pond=presentation&&(course.Index==4||course.Index==7||course.Index==8||course.Index==9||course.Index==10)&&PondGarden.Build(pondRoot,director.Camera);
             if(course.Petal)pondRoot.localScale=new Vector3(1.7f,1,1.7f);
             if(pond)PondGarden.ApplyArena(course.Arena);
-            if(presentation&&!authoredGarden&&!pond&&index<11)Scenery(course);course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
+            if(presentation&&!authoredGarden&&!pond&&index<11)Scenery(course);
+            if(presentation&&info.Kind==CourseKind.Race)RacePresentation.Build(course);
+            course.Hazards=course.Root.GetComponentsInChildren<CourseHazard>();
             foreach(var hazard in course.Hazards)hazard.Speed*=.8f;
+            if(presentation)FestivalPresentation.ApplyMaterials(course.Root.transform);
             return course;
             } catch { course.Root.SetActive(false);Object.Destroy(course.Root);throw; }
         }
@@ -288,7 +291,7 @@ namespace TumbleCircuit
                 WorldArt.Shape("Wave gate post",PrimitiveType.Cylinder,new Vector3(side*8.7f,2.5f,12),new Vector3(.6f,2.5f,.6f),GameCatalog.Mint,parent,false);
             }
             WorldArt.Shape("Wave gate header",PrimitiveType.Cube,new Vector3(0,5.3f,12),new Vector3(18,.65f,.7f),GameCatalog.Cream,parent,false);
-            WorldArt.Sign(GameCatalog.Courses[course.Index].Name,new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink);
+            WorldArt.Sign(GameCatalog.Courses[course.Index].Name,new Vector3(0,5.3f,11.62f),.2f,parent,GameCatalog.Ink,16,.46f);
             if(course.Index==7) {
                 course.Collection=course.Root.AddComponent<BloomHunt>();course.Collection.Initialize(match);
                 Spinner(0,0,36,7);Slider(-4,29);Slider(4,-25);
@@ -389,7 +392,7 @@ namespace TumbleCircuit
             foreach (int side in new[] { -1, 1 })
                 PresentationCollision("Gate post", PrimitiveType.Cube, new Vector3(side * 6.7f, 2.8f, z), new Vector3(.5f, 5.6f, .6f), GameCatalog.Mint, parent);
             PresentationCollision("Gate sign", PrimitiveType.Cube, new Vector3(0, 5.5f, z), new Vector3(14, 1.4f, .6f), color, parent);
-            WorldArt.Sign(words, new Vector3(0, 5.5f, z - .33f), .135f, parent, GameCatalog.Ink);
+            WorldArt.Sign(words, new Vector3(0, 5.5f, z - .34f), .18f, parent, GameCatalog.Ink,12.4f,.92f);
         }
         static void Scenery(CourseRuntime course)
         {

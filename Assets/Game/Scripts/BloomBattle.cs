@@ -40,7 +40,7 @@ namespace TumbleCircuit
                 WorldArt.Shape("Block arena floor",PrimitiveType.Cube,new Vector3(0,-.12f,0),new Vector3(16,.3f,18),MatchDirector.TeamColors[team],court);
                 PondGarden.ApplyArena(court);
                 foreach(int edge in new[]{-1,1})WorldArt.Shape("Team border",PrimitiveType.Cube,new Vector3(edge*8.05f,.02f,0),new Vector3(.14f,.08f,18),MatchDirector.TeamColors[team],court,false);
-                WorldArt.Sign("TEAM "+MatchDirector.TeamName(team),Origin(team)+new Vector3(0,5.3f,12),.28f,transform,MatchDirector.TeamColors[team]);
+                WorldArt.Sign("TEAM "+MatchDirector.TeamName(team),Origin(team)+new Vector3(0,5.3f,12),.28f,transform,MatchDirector.TeamColors[team],14,.9f);
                 courts[team]=court.gameObject.AddComponent<BlockDashArena>();courts[team].Initialize(match,false,team);
                 revival[team]=court.gameObject.AddComponent<TeamSurvival>();revival[team].Initialize(match,team,Origin(team));
                 sides[team].AttackPoint=Origin(team)+new Vector3(0,.2f,6);

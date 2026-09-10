@@ -23,6 +23,8 @@ Shader "Tumble Circuit/Garden Surface"
             half _Kind, _DetailStrength;
             half _Wrap, _Rim;
         CBUFFER_END
+        // C is the normal look; explicit development previews override modes 1/2.
+        float _TCPreviewMode;
         struct Attributes { float4 positionOS:POSITION; float3 normalOS:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct Varyings { float4 positionCS:SV_POSITION; float3 positionWS:TEXCOORD0; half3 normalWS:TEXCOORD1; half fog:TEXCOORD2; UNITY_VERTEX_OUTPUT_STEREO };
         Varyings Vert(Attributes input)
@@ -46,7 +48,11 @@ Shader "Tumble Circuit/Garden Surface"
             return lerp(lerp(Hash(i),Hash(i+float2(1,0)),f.x),lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
         }
         half3 Surface(float3 p,half3 n) {
-            float broad=Noise(p.xz*.28),fine=Noise(p.xz*5);
+            // Fade detail below the pixel footprint instead of letting fine grain
+            // crawl across grass/decks when a phone camera moves.
+            float footprint=max(length(ddx(p.xz)),length(ddy(p.xz)));
+            float detailVisibility=1-smoothstep(.04,.18,footprint);
+            float broad=Noise(p.xz*.28),fine=lerp(.5,Noise(p.xz*5),detailVisibility);
             half3 c=lerp(_BaseColor.rgb,_AccentColor.rgb,broad);
             if(_Kind<.5) {
                 c*=lerp(1,.87+fine*.20,_DetailStrength);
@@ -64,7 +70,9 @@ Shader "Tumble Circuit/Garden Surface"
                 c*=.96+.04*sin(p.y*16+Noise(p.xz)*3);
             } else if(_Kind<3.5) c*=lerp(1,.86+Noise(p.xz*1.4)*.12+max(0,n.y)*.12,_DetailStrength);
             else if(_Kind<4.5) {
-                float grain=sin(p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5)*.5+.5;
+                float phase=p.z*110+sin(p.x*.7)*2+Noise(p.xz*4)*1.5;
+                float grainVisibility=1-smoothstep(1.5,5.5,fwidth(phase));
+                float grain=.5+sin(phase)*.5*grainVisibility;
                 c=lerp(_BaseColor.rgb,_AccentColor.rgb,Hash(float2(floor(p.z+.5),0))*.7);
                 c*=.91+grain*.07+Noise(p.xz*3)*.06;
             } else if(_Kind<5.5) c*=.96+fine*.035+Noise(p.xz*.7)*.025;
@@ -80,7 +88,13 @@ Shader "Tumble Circuit/Garden Surface"
         }
         half3 SoftLight(Light light, half3 normal)
         {
-            half wrap=saturate((dot(normal,light.direction)+_Wrap)/(1+_Wrap));
+            half ndl=dot(normal,light.direction);
+            half wrap=saturate((ndl+_Wrap)/(1+_Wrap));
+            if(_TCPreviewMode>0.5&&_TCPreviewMode<1.5)wrap=saturate((ndl+.14)/1.14);
+            if(_TCPreviewMode>1.5&&_TCPreviewMode<2.5) {
+                half aa=max(fwidth(ndl),.008);
+                wrap=.13+.43*smoothstep(.10-aa,.10+aa,ndl)+.44*smoothstep(.64-aa,.64+aa,ndl);
+            }
             return light.color*wrap*light.distanceAttenuation*light.shadowAttenuation;
         }
         ENDHLSL
@@ -126,6 +140,7 @@ Shader "Tumble Circuit/Garden Surface"
                 light*=ao.directAmbientOcclusion;
                 half3 color=Surface(input.positionWS,normal)*(ambient*_ShadeColor.rgb+light*0.68);
                 half edge=pow(1-saturate(dot(normal,view)),3)*_Rim;
+                edge*=_TCPreviewMode>.5&&_TCPreviewMode<1.5?.25:_TCPreviewMode>1.5&&_TCPreviewMode<2.5?.10:.45;
                 color+=_RimColor.rgb*edge*saturate(dot(normal,main.direction)*0.5+0.5);
                 return half4(MixFog(color,input.fog),1);
             }

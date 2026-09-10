@@ -131,47 +131,52 @@ namespace TumbleCircuit
             nextEventBoundary=double.PositiveInfinity;
             foreach(var e in events)foreach(var raw in new[]{e.starts_at,e.ends_at})if(DateTime.TryParse(raw,out var date)&&date.ToUniversalTime()>now)
                 nextEventBoundary=Math.Min(nextEventBoundary,Time.realtimeSinceStartupAsDouble+(date.ToUniversalTime()-now).TotalSeconds);
-            eventPage=Mathf.Clamp(eventPage,0,Mathf.Max(0,(events.Length-1)/3));
-            int visible=Mathf.Min(3,Mathf.Max(0,events.Length-eventPage*3));
-            float eventStart=(1600-(visible*482+Mathf.Max(0,visible-1)*24))/2f;
+            const int cardsPerPage=2;
+            eventPage=Mathf.Clamp(eventPage,0,Mathf.Max(0,(events.Length-1)/cardsPerPage));
+            int visible=Mathf.Min(cardsPerPage,Mathf.Max(0,events.Length-eventPage*cardsPerPage));
+            const float cardWidth=720, gap=32;
+            float eventStart=(1600-(visible*cardWidth+Mathf.Max(0,visible-1)*gap))/2f;
             for(int i=0;i<visible;i++) {
-                var e=events[eventPage*3+i];var card=LobbyPlate(page,eventStart+i*506,146,482,623,lobbyPurple,"Event "+e.id);
-                var art=Rect(card,12,12,458,258,"Event course").gameObject.AddComponent<RawImage>();art.raycastTarget=false;
-                int map=e.playlist!=null&&e.playlist.Length>0?Mathf.Clamp(e.playlist[0],0,GameCatalog.Courses.Length-1):0;
-                art.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
-                // Character-led key art uses the actual original game models and outfits.
-                // Portraits share the thumbnail cache rather than adding live scene cameras.
-                art.color=new Color(.80f,.87f,.96f);
-                var wash=Rect(card,12,145,458,125,"Event art shade").gameObject.AddComponent<LobbyPanel>();
-                wash.Top=new Color(.13f,.15f,.39f,0);wash.Bottom=new Color(.13f,.15f,.39f,.75f);wash.BorderWidth=0;wash.Radius=0;wash.raycastTarget=false;
-                PartyPortrait(card,new EquippedSlots{body=i%2==0?"skin_bubble":"skin_petaldream"},12,80,185,CourierPose.Jump);
-                PartyPortrait(card,new EquippedSlots{body=i%2==0?"skin_picnic":"skin_dewdrop"},283,77,185,CourierPose.Celebrate);
-                string featuredSkin=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.slot=="body"?e.reward_cosmetic:i%2==0?"skin_star":"skin_petaldream";
-                PartyPortrait(card,new EquippedSlots{body=featuredSkin},111,35,254,CourierPose.Celebrate);
+                var e=events[eventPage*cardsPerPage+i];
                 DateTime.TryParse(e.starts_at,out var start);DateTime.TryParse(e.ends_at,out var end);
                 bool upcoming=start.ToUniversalTime()>now,ended=end.ToUniversalTime()<=now,claimed=!string.IsNullOrEmpty(e.claimed_at);
-                var badge=LobbyPlate(card,23,24,230,38,claimed?new Color(.19f,.52f,.47f):lobbyBlue,"Event countdown");
-                LobbyText(badge,claimed?"REWARD COLLECTED":ended?"EVENT ENDED":(upcoming?"STARTS IN ":"ENDS IN ")+TimeLeft(upcoming?e.starts_at:e.ends_at,now),3,0,224,38,18);
-                LobbyText(card,e.title.ToUpperInvariant(),18,285,446,60,31);
+                var card=LobbyPlate(page,eventStart+i*(cardWidth+gap),142,cardWidth,638,
+                    upcoming?new Color(.30f,.31f,.57f):new Color(.47f,.23f,.72f),"Event "+e.id);
+                var art=Rect(card,12,12,696,242,"Event course").gameObject.AddComponent<RawImage>();art.raycastTarget=false;
+                int map=e.playlist!=null&&e.playlist.Length>0?Mathf.Clamp(e.playlist[0],0,GameCatalog.Courses.Length-1):0;
+                art.texture=Resources.Load<Texture2D>("CourseCards/Course"+map);
+                // Crop the wide course image rather than stretching the landscape.
+                if(art.texture) {
+                    float source=(float)art.texture.width/art.texture.height, target=696f/242;
+                    art.uvRect=source>target?new Rect((1-target/source)*.5f,0,target/source,1):new Rect(0,(1-source/target)*.5f,1,source/target);
+                }
+                art.color=upcoming?new Color(.71f,.78f,.90f):new Color(.91f,.95f,1);
+                var wash=Rect(card,12,136,696,118,"Event art shade").gameObject.AddComponent<LobbyPanel>();
+                wash.Top=new Color(.13f,.15f,.39f,0);wash.Bottom=new Color(.13f,.15f,.39f,.7f);wash.BorderWidth=0;wash.Radius=0;wash.raycastTarget=false;
+                string featuredSkin=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.slot=="body"?e.reward_cosmetic:i%2==0?"skin_star":"skin_petaldream";
+                PartyPortrait(card,new EquippedSlots{body=featuredSkin},424,8,256,CourierPose.Celebrate);
+                var badge=LobbyPlate(card,28,28,270,44,claimed?new Color(.19f,.52f,.47f):lobbyBlue,"Event countdown");
+                LobbyText(badge,claimed?"COLLECTED":ended?"ENDED":(upcoming?"IN ":"ENDS IN ")+TimeLeft(upcoming?e.starts_at:e.ends_at,now),4,0,262,44,23);
+                LobbyText(card,e.title.ToUpperInvariant(),28,166,420,70,36,TextAnchor.MiddleLeft);
                 string objective=e.metric=="wins"?"WIN ":e.metric=="finishes"?"FINISH ":"PLAY ";
-                LobbyText(card,objective+e.target+" MATCH"+(e.target==1?"":"ES"),21,355,440,37,23);
-                RewardBar(card,30,419,332,e.progress,e.target);
-                LobbyText(card,Math.Min(e.progress,e.target)+" / "+e.target,365,402,89,40,20);
-                RewardPicture(card,e.reward_cosmetic,35,446,78);
+                LobbyText(card,objective+e.target+" MATCH"+(e.target==1?"":"ES"),30,275,530,44,30,TextAnchor.MiddleLeft);
+                LobbyText(card,Math.Min(e.progress,e.target)+" / "+e.target,558,275,130,44,28,TextAnchor.MiddleRight);
+                RewardBar(card,30,334,660,e.progress,e.target);
+                var reward=LobbyPlate(card,28,379,664,128,new Color(.27f,.16f,.46f),"Event reward");
+                RewardPicture(reward,e.reward_cosmetic,14,12,98);
                 string rewardName=serviceCatalog?.cosmetics?.FirstOrDefault(c=>c.id==e.reward_cosmetic)?.name;
-                LobbyText(card,e.reward_bolts+" BOLTS",126,448,328,38,25,tint:lobbyYellow);
-                if(!string.IsNullOrEmpty(rewardName))LobbyText(card,rewardName.ToUpperInvariant(),126,484,328,31,18);
-                var action=LobbyButton(card,upcoming?"COMING SOON":ended?"ENDED":!claimed&&e.progress>=e.target?"CLAIM":"PLAY",25,541,432,62,lobbyYellow,()=>{
+                LobbyText(reward,e.reward_bolts+" BOLTS",132,17,506,44,32,TextAnchor.MiddleLeft,tint:lobbyYellow);
+                LobbyText(reward,string.IsNullOrEmpty(rewardName)?"PLAY TO EARN":rewardName.ToUpperInvariant(),132,64,506,39,25,TextAnchor.MiddleLeft);
+                var action=LobbyButton(card,upcoming?"COMING SOON":ended?"ENDED":!claimed&&e.progress>=e.target?"CLAIM":"PLAY",28,539,664,76,lobbyYellow,()=>{
                     if(!claimed&&e.progress>=e.target)ServiceAction(async()=>{await service.Claim(e.id);await LoadEvents();},EventsScreen);
                     else ServiceAction(async()=>{await service.QueueEvent(e.id);},PartyScreen);
-                },29);action.interactable=!upcoming&&!ended;
-                if(claimed)LobbyText(card,"REWARD CLAIMED",23,505,436,29,16,tint:mint);
+                },35);action.interactable=!upcoming&&!ended;
             }
             if(events.Length==0){LobbyText(page,"MORE EVENTS SOON",290,345,1020,85,48);LobbyButton(page,"LET’S PLAY",535,509,530,83,lobbyYellow,ModeHub,35);}
-            if(events.Length>3) {
+            if(events.Length>cardsPerPage) {
                 LobbyButton(page,"‹",50,815,100,60,lobbyBlue,()=>{eventPage--;EventsScreen();},30).interactable=eventPage>0;
-                LobbyText(page,(eventPage+1)+" / "+Mathf.CeilToInt(events.Length/3f),168,815,280,60,25);
-                LobbyButton(page,"›",464,815,100,60,lobbyBlue,()=>{eventPage++;EventsScreen();},30).interactable=(eventPage+1)*3<events.Length;
+                LobbyText(page,(eventPage+1)+" / "+Mathf.CeilToInt(events.Length/(float)cardsPerPage),168,815,280,60,25);
+                LobbyButton(page,"›",464,815,100,60,lobbyBlue,()=>{eventPage++;EventsScreen();},30).interactable=(eventPage+1)*cardsPerPage<events.Length;
             }
             LobbyButton(page,"MISSIONS",1160,815,388,60,lobbyBlue,OpenMissions,27);
         }

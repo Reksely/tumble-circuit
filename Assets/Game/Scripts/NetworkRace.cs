@@ -106,7 +106,7 @@ namespace TumbleCircuit.Online
         void Disconnected(ulong client)
         {
             if(stopping)return;
-            if(IsServer){if(clients.TryGetValue(client,out int slot)){clients.Remove(client);disconnected[slot]=Time.unscaledTime;}return;}
+            if(IsServer){if(clients.TryGetValue(client,out int slot)){clients.Remove(client);disconnected[slot]=Time.unscaledTime;emoteCooldowns.Remove(slot);}return;}
             if(game.IsOnline&&game.Phase==MatchPhase.Podium){IgnoredMatchId=matchId;Stop();return;}
             RetryAfter=Time.unscaledTime+3;Stop();game.Hud.RaceConnectionLost();
         }

@@ -5,9 +5,25 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class AccountInfo { public string provider; }
     [Serializable] public sealed class AppleChallenge { public string challengeId,nonce; }
     [Serializable] sealed class AppleLoginRequest { public string challengeId,identityToken; }
+    [Serializable] sealed class DeleteAccountRequest { public string confirm="DELETE"; }
     public sealed partial class GameServiceClient
     {
         public Task<AccountInfo> Account()=>Send<AccountInfo>("GET","/v1/account");
+        // Deletion is irreversible, so the stored session is destroyed locally as well;
+        // leaving it behind would only produce 401s against a account that no longer exists.
+        public async Task DeleteAccount()
+        {
+            await partyOperations.WaitAsync(lifetime.Token);
+            try {
+                await Send<EmptyResponse>("DELETE","/v1/account",new DeleteAccountRequest());
+                await authentication.WaitAsync(lifetime.Token);
+                try {
+                    await Task.Run(()=>storage.Delete(storageKey),lifetime.Token);
+                    credentials=null;savedRefresh=null;Profile=null;Party=null;
+                    stored=false;loaded=false;NeedsSessionRecovery=false;
+                } finally { authentication.Release(); }
+            } finally { partyOperations.Release(); }
+        }
         public async Task SignInWithApple()
         {
             await partyOperations.WaitAsync(lifetime.Token);

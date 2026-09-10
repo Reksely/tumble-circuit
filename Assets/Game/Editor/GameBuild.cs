@@ -86,6 +86,7 @@ namespace TumbleCircuit.Editor
                 }
                 PrefabUtility.SaveAsPrefabAsset(instance, "Assets/Game/Resources/" + name + ".prefab"); UnityEngine.Object.DestroyImmediate(instance);
             }
+            SculptedGardenImport.Bake();
             if (!File.Exists(Scene))
             {
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

@@ -14,6 +14,10 @@ namespace TumbleCircuit
             Initialize();playingEmote=emote;emoteStarted=Time.unscaledTime;emoteCancelled=0;
         }
 
+        // A respawn or teleport starts a new performance context. Without this the
+        // courier keeps playing an emote it began somewhere else on the course.
+        public void ClearEmote(){playingEmote=CourierEmote.None;emoteCancelled=0;}
+
         public float EmoteDuration(CourierEmote emote)
         {
             if(!emoteLibrary)emoteLibrary=Resources.Load<CourierEmoteLibrary>("CourierEmotes");
@@ -36,7 +40,10 @@ namespace TumbleCircuit
         void ApplyAuthoredEmote(CourierPose pose,float time,bool reduced,float pace)
         {
             if(!emoteLibrary)emoteLibrary=Resources.Load<CourierEmoteLibrary>("CourierEmotes");
-            if(!emoteLibrary||reduced)return;
+            if(!emoteLibrary)return;
+            // Reduced motion drops the performance outright; keeping it queued would
+            // make it reappear the moment the setting is turned back off.
+            if(reduced){playingEmote=CourierEmote.None;return;}
             // Locomotion and celebration are a continuous base layer. A chosen emote blends
             // over them, so an interrupted performance releases instead of snapping back.
             if(pose==CourierPose.Run) {

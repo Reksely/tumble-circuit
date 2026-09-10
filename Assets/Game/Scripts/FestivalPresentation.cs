@@ -5,34 +5,74 @@ using UnityEngine.Rendering.Universal;
 namespace TumbleCircuit
 {
     public sealed class OwnedPresentationMesh:MonoBehaviour { public Mesh Value;void OnDestroy(){if(Value)Destroy(Value);} }
+    public sealed class OwnedPresentationResources:MonoBehaviour
+    {
+        public Material Sky;
+        public VolumeProfile Profile;
+        void OnDestroy() {
+            if(Sky){if(RenderSettings.skybox==Sky)RenderSettings.skybox=null;Destroy(Sky);}
+            if(Profile){foreach(var effect in Profile.components)if(effect)Destroy(effect);Destroy(Profile);}
+        }
+    }
     public static class FestivalPresentation
     {
         public static void Lighting(Camera camera,Transform owner)
         {
+            Shader.SetGlobalFloat("_TCPreviewMode",3);
+            var owned=owner.gameObject.AddComponent<OwnedPresentationResources>();
             var sky=Resources.Load<Shader>("FestivalSky");
-            if(sky){RenderSettings.skybox=new Material(sky);camera.clearFlags=CameraClearFlags.Skybox;}
+            if(sky){
+                owned.Sky=new Material(sky);RenderSettings.skybox=owned.Sky;camera.clearFlags=CameraClearFlags.Skybox;
+                owned.Sky.SetColor("_Zenith",new Color(.25f,.30f,.54f));
+                owned.Sky.SetColor("_Horizon",new Color(.86f,.71f,.65f));
+                owned.Sky.SetColor("_Nadir",new Color(.38f,.39f,.60f));
+            }
+            // The owner selected the warm-key/cool-shadow C comparison.
+            foreach(var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if(light.type==LightType.Directional&&light.shadows!=LightShadows.None) {
+                    light.intensity=1.8f;light.color=new Color(1,.77f,.58f);
+                    light.transform.rotation=Quaternion.Euler(28,-38,0);
+                }
             RenderSettings.ambientMode=AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor=new Color(.50f,.62f,.76f);
-            RenderSettings.ambientEquatorColor=new Color(.37f,.46f,.56f);
-            RenderSettings.ambientGroundColor=new Color(.23f,.30f,.40f);
-            RenderSettings.fogColor=new Color(.65f,.80f,.87f);
+            RenderSettings.ambientSkyColor=new Color(.28f,.36f,.56f);
+            RenderSettings.ambientEquatorColor=new Color(.20f,.23f,.39f);
+            RenderSettings.ambientGroundColor=new Color(.15f,.15f,.27f);
+            RenderSettings.fogColor=new Color(.59f,.63f,.78f);
             var fill=new GameObject("Soft storybook fill").AddComponent<Light>();fill.transform.SetParent(owner);fill.type=LightType.Directional;
-            fill.intensity=.7f;fill.color=new Color(.82f,.90f,1);fill.shadows=LightShadows.None;fill.transform.rotation=Quaternion.Euler(25,145,0);
+            fill.intensity=.17f;fill.color=new Color(.64f,.77f,1);fill.shadows=LightShadows.None;fill.transform.rotation=Quaternion.Euler(25,145,0);
             var data=camera.GetUniversalAdditionalCameraData();data.renderPostProcessing=true;
             data.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.antialiasingQuality=AntialiasingQuality.High;
             camera.allowHDR=true;
             var volume=new GameObject("Festival color and bloom").AddComponent<Volume>();volume.transform.SetParent(owner);volume.isGlobal=true;
-            volume.profile=ScriptableObject.CreateInstance<VolumeProfile>();
-            var tone=volume.profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.Neutral);
-            var bloom=volume.profile.Add<Bloom>(true);bloom.threshold.Override(1.1f);bloom.intensity.Override(.10f);bloom.scatter.Override(.45f);
-            var color=volume.profile.Add<ColorAdjustments>(true);color.postExposure.Override(0);color.contrast.Override(4);color.saturation.Override(4);
+            owned.Profile=ScriptableObject.CreateInstance<VolumeProfile>();volume.sharedProfile=owned.Profile;
+            var tone=owned.Profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.Neutral);
+            var bloom=owned.Profile.Add<Bloom>(true);bloom.threshold.Override(1.2f);bloom.intensity.Override(.045f);bloom.scatter.Override(.42f);
+            var color=owned.Profile.Add<ColorAdjustments>(true);color.postExposure.Override(-.08f);color.contrast.Override(15);color.saturation.Override(6);
         }
         public static void Showcase(Transform root)
         {
             LobbyStage.Build(root);
             var key=new GameObject("Garden soft fill").AddComponent<Light>();key.transform.SetParent(root);key.type=LightType.Point;
-            key.transform.localPosition=new Vector3(3,4,-3);key.color=new Color(.80f,.90f,1);key.intensity=18;key.range=9;
+            key.transform.localPosition=new Vector3(3,4,-3);key.color=new Color(.80f,.90f,1);key.intensity=2;key.range=9;
+        }
+        public static void ApplyMaterials(Transform root)
+        {
+            if(!root||(MatchDirector.Instance?.NetworkRace?.IsServer??false))return;
+            foreach(var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) {
+                var materials=renderer.sharedMaterials;bool changed=false;
+                for(int i=0;i<materials.Length;i++) {
+                    var original=materials[i];
+                    if(!original||original.shader.name!="Universal Render Pipeline/Lit")continue;
+                    if(original.IsKeywordEnabled("_EMISSION")||original.GetFloat("_Surface")>.5f)continue;
+                    var texture=original.GetTexture("_BaseMap");
+                    if(texture&&(texture.width>4||texture.height>4))continue;
+                    // The existing color-keyed pool survives rounds: no clone per
+                    // renderer or references to destroyed per-round materials.
+                    materials[i]=WorldArt.SoftMaterial(original.GetColor("_BaseColor"));changed=true;
+                }
+                if(changed)renderer.sharedMaterials=materials;
+            }
         }
         public static bool TryGardenSet(string name,Transform parent)
         {

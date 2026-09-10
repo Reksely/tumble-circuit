@@ -25,7 +25,11 @@ namespace TumbleCircuit.Tests
             float plane=canvas.planeDistance;var target=new RenderTexture(1600,900,24);var previous=RenderTexture.active;
             try {
                 camera.targetTexture=target;canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;
-                Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=target;
+                Canvas.ForceUpdateCanvases();
+                foreach(var portrait in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                    if(portrait!=camera&&portrait.enabled&&portrait.targetTexture)
+                        portrait.Render();
+                camera.Render();RenderTexture.active=target;
                 var image=new Texture2D(1600,900,TextureFormat.RGB24,false);image.ReadPixels(new Rect(0,0,1600,900),0,0);image.Apply();
                 Directory.CreateDirectory(directory);File.WriteAllBytes(Path.Combine(directory,name+".png"),image.EncodeToPNG());UnityEngine.Object.DestroyImmediate(image);
             }finally{camera.targetTexture=original;canvas.renderMode=mode;canvas.worldCamera=worldCamera;canvas.planeDistance=plane;RenderTexture.active=previous;target.Release();UnityEngine.Object.DestroyImmediate(target);}
@@ -57,8 +61,8 @@ namespace TumbleCircuit.Tests
                     Assert.AreEqual(6,UnityEngine.Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(p=>p.name.StartsWith("Mission ")));Capture(game,"missions");
                     Assert.IsNotNull(GameObject.Find("Mission mission5"));
                     Set(hud,"serviceEvents",new EventsResponse{events=Enumerable.Range(0,4).Select(i=>new EventItem{id="event"+i,title=i==0?"Petal Party":i==1?"Block Festival":"Prism Picnic",starts_at="2026-09-01T00:00:00Z",ends_at=pass.endsAt,metric="matches",target=3,progress=i,reward_bolts=100,playlist=new[]{i==0?10:i==1?4:9}}).ToArray()});
-                    Set(hud,"eventServerTime",new DateTime(2026,9,8,12,0,0,DateTimeKind.Utc));Set(hud,"eventsReceivedAt",Time.realtimeSinceStartupAsDouble);Show(hud,"EventsScreen");yield return null;
-                    Capture(game,"events");Assert.AreEqual(3,UnityEngine.Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(p=>p.name.StartsWith("Event event")));
+                    Set(hud,"eventServerTime",new DateTime(2026,9,8,12,0,0,DateTimeKind.Utc));Set(hud,"eventsReceivedAt",Time.realtimeSinceStartupAsDouble);Show(hud,"EventsScreen");for(int f=0;f<12;f++)yield return null;
+                    Capture(game,"events");Assert.AreEqual(2,UnityEngine.Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(p=>p.name.StartsWith("Event event")));
                     Button("›").onClick.Invoke();yield return null;Assert.IsNotNull(GameObject.Find("Event event3"));
                     Show(hud,"ModeHub");yield return null;Capture(game,"modes");
                     foreach(string title in new[]{"CLASSIC","TEAMS","GRAND PRIX","ENDLESS BLOCKS","SURVIVAL","BLOOM BATTLE"})Assert.IsNotNull(Button(title));

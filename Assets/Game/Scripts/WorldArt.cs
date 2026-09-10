@@ -18,7 +18,7 @@ namespace TumbleCircuit
         {
             if (Mats.TryGetValue(c, out var m) && m) return m;
             m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            m.color = c; m.SetFloat("_Smoothness", .24f); Mats[c] = m; return m;
+            m.color = c; m.SetFloat("_Metallic", 0); m.SetFloat("_Smoothness", .32f); Mats[c] = m; return m;
         }
         public static GameObject Shape(string name, PrimitiveType type, Vector3 position, Vector3 scale, Color color, Transform parent = null, bool collision = true)
         {
@@ -42,7 +42,8 @@ namespace TumbleCircuit
             {
                 var instance = Object.Instantiate(prefab, parent).transform;
                 instance.localPosition = Vector3.zero;
-                instance.localScale=Vector3.Scale(instance.localScale,new Vector3(.92f,1,1));
+                // Keep both silhouettes compact after the wider authored mitten pass.
+                instance.localScale=Vector3.Scale(instance.localScale,new Vector3(.88f,1,1));
                 foreach (var r in instance.GetComponentsInChildren<Renderer>())
                 {
                     if(r.name.StartsWith("Eye_")||r.name.StartsWith("Rosy_")||r.name.StartsWith("MallowInner_")||r.name=="Smile")
@@ -54,6 +55,7 @@ namespace TumbleCircuit
                 }
                 foreach (var col in instance.GetComponentsInChildren<Collider>()) Object.Destroy(col);
                 CourierWardrobe.Apply(instance,outfit);
+                FestivalPresentation.ApplyMaterials(instance);
                 instance.gameObject.AddComponent<CourierAnimation>().Initialize();
                 return instance;
             }
@@ -72,12 +74,34 @@ namespace TumbleCircuit
             Shape("Battery", PrimitiveType.Cube, new Vector3(0, .8f, -.3f), new Vector3(.39f, .5f, .24f), GameCatalog.Cream, root, false);
             return root;
         }
-        public static void Sign(string words, Vector3 position, float size, Transform parent, Color color)
+        static Font boardFont;
+        public static void Sign(string words, Vector3 position, float size, Transform parent, Color color, float maxWidth=0, float maxHeight=0)
         {
             var obj = new GameObject(words); obj.transform.SetParent(parent, false); obj.transform.localPosition = position;
             obj.transform.localRotation = Quaternion.identity;
             var text = obj.AddComponent<TextMesh>(); text.text = words; text.characterSize = size; text.fontSize = 64;
             text.anchor = TextAnchor.MiddleCenter; text.alignment = TextAlignment.Center; text.color = color;
+            text.fontStyle=FontStyle.Normal;text.richText=false;text.lineSpacing=1;
+            // Lilita is the game's deliberately heavy display face. Keep the
+            // default symbol font for lane arrows/snowflakes it does not contain.
+            if(!boardFont)boardFont=Resources.Load<Font>("Fonts/LilitaOne-Regular");
+            bool supported=boardFont;
+            if(boardFont)foreach(char letter in words)if(!char.IsWhiteSpace(letter)&&!boardFont.HasCharacter(letter))supported=false;
+            var renderer=obj.GetComponent<MeshRenderer>();
+            if(supported) {
+                boardFont.RequestCharactersInTexture(words,64,FontStyle.Normal);
+                text.font=boardFont;renderer.sharedMaterial=boardFont.material;
+            }
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+            if(maxWidth>0&&maxHeight>0) {
+                // Fit both dimensions uniformly; never condense or stretch letters.
+                var bounds=renderer.localBounds;
+                if(bounds.size.x>.001f&&bounds.size.y>.001f) {
+                    float fit=Mathf.Min(maxWidth/bounds.size.x,maxHeight/bounds.size.y);
+                    obj.transform.localScale=Vector3.one*fit;
+                    obj.transform.localPosition=position-bounds.center*fit;
+                }
+            }
         }
     }
 }

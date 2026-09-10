@@ -12,7 +12,7 @@ namespace TumbleCircuit
         static Color CosmeticRarityColor(string rarity)=>rarity=="epic"?new Color(.65f,.31f,.89f):rarity=="rare"?new Color(.20f,.64f,.95f):new Color(.32f,.68f,.65f);
         void OnlineGarageScreen()
         {
-            game.FrameShowcase(false);Clear();servicePage=ServicePage.Garage;
+            game.FrameShowcase(false);Clear();ShowcaseSurface();servicePage=ServicePage.Garage;
             LobbyButton(page,"‹",30,24,100,76,lobbyBlue,Home,45);
             LobbyText(page,wardrobeShop?"SKIN REWARDS":"MY SKINS",151,23,650,77,43,TextAnchor.MiddleLeft);
             var wallet=LobbyPlate(page,1255,28,305,70,lobbyBlue,"Wardrobe wallet");

@@ -237,7 +237,24 @@ export class Lobbies {
       await this.bump(db, id); return this.view(db, id, player);
     });
   }
+  // Finished rooms keep their roster so everyone can read the results and replay,
+  // but a roster that has stopped heartbeating must not pin the row open forever.
+  // Only 'waiting' rooms were ever aged out, so settled rooms accumulated members.
+  async sweepSettled() {
+    await transaction(this.pool, async db => {
+      const { rows } = await db.query(
+        `SELECT id FROM lobbies WHERE state='finished' AND updated_at<now()-interval '5 minutes'
+          ORDER BY updated_at LIMIT 50 FOR UPDATE SKIP LOCKED`);
+      for (const room of rows) {
+        await db.query("DELETE FROM lobby_members WHERE lobby_id=$1 AND last_seen<now()-interval '45 seconds'", [room.id]);
+        const left = await db.query('SELECT 1 FROM lobby_members WHERE lobby_id=$1 LIMIT 1', [room.id]);
+        if (!left.rowCount)
+          await db.query("UPDATE lobbies SET state='closed',revision=revision+1,updated_at=now() WHERE id=$1", [room.id]);
+      }
+    });
+  }
   async maintain() {
+    await this.sweepSettled();
     const candidates = await this.pool.query("SELECT id FROM lobbies WHERE state='waiting' AND ($1::uuid IS NULL OR id>$1::uuid) ORDER BY id LIMIT 200", [this.maintenanceAfter]);
     if (!candidates.rowCount) { this.maintenanceAfter = null; return; }
     this.maintenanceAfter = candidates.rows[candidates.rows.length-1].id;

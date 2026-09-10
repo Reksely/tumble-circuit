@@ -198,7 +198,8 @@ namespace TumbleCircuit
         public void Charge() { if(!match.HasSimulationAuthority)return; DashCooldown = 0; }
         public void Teleport(Vector3 point)
         {
-            Visual?.GetComponent<CourierAnimation>()?.ResetFeedback();
+            var animation = Visual?.GetComponent<CourierAnimation>();
+            animation?.ResetFeedback(); animation?.ClearEmote();
             controller.enabled = false; transform.position = point; controller.enabled = !replica&&Active;
             vertical = 0; knockback = Vector3.zero; Stun = 0; diveTime = 0; dashBurst=0; hasDived = false;
             // A respawn starts a new contact/input sequence. Coyote time and queued

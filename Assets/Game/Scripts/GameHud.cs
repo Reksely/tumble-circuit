@@ -37,6 +37,7 @@ namespace TumbleCircuit
     {
         MatchDirector game;
         RectTransform safe, page, overlay, pauseModal;
+        Image menuBackdrop;
         public bool MatchMenuOpen=>pauseModal;
         Font font;
         Text toast, clockText, counterText, countdownText, raceLabel;
@@ -56,6 +57,12 @@ namespace TumbleCircuit
             var canvas = canvasGO.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasGO.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600, 900); scaler.matchWidthOrHeight = .5f;
+            var backdrop = new GameObject("Full screen menu backdrop", typeof(RectTransform), typeof(Image));
+            backdrop.transform.SetParent(canvasGO.transform, false);
+            Fit(backdrop.GetComponent<RectTransform>());
+            menuBackdrop = backdrop.GetComponent<Image>();
+            menuBackdrop.color = new Color(.09f,.22f,.45f); menuBackdrop.raycastTarget = false;
+            backdrop.SetActive(false);
             safe = new GameObject("Safe Area", typeof(RectTransform)).GetComponent<RectTransform>(); safe.SetParent(canvasGO.transform, false);
             Fit(safe); page = Container("Page", safe); overlay = Container("Overlay", safe);
             if (!FindFirstObjectByType<EventSystem>()) new GameObject("Input Events", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -95,6 +102,7 @@ namespace TumbleCircuit
         void Clear()
         {
             servicePage = ServicePage.None; navigationVersion++;pauseModal=null;
+            if(menuBackdrop)menuBackdrop.gameObject.SetActive(false);
             for (int i = page.childCount - 1; i >= 0; i--) { page.GetChild(i).gameObject.SetActive(false); Destroy(page.GetChild(i).gameObject); }
             clockText = counterText = countdownText = raceLabel = null; tagRect = null; stick = null; jump = dash = false;
             touchControls = spectatorControls = raceIntro = desktopAbility = null;
@@ -176,6 +184,9 @@ namespace TumbleCircuit
         public void ResetInput()
         {
             jump=dash=false;
+            // Pause, a modal, backgrounding or a scene change all strand the finger that
+            // owns the look gesture: it will never deliver its release.
+            game?.Orbit?.ReleaseAll();
             if(stick)stick.ResetStick();
             if(game.Player)game.Player.ClearCommand();
         }
