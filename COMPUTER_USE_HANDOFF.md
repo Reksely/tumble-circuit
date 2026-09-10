@@ -198,3 +198,59 @@ New since the last section, all unverified:
 Still needing a human, not code: the App Store Connect agreement, one combined verification
 pass, the Mallow/framing/deck-geometry art calls, and playtest evidence before any jump-arc or
 bot-difficulty tuning.
+
+## Addendum — 2026-09-09 late: signed Mac candidate is READY for GUI review
+
+**Build:** `Builds/candidate/Tumble Circuit.app` (325 MB, development build, universal).
+Signed with the existing `Apple Development: Alexandre Fomchenko (SU2956C2N7)` identity,
+`codesign --verify --deep --strict` passes, `com.courierclub.tumblecircuit`, team T5AFCHT6YV.
+No signing credentials were changed and no Apple agreement was accepted.
+
+This build is the gate for TestFlight: **iOS build 8 will not be uploaded until you pass
+the GUI checks below.** The archive is being prepared in parallel so it is ready the moment
+you sign off.
+
+### Verification behind this build
+
+- **PlayMode: 169/169 pass**, zero skipped (`Verification/verify10.xml`). The ServicePlay
+  pair ran against the isolated API on 127.0.0.1:59436, not the live beta.
+- **Backend: 66/66** on the isolated `circuit_backend_test` database. Unchanged since, as no
+  backend source was touched in this pass.
+- Live beta6 was left alone throughout: API 59435 and the allocator are still up.
+
+### What changed since your last look, and what to actually check
+
+1. **Prism rings expand noticeably faster.** This is the one real gameplay change and the
+   most important thing to eyeball. The first ring used to be *impossible to jump* while
+   standing still: its contact band took .534 s to pass a courier but a jump only clears the
+   beam for .543 s, leaving a 9 ms take-off window on a 20 ms tick. A ring's sweep is now
+   capped at 5.1 s. **Please check the ring still reads as a fair, telegraphed hazard and
+   does not feel like it snaps outward.** The 1.65 s warning is unchanged.
+2. **Prism rounds may now run to the 105 s timeout.** With rings survivable, attrition drops.
+   Measured across 9 seeded crowds (`Verification/bot-survival-metrics.csv`): most still
+   settle by elimination between 18 s and 66 s, but one seed now reaches the full 105 s and
+   ends on the administrative ranking. That is implemented, supported behaviour, not a hang —
+   but **if a 105 s Prism round feels like a stall, that is a balance call for the owner**,
+   and it is the kind of thing only a playtest can answer.
+3. Everything from the previous addendum still applies: camera orbit, music/SFX, celebrations,
+   the LEAVE button, race framing pulled in ~9%.
+
+### Still explicitly NOT verified by any test
+
+The camera, audio, celebrations and the LEAVE button have **never been seen running**. Tests
+prove they compile, wire up and arbitrate input; they cannot prove they look or sound right.
+Same for the two Blender props — please confirm `SeedCannon` and `TippingPlank` look correct
+in place, since the normal `GardenArtImport` bake ran in this build and colliders were
+asserted unchanged.
+
+### One art caution for whoever touches materials next
+
+`Assets/Game/Art/Materials/Signal_Mint.mat` loses its `_EMISSION` keyword every time Unity
+runs in batchmode against the iOS target — it silently rewrites `m_ValidKeywords` to `[]`,
+which would kill the emissive glow. I reverted it twice this session. **Check `git status`
+for that file after any batch run and revert it rather than committing the stripped version.**
+
+## Blender / art requests
+
+None new. The completed `SeedCannon` and `TippingPlank` exports remain untouched, as do the
+approved C warm-dusk palette and the narrow .88X proportions.
