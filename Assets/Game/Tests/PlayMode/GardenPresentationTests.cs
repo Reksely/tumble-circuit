@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -93,13 +94,30 @@ namespace TumbleCircuit.Tests
                 }
                 float sampleZ=courseIndex==5?25:15;
                 Assert.IsTrue(Physics.Raycast(new Vector3(2,.2f,sampleZ),Vector3.down,out var hit,1,~0,QueryTriggerInteraction.Ignore));
-                Assert.AreEqual(.03f,hit.point.y,.01f);
-                Assert.IsFalse(hit.collider.GetComponent<Renderer>().enabled,"Legacy collision slabs should not obscure the authored surface.");
+                // Two construction paths put the walkable top at different heights, by
+                // design. A modular crossing route stands on Landing boxes, whose collider
+                // is centred .37 below with a .74 height, so its top is exactly 0. A deck
+                // uses PresentationCollision, centred .12 below with a .3 height, so its
+                // top is .03. Either way the surface must be the invisible analytic shape.
+                Assert.AreEqual(modular?0f:.03f,hit.point.y,.01f,setName);
+                // A deck's collision slab carries a disabled Renderer; a crossing-route
+                // Landing has no Renderer on its collider at all. Both satisfy the rule that
+                // the collision shape must never be visible over the authored surface.
+                var slab=hit.collider.GetComponent<Renderer>();
+                Assert.IsTrue(slab==null||!slab.enabled,"Legacy collision slabs should not obscure the authored surface.");
                 var vertices=art.GetComponentsInChildren<MeshFilter>()
                     .SelectMany(f=>f.sharedMesh.vertices.Select(v=>f.transform.TransformPoint(v))).ToArray();
-                Assert.IsTrue(vertices.Any(v=>Mathf.Abs(v.y-.03f)<.01f&&v.z>0&&Mathf.Abs(v.x)<7.1f),"Visible deck tops must agree with the physical floor.");
+                // The visible top must sit at the SAME height the raycast just proved the
+                // physical floor to be, which differs by construction path (0 for modular
+                // crossing routes standing on Landing boxes, .03 for authored decks).
+                var walkway=vertices.Where(v=>v.z>0&&Mathf.Abs(v.x)<7.1f).Select(v=>v.y).ToArray();
+                Assert.IsTrue(walkway.Any(y=>Mathf.Abs(y-hit.point.y)<.01f),"Visible deck tops must agree with the physical floor. "+setName+" floor "+hit.point.y.ToString("F3")+" has no vertex within 1 cm.");
                 Assert.IsTrue(vertices.Any(v=>v.z>140&&v.z<149),"The course must extend toward the gameplay finish, in metres.");
-                float gapZ=courseIndex==5?33:41.5f;
+                // The first authored fall gap, straight out of BuildCrossingRoute: course 0
+                // lands -10..38 then 41..55, so its gap is centred on 39.5; course 5 lands
+                // -10..16 then 18.5..31.5, centred on 33; the pier deck keeps its original
+                // 41.5. A shared 41.5 samples the second landing's floor on course 0.
+                float gapZ=courseIndex==5?33:courseIndex==0?39.5f:41.5f;
                 Assert.IsFalse(Physics.Raycast(new Vector3(0,.2f,gapZ),Vector3.down,1,~0,QueryTriggerInteraction.Ignore),"The original jump gaps must remain open.");
                 Assert.IsTrue(game.Course.Hazards.Any(h=>h.GetComponentsInChildren<Renderer>().Any(r=>r.enabled)),"Art replacement must retain visible moving hazards.");
             }

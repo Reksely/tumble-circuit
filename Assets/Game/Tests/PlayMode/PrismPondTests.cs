@@ -87,10 +87,17 @@ namespace TumbleCircuit.Tests
         {
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Prism input test").AddComponent<MatchDirector>();yield return null;
             game.ConfigureOnline(new RaceAllocation{matchId="prism-input",mode="knockout",playlist=new[]{9},maxPlayers=2,players=new[]{new RacePlayer{id="a",name="A"},new RacePlayer{id="b",name="B"}}},0,false);
-            game.ApplyRace(new RaceSnapshot{Tick=100,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=9,Mode=PlayMode.Knockout,Capacity=1,Winner=-1,Elapsed=6,
+            // 92337c9 retimed the waves to Start=4+id*8.5 with a 1.65s warning, so wave 0 is
+            // a ribbon sweeping Position=Lerp(11,-11,progress) over 8s from t=5.65. For a
+            // courier at z=4.5 the assist can only fire while the ribbon is within
+            // .39*speed ahead, which is t in roughly (7.65, 8.09). 7.8 sits inside it; the
+            // fixture's old 6 is over a second early and no longer describes a jump at all.
+            // The behaviour under test is unchanged: exactly one assisted jump per wave.
+            const float ribbonContact=7.8f;
+            game.ApplyRace(new RaceSnapshot{Tick=100,Phase=MatchPhase.Playing,Round=1,Rounds=1,Course=9,Mode=PlayMode.Knockout,Capacity=1,Winner=-1,Elapsed=ribbonContact,
                 FinishOrder=new byte[0],Runners=new[]{new RaceRunnerState{Slot=0,Flags=8,Position=new Vector3(0,0,4.5f)},new RaceRunnerState{Slot=1,Flags=8,Position=Vector3.zero}}});
-            Assert.IsTrue(game.Course.Prism.Assist(game.Player).Jump);
-            for(int i=0;i<5;i++){Set(game,"Elapsed",6+i*.02f);Assert.IsFalse(game.Course.Prism.Assist(game.Player).Jump);}
+            Assert.IsTrue(game.Course.Prism.Assist(game.Player).Jump,"The assist must jump the ribbon it is about to meet.");
+            for(int i=0;i<5;i++){Set(game,"Elapsed",ribbonContact+i*.02f);Assert.IsFalse(game.Course.Prism.Assist(game.Player).Jump,"A stale grounded snapshot must not repeat the jump.");}
             game.GoHome();yield return null;
         }
         [UnityTest] public IEnumerator PrismSelectionImportsEmitterAndFinishesThroughSurvivalRules()

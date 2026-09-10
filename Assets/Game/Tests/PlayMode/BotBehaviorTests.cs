@@ -23,7 +23,12 @@ namespace TumbleCircuit.Tests
                     Set(game,"Phase",MatchPhase.Playing);Physics.SyncTransforms();
                     float first=-1,half=-1,spread=0;int samples=0,jumps=0,close=0;
                     var airborne=new bool[population];
-                    for(int frame=0;frame<4600&&game.Phase==MatchPhase.Playing;frame++) {
+                    // Long enough for the round to reach its own timeout, whichever course
+                    // this is. The old flat 4600 was (90+2)/.02, the ordinary survival
+                    // round, so Prism's 105 s round could only ever settle by wiping the
+                    // crowd out early and never by the administrative ranking below it.
+                    int budget=Mathf.CeilToInt((game.RoundDuration+2)/.02f);
+                    for(int frame=0;frame<budget&&game.Phase==MatchPhase.Playing;frame++) {
                         game.SendMessage("FixedUpdate");
                         var active=game.Runners.Where(r=>r.Active).ToArray();
                         // Timeout's ranking eliminates remaining runners administratively.

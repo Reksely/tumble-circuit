@@ -23,11 +23,16 @@ namespace TumbleCircuit.Tests
             foreach(var runner in game.Runners.ToArray()){runner.Checkpoint=game.Course.Checkpoints.Count;game.TryFinish(runner);}
             Assert.AreEqual(MatchPhase.RoundResults,game.Phase);Assert.IsTrue(Text("QUALIFIED!"));
             Assert.IsFalse(Text("DELIVERED! · Place 1"),"The race toast must clear before displaying the result header.");
-            Assert.AreEqual(1,Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None).Length);
-            for(int p=0;p<4;p++) {
-                Assert.AreEqual(p==3?5:6,Object.FindObjectsByType<LobbyPanel>(FindObjectsSortMode.None).Count(r=>r.name.StartsWith("Result row ")));
-                if(p<3){Button("›").onClick.Invoke();yield return null;}
-            }
+            // The round board is a single lineup of every courier rather than the paged
+            // portrait board it used to be, so there is no ResultStage and no page buttons
+            // here. The behaviour under test is unchanged: every courier in the round is
+            // shown exactly once, the local courier is marked, and continuing cleans up.
+            var cells=Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)
+                .Where(t=>t.name.StartsWith("Round podium ")).Select(t=>t.name).ToArray();
+            Assert.AreEqual(game.Runners.Count,cells.Length,"Every courier must appear on the round board.");
+            Assert.AreEqual(cells.Length,cells.Distinct().Count(),"No courier may be listed twice.");
+            Assert.IsTrue(Text("YOU"),"The local courier must be identifiable on the board.");
+            Assert.IsTrue(Text(game.Standings.FinishOrder.Count+" QUALIFIED"));
             Button("NEXT ROUND").onClick.Invoke();yield return null;
             Assert.AreEqual(MatchPhase.Countdown,game.Phase);Assert.AreEqual(2,game.RoundNumber);
             Assert.IsEmpty(Object.FindObjectsByType<ResultStage>(FindObjectsSortMode.None));
@@ -57,8 +62,16 @@ namespace TumbleCircuit.Tests
             yield return null;Assert.IsTrue(Text("VICTORY!"));Assert.IsTrue(Text("WINNING TEAM"));Assert.IsTrue(Text("SAVING…"));
             var apply=typeof(GameHud).GetMethod("ApplyReceipt",BindingFlags.NonPublic|BindingFlags.Instance);
             apply.Invoke(game.Hud,new object[]{new MatchConnection{state="playing",awarded=false}});Assert.IsFalse(Text("REWARDS SAVED"));
-            apply.Invoke(game.Hud,new object[]{new MatchConnection{state="finished",visibility="public",awarded=true,place=1,reward_bolts=125,reward_xp=230}});yield return null;
-            Assert.IsTrue(Text("REWARDS SAVED"));Assert.IsTrue(Text("+125"));Assert.IsTrue(Text("+230"));
+            // The receipt panel was redesigned: the header is "YOUR REWARDS" and the amounts
+            // animate up from +0 through RewardCountUp, so the final figures only exist once
+            // the count-up finishes. Reduced motion writes them immediately, which is what
+            // this assertion needs; the behaviour under test is unchanged, namely that a
+            // public awarded receipt shows both reward amounts and a private one shows none.
+            bool reduced=game.Profile.reducedMotion;game.Profile.reducedMotion=true;
+            try {
+                apply.Invoke(game.Hud,new object[]{new MatchConnection{state="finished",visibility="public",awarded=true,place=1,reward_bolts=125,reward_xp=230}});yield return null;
+                Assert.IsTrue(Text("YOUR REWARDS"));Assert.IsTrue(Text("+125"));Assert.IsTrue(Text("+230"));
+            } finally { game.Profile.reducedMotion=reduced; }
             apply.Invoke(game.Hud,new object[]{new MatchConnection{state="finished",visibility="private",place=1}});yield return null;
             Assert.IsTrue(Text("PRIVATE RUN SAVED"));Assert.IsFalse(Text("+125"));Assert.IsFalse(Text("+230"));
             Assert.IsNotNull(Button("RETURN TO PARTY"));Assert.IsFalse(Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Any(b=>b.name=="PLAY AGAIN"));

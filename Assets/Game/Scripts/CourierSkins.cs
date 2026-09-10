@@ -17,15 +17,11 @@ namespace TumbleCircuit
         {
             outfit=null;paint=Color.white;
             string id=selected?.body;
-            // Only a skin_* entry is a complete authored look, and only those own every
-            // slot. body_cloud and body_mallow are plain bodies: they must keep the head,
-            // back and paint the player equipped. Treating them as skins silently discarded
-            // every hat and backpack a player owned and made the paint slot inert on them.
-            if(id==null||!id.StartsWith("skin_",System.StringComparison.Ordinal))return false;
-            bool mallow=id=="skin_bubble"||id=="skin_petaldream"||id=="skin_dewdrop";
-            outfit=new EquippedSlots{body=mallow?"body_mallow":"body_cloud",head="head_none",back="back_none",
-                emote=selected.emote,trail=selected.trail};
+            if(System.Array.IndexOf(Ids,id)<0)return false;
+            bool mallow=id=="body_mallow"||id=="skin_bubble"||id=="skin_petaldream"||id=="skin_dewdrop";
+            outfit=new EquippedSlots{body=mallow?"body_mallow":"body_cloud",head="head_none",back="back_none",emote=selected.emote,trail=selected.trail};
             switch(id) {
+                case "body_mallow":paint=GameCatalog.Hex("F9E9DE");break;
                 case "skin_picnic":paint=GameCatalog.Hex("F9BC87");outfit.head="head_captain";outfit.back="back_parcel";break;
                 case "skin_bubble":paint=GameCatalog.Hex("A8E2EC");outfit.head="head_orbit";break;
                 case "skin_petaldream":paint=GameCatalog.Hex("EFAACB");break;

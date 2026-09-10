@@ -20,6 +20,14 @@ namespace TumbleCircuit
     public sealed partial class PrismPond : MonoBehaviour
     {
         public const float WarningSeconds=1.65f,RoundSeconds=105,HalfWidth=9,GapHalfWidth=2;
+        // A ring sweeps a contact band of one body radius plus one beam half width on
+        // either side - 1.04 m wide - past a standing courier. A jump only holds a
+        // courier above the beam ceiling for about .54 s, so under roughly 2.6 m/s the
+        // band outlasts the whole arc and the wave cannot be jumped at all without
+        // running. The first ring used to cross its 14.85 m at 1.95 m/s and clipped the
+        // courier on the way down every time, so a ring's sweep is capped here rather
+        // than inheriting the ribbon and wall pacing.
+        public const float RingSweepSeconds=5.1f;
         const float BodyRadius=.36f,BodyHeight=1.7f,BeamHalfWidth=.16f;
         MatchDirector match;
         readonly Dictionary<int,Vector3> previousPositions=new Dictionary<int,Vector3>();
@@ -31,8 +39,10 @@ namespace TumbleCircuit
         public static PrismWave Wave(int id)
         {
             int pattern=id<2?0:id%4;
-            return new PrismWave{Id=id,Start=4+id*8.5f,Duration=Mathf.Max(4.25f,8-id*.125f),
-                Pattern=pattern==2?PrismPattern.Wall:pattern==3?PrismPattern.Ring:PrismPattern.Ribbon,
+            var shape=pattern==2?PrismPattern.Wall:pattern==3?PrismPattern.Ring:PrismPattern.Ribbon;
+            float duration=Mathf.Max(4.25f,8-id*.125f);
+            if(shape==PrismPattern.Ring)duration=Mathf.Min(duration,RingSweepSeconds);
+            return new PrismWave{Id=id,Start=4+id*8.5f,Duration=duration,Pattern=shape,
                 Axis=id%2==1?1:(id/4)%2,Gap=((id/4)%3-1)*5};
         }
         public static int Latest(float time)=>time<4?-1:Mathf.FloorToInt((time-4)/8.5f);
@@ -103,6 +113,7 @@ namespace TumbleCircuit
             return SegmentBox(a,b,new Vector3(-HalfWidth-BodyRadius,-BodyHeight,-half),new Vector3(wave.Gap-GapHalfWidth+BodyRadius,4.2f,half))||
                 SegmentBox(a,b,new Vector3(wave.Gap+GapHalfWidth-BodyRadius,-BodyHeight,-half),new Vector3(HalfWidth+BodyRadius,4.2f,half));
         }
+        const float JumpLead=.357f;
         public RunnerCommand Assist(RunnerMotor runner)
         {
             Vector3 p=runner.transform.position,target=new Vector3(Mathf.Sin(runner.Id*2.4f)*4.5f,0,Mathf.Cos(runner.Id*2.4f)*4.5f);
@@ -116,9 +127,12 @@ namespace TumbleCircuit
                     float speed=(wave.Pattern==PrismPattern.Ring?14.85f:22)/wave.Duration;
                     // A replica can report grounded until the next snapshot arrives. Send
                     // one jump per wave so repeated packets cannot trigger an airborne dive.
-                    // Center the jump arc on the contact. Slower rings need clearance
-                    // through their trailing edge as well as their leading edge.
-                    if(gap/speed<.39f&&gap>-.2f&&runner.Grounded&&(!assistedJumpWave.TryGetValue(runner.Id,out int used)||used<id)) {
+                    // Center the jump arc on the contact. The courier rises past the beam
+                    // ceiling .07 s after take-off and drops back through it .613 s later,
+                    // so the clearance window is centred .34 s into the arc, not on the
+                    // .374 s apex. Leading on the apex biased every assisted jump about
+                    // 33 ms early and gave the trailing edge of a wave a free clip.
+                    if(gap/speed<JumpLead&&gap>-.2f&&runner.Grounded&&(!assistedJumpWave.TryGetValue(runner.Id,out int used)||used<id)) {
                         jump=true;assistedJumpWave[runner.Id]=id;
                     }
                 }

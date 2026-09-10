@@ -290,6 +290,15 @@ namespace TumbleCircuit
             }
             if (pad != null) Orbit.Look(pad.rightStick.ReadValue(), Time.unscaledDeltaTime);
         }
+        // Counted rather than LINQ so the hot path allocates nothing, but evaluated where
+        // it is used: eliminations happen inside this tick's Simulate, and a count taken
+        // before that is stale by a tick and can miss the round's own finish.
+        int ActiveRunnerCount()
+        {
+            int active=0;
+            for(int i=0;i<Runners.Count;i++)if(Runners[i].Active)active++;
+            return active;
+        }
         void FixedUpdate()
         {
             if (!HasSimulationAuthority || (IsOnline && NetworkRace.WaitingForPlayers)) return;
@@ -304,11 +313,7 @@ namespace TumbleCircuit
             else if(Phase==MatchPhase.Playing)
             {
                 Elapsed+=dt;
-                int activeRunners=0;
-                for(int i=0;i<Runners.Count;i++)if(Runners[i].Active) {
-                    activeRunners++;
-                    if(IsEndless)Scores[Runners[i].Id]=Mathf.RoundToInt(Elapsed*100);
-                }
+                if(IsEndless)for(int i=0;i<Runners.Count;i++)if(Runners[i].Active)Scores[Runners[i].Id]=Mathf.RoundToInt(Elapsed*100);
                 foreach(var hazard in Course.Hazards)hazard.ApplyMotion(Elapsed);
                 if(Course.BlockDash)Course.BlockDash.Advance(Elapsed,true);
                 if(IsBattle)Course.Battle.AdvanceWaves(Elapsed,true);
@@ -323,11 +328,11 @@ namespace TumbleCircuit
                     float size = (Course.BlockDash||IsBattle||Course.Prism||Course.Petal)?1:SurvivalArenaScale(Elapsed);
                     Course.Arena.localScale = new Vector3(size, 1, size); Course.ArenaRadius = Course.Petal?10:Course.Prism?9:(Course.BlockDash||IsBattle)?8:9 * size;
                     if(IsTeamMatch)TickTeams();
-                    else if (!IsEndless && activeRunners <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
+                    else if (!IsEndless && ActiveRunnerCount() <= (Mode == PlayMode.Knockout ? Standings.Capacity : 1) && Runners.Count > 1) FinishSurvival();
                 }
                 if (Phase == MatchPhase.Playing && TimeLeft <= 0) TimeoutRound();
                 if(IsTeamRace&&Phase==MatchPhase.Playing&&TeamRaceDecided())FinishTeamRace();
-                if(Phase==MatchPhase.Playing&&activeRunners==0){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
+                if(Phase==MatchPhase.Playing&&ActiveRunnerCount()==0){if(IsEndless)FinishEndless();else if(IsTeamRace)FinishTeamRace();else if(IsOnline)EndRound();}
                 if (!CameraTarget || !CameraTarget.Active) CameraTarget = AutoSpectatorTarget();
             }
             else if (Phase == MatchPhase.RoundResults) {phaseClock += dt;if(IsOnline&&phaseClock>=4)NextRound();}
