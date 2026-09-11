@@ -196,8 +196,8 @@ New since the last section, all unverified:
   (needs `TC_ART_EFFECTS=1` in batch mode, now self-set), garden set names.
 
 Still needing a human, not code: the App Store Connect agreement, one combined verification
-pass, the Mallow/framing/deck-geometry art calls, and playtest evidence before any jump-arc or
-bot-difficulty tuning.
+pass (now partly done — see the Google-auth addendum below), the Mallow/framing/deck-geometry
+art calls, and playtest evidence before any jump-arc or bot-difficulty tuning.
 
 ## Addendum — 2026-09-09 late: signed Mac candidate is READY for GUI review
 
@@ -550,3 +550,115 @@ fresh Supabase token is supplied (the client keeps none at rest) or when
 `TC_SUPABASE_SECRET_KEY` lets the backend use the admin delete. The result screen reports exactly
 which of the two happened, so the copy is truthful either way; requiring a fresh sign-in before
 deletion would make revocation the normal path instead of the exception.
+
+---
+
+# Addendum — 2026-09-11: candidate rebuilt and run; the Mac lane is walled by the Keychain
+
+Supabase project **exists now** (created by a sub-agent on 2026-09-11):
+`tumble-circuit-auth`, ref `jkwvwhjhnoyxiuseqimu`, `https://jkwvwhjhnoyxiuseqimu.supabase.co`,
+ca-central-1, ES256 asymmetric, JWKS verified live, URL configuration applied.
+Publishable key and DB password: `/Volumes/HermesData/Unity/tumble-circuit-supabase.txt`
+(mode 600, outside the repo). Sections 1-4 above are satisfied except the Google provider,
+which is blocked: the signed-in Google account is at its project limit.
+
+Full runtime record: `Verification/mac-candidate-runtime-2026-09-11.md`. In short:
+
+- Rebuilt `Builds/candidate/Tumble Circuit.app` from `game/auth-supabase` (`364c7b1`);
+  build `Succeeded`, 0 errors; **signed with the Apple Development identity** (the candidate
+  lane builds ad-hoc — sign it, or the Keychain cannot recognise it).
+- PlayMode **214 / 211 passed / 1 failed / 2 skipped**. The single failure is
+  `WorldFeedbackTests.ReplicaTransitionsEmitOnceAndRespectSnapAndReducedMotion`: the real
+  gate is `SystemInfo.graphicsDeviceType != Null`, so `-nographics` can never satisfy it and
+  `TC_ART_EFFECTS=1` cannot help. The fixture needs to skip, or the run needs a device.
+- Backend **80/80** and `tsc` clean. `JUMP_TRAVEL standing=0.00 running=4.51 dive=4.51` —
+  the dive currently measures identical to a plain running jump; the test only asserts
+  `dive >= running`, so the "is the dive worth using" question is still open.
+- Lobby free look **works**: drag spins the preview the correct way (the inversion is gone)
+  and the wheel zooms.
+- **Two Mac-lane blockers found by running it.** macOS puts a local-network consent dialog
+  in front of the first launch before the window appears; and the game cannot read its saved
+  sign-in — `PLAY` and `PRACTICE` both answer with `This build needs permission to access
+  its saved sign-in in Keychain Access.` The same toast appears on the older repo-signed
+  `Builds/macOS` build, so it is not a re-signing artifact. With no provider configured that
+  makes the Mac build unable to start a match at all.
+- Therefore gameplay camera orbit, celebration, music, SFX and `TC_PERF=1` are still
+  **never run**.
+
+---
+
+## Addendum — 2026-09-11 Google auth live + verification pass
+
+Full runtime record: `Verification/mac-candidate-runtime-2026-09-11.md` (03:20 update). The
+Keychain wall in the previous addendum is bypassed by a fresh client profile and root-caused
+for the `default` profile; Google sign-in works end to end in the shipped candidate.
+
+- **Google OAuth now exists** — brand "Tumble Circuit" (External) and web client "Tumble
+  Circuit Web" created in the dormant GCP project `mythic-brook-339320` ("My First Project";
+  the owner account is at its 14-project cap). Client id
+  `887644713597-3fh0mfn6vdb7o4iofg4q4v9knq1cann8.apps.googleusercontent.com`, redirect
+  `https://jkwvwhjhnoyxiuseqimu.supabase.co/auth/v1/callback`, test users
+  sashafomchenko2007@gmail.com and rekselicha@gmail.com. The client secret stays only in
+  `/Volumes/HermesData/Unity/tumble-circuit-supabase.txt` (chmod 600, outside the repo).
+- **Supabase** — `tumble-circuit-auth`, ref `jkwvwhjhnoyxiuseqimu`, ca-central-1, GoTrue
+  v2.196.0, publishable key `sb_publishable_bQwkf313E5zWwabmui9OZw_gC_COfLp`. Google provider
+  **Enabled**, confirmed by reopening the panel.
+- **Backend defect fixed** — the running API served a stale `Backend/dist`, so
+  `POST /v1/auth/supabase` 404'd. Rebuild (`npm run build`) plus
+  `node Deployment/service.mjs migrate "<api.env>"` applied migration 018
+  (`supabase_identities`, `provider_identities` in `circuit_backend_dev`); `api.env` gained
+  `TC_SUPABASE_URL` + `TC_SUPABASE_PUBLISHABLE_KEY`; restarted with
+  `launchctl kickstart -k gui/<uid>/ai.korpi.tumble-api`. `/health` ok; the route answers
+  400 `INVALID_INPUT` on a probe instead of 404.
+- **Verified end to end in the shipped candidate** (`Builds/candidate/Tumble Circuit.app`;
+  `TC_CLIENT_PROFILE=freshtest`, `TC_API_URL=http://127.0.0.1:59435`): Google → Supabase →
+  loopback callback → backend exchange → "NAME YOUR COURIER" (Verify2026) → signed-in lobby,
+  then PLAY → matchmaking → a real round ran. Quitting and relaunching lands straight in the
+  signed-in lobby — no sign-in wall for the Apple-Development-signed build.
+- **Keychain blocker root-caused (verdict final)** — one stale generic-password item (service
+  `com.courierclub.tumblecircuit`, account `session-5D332877…`) written 2026-09-08 by an
+  ad-hoc-signed build; its decrypt ACL trusts two dead ad-hoc cdhashes, so reads and updates
+  fail `-25293` and delete fails `-25244`. The app cannot repair or remove it; one owner
+  delete clears the `default` profile (exact command in the runtime doc). Fresh items, and
+  items written by the Apple-Development-signed build, round-trip. Workaround:
+  `TC_CLIENT_PROFILE=<new-name>`. Prevention: never launch the Unity-emitted app before
+  `NativeSource/sign-mac-playtest.sh` signs it.
+- **PlayMode green** — 214 total / 211 passed / 0 failed / 3 skipped with the graphics-device
+  skip guard at `Assets/Game/Tests/PlayMode/WorldFeedbackTests.cs:16`; the GPU-path run of
+  that fixture alone passed 2/2.
+- **Run live in a real round** — music and SFX step independently OFF/LOW/MEDIUM/FULL (both
+  restored to MEDIUM); the match-complete page stages the courier on a podium, turns to the
+  camera and runs a confetti shower; `TC_PERF=1` in-match avg ≈16.7 ms ≈60 fps,
+  `gc_bytes_per_frame=0`, net lag 0–52.1 ms (worst frame was the 2520 ms lobby startup spike).
+- **Apple sign-in prerequisites** are written up in `Verification/apple-signin-owner-steps.md`:
+  the backend is provider-agnostic (JWKS verification; `provider_identities` allows 'apple')
+  and the Mac client still hides Apple (`SupabaseAuth.cs:47`), so only a small client gate
+  change plus owner-side Apple key setup remain.
+
+---
+
+## Addendum — 2026-09-11 Keychain self-heal + TestFlight build 11
+
+The Keychain wall in the two addenda above is now repaired in code, not just in the
+owner's login keychain. `DeviceCredentials` treated an unreadable record as a fatal
+storage fault, so a sign-in left by an earlier signing identity produced a dead end with
+no in-app recovery. It now reads such a record as "no session", clears it on a best-effort
+basis and carries on; the same tolerance covers writing a fresh session and a local sign
+out. Locked-device errors are deliberately not in that set — those are transient, and
+acting on them would throw away a good session. Genuine keychain faults still raise
+`SECURE_STORAGE_UNAVAILABLE`.
+
+Evidence: `Verification/device-credentials-2026-09-11.xml` (10/10 through new test seams,
+no test touches a real keychain) and `Verification/full-playmode-2026-09-11b.xml`
+(226 total / 223 passed / 0 failed / 3 skipped; the skips are the two `TC_TEST_API_URL`
+service tests and the graphics-device guard). The repaired strings are present in the
+shipped IL2CPP metadata (`Data/Managed/Metadata/global-metadata.dat`), so the archive
+carries the fix rather than the source tree alone.
+
+**Build `0.1.0 (11)`** was exported, archived and uploaded on 2026-09-11 13:29 local
+(`Verification/testflight-upload-11.log`, `Upload succeeded` / `EXPORT SUCCEEDED`).
+App Store Connect reports it **Complete**, assigned to **PB / Private Beta**, expiring in
+90 days. Apple sign-in stays on for this build: the entitlement is `Default` on the signed
+app, the URL scheme is registered, and Supabase Apple client IDs are
+`ai.korpi.tumblecircuit.web,com.courierclub.tumblecircuit`, so the native iOS audience is
+accepted. Google is enabled and `In production` on its consent screen.

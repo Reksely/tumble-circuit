@@ -44,3 +44,25 @@ The updated Mac client and compatible protocol-12 worker built at 22:51 UTC with
 The fix is active in online authority on the Mac host. The uploaded iOS archive and earlier Linux export predate it; offline iOS needs the next beta build, and Linux must be rebuilt before migration. The desktop build helper now selects the Player subtarget explicitly so a preceding Linux Server export cannot accidentally turn a Mac client build into a dedicated-server build.
 
 The remaining reported jump feel needs device confirmation. Team foot marker redesign, Blender-authored emotes and celebration animations are unfinished gameplay work. Uploading this beta does not mark the full game ready for public release.
+
+## Build 11 (2026-09-11)
+
+Build `0.1.0 (11)` carries the sign-in repairs that build 10 could not fix in place:
+
+- **Saved sign-in is self-healing.** A keychain record written by an earlier signing
+  identity used to fail the read, the write and the delete, which surfaced as "This build
+  needs permission to access its saved sign-in" with no recovery short of deleting the
+  item outside the app. `Assets/Game/Scripts/DeviceCredentials.cs` now reads such a record
+  as no session, clears it on a best-effort basis and continues; locked-device errors stay
+  fatal so a transient lock never discards a good session.
+- **Apple sign-in is on for iOS.** The native bridge and the
+  `com.apple.developer.applesignin: Default` entitlement are in the signed app, the
+  `com.courierclub.tumblecircuit://auth-callback` scheme is registered, and Supabase lists
+  both the Services ID and the app's bundle ID as Apple client IDs. Google is enabled and
+  its consent screen is `In production`.
+
+Verification before upload: `Verification/device-credentials-2026-09-11.xml` (10/10) and
+`Verification/full-playmode-2026-09-11b.xml` (226 total, 223 passed, 0 failed, 3 skipped).
+Upload: `Verification/testflight-upload-11.log` — `Upload succeeded`, `EXPORT SUCCEEDED`;
+archive `Builds/TestFlight/TumbleCircuit-11.xcarchive` (0.1.0, build 11). App Store
+Connect reports the build Complete in **PB / Private Beta**, expiring in 90 days.
