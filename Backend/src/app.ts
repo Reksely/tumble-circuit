@@ -13,10 +13,12 @@ import { Matches } from './matches.js';
 import { Rewards } from './rewards.js';
 import { Clans, registerClans } from './clans.js';
 import { registerRewardActions } from './reward-actions.js';
-import { Account, registerAccount } from './account.js';
+import { Account } from './account.js';
+import { registerSupabaseAuth, SupabaseAuth, supabaseConfigFromEnv, type SupabaseConfig } from './supabase-auth.js';
 import { releasedMapCount, rotationView } from './playlists.js';
 
-export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier; queueAnyMode?: boolean }
+// supabase: undefined reads TC_SUPABASE_* from the environment; null is explicitly unconfigured.
+export interface Config { pool: pg.Pool; signingKey: string; ticketKey: string; servers: Record<string,string>; adminKey?: string; logger?: boolean; appleVerifier?: AppleVerifier; queueAnyMode?: boolean; supabase?: SupabaseConfig|null }
 const uuid = z.string().uuid().transform(value=>value.toLowerCase());
 const id = z.string().regex(/^[a-z0-9_]{1,40}$/);
 const lobbyOptions = z.object({ mode: z.enum(['knockout','grand_prix','teams','endless']), maxPlayers: z.number().int().min(2).max(32),
@@ -32,6 +34,7 @@ export async function createApp(c: Config) {
   const social = new Social(c.pool,lobbies);
   const rewards = new Rewards(c.pool);
   const apple = new AppleAuth(c.pool,auth,c.appleVerifier);
+  const supabase = new SupabaseAuth(c.pool,auth,new Account(c.pool),c.supabase===undefined?supabaseConfigFromEnv():c.supabase??undefined);
   const identities = new WeakMap<FastifyRequest,ReturnType<Auth['verify']>>();
   const identity = (r: FastifyRequest) => {
     let value = identities.get(r);
@@ -58,7 +61,7 @@ export async function createApp(c: Config) {
   const actor = async (r: FastifyRequest) => (await identity(r)).id;
   registerClans(app,new Clans(c.pool),actor);
   registerRewardActions(app,rewards,actor);
-  registerAccount(app,new Account(c.pool),actor);
+  registerSupabaseAuth(app,supabase,name,identity);
   const roomId = (r: FastifyRequest) => z.object({ id: uuid }).parse(r.params).id;
   const server = (r: FastifyRequest) => {
     const token = r.headers.authorization?.replace(/^Bearer /,'') ?? '';
@@ -76,11 +79,6 @@ export async function createApp(c: Config) {
   app.post('/v1/auth/apple',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async r=>{
     const b=z.object({challengeId:uuid,identityToken:z.string().min(32).max(8192)}).strict().parse(r.body);
     return apple.login(b.challengeId,b.identityToken);
-  });
-  app.get('/v1/account',async r=>apple.account(await actor(r)));
-  app.post('/v1/auth/logout', async r => {
-    const user = await identity(r);
-    await c.pool.query('UPDATE sessions SET revoked=true WHERE id=$1', [user.sessionId]); return { loggedOut: true };
   });
   app.get('/v1/me', async r => progression.profile(await actor(r)));
   app.patch('/v1/me', async r => {

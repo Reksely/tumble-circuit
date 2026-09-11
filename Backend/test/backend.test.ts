@@ -29,7 +29,7 @@ before(async () => {
   service = await createApp({ pool, signingKey, ticketKey, servers: { alpha: serverKey, beta: secondServerKey }, adminKey, queueAnyMode: true });
 });
 beforeEach(async () => {
-  await pool.query('TRUNCATE players,lobbies,matches,events CASCADE');
+  await pool.query('TRUNCATE players,supabase_identities,provider_identities,lobbies,matches,events CASCADE');
   await service.lobbies.maintain(); // Empty fixture also wraps the maintenance cursor.
 });
 after(async () => { if (service) await service.app.close(); await pool.end(); });

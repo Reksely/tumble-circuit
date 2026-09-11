@@ -427,3 +427,126 @@ The file is back at 8.
   procedural followed by the generic `Shy`.
 - `Tumble` (~1.5s): faceplant on elimination in world, where `Out` is currently a static tilt/roll.
 - `Bow` (~1.2s) or `Slump` (~2s loop): winner flourish / eliminated idle on the results stage.
+
+---
+
+# Supabase auth — provider setup root must do (2026-09-10)
+
+Branch `game/auth-supabase`, based on `6f29868` (the committed beta9 batch) in the existing
+checkout `/Volumes/HermesData/Unity/Projects/stumble_game`. No remote exists and none will be
+created. beta9 and iOS build number 9 are preserved untouched on `game/tumble-circuit`.
+
+Everything below is verified against the current official guides (auth-apple, auth-google,
+redirect-urls, jwts), not from memory. Values marked <ref> come from the new project.
+
+## 1. Supabase project — dedicated, NOT "Korpi AI Main"
+
+Create a new project (suggested name `tumble-circuit-auth`). Send back:
+
+| What | Env var | Notes |
+|---|---|---|
+| Project URL `https://<ref>.supabase.co` | `TC_SUPABASE_URL` | backend + client |
+| Publishable (anon) key | `TC_SUPABASE_PUBLISHABLE_KEY` | client-safe, may ship in the game |
+
+**Do NOT send the service-role key or the JWT secret.** Neither the game nor the backend needs
+one: the backend verifies tokens through the project's public JWKS at
+`https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` using `jose`, which is already a
+backend dependency. Expected issuer `https://<ref>.supabase.co/auth/v1`.
+
+**Please confirm the project uses asymmetric JWT signing keys** (Auth -> Signing Keys; RS256/ES256).
+The JWKS endpoint only returns keys for asymmetric projects. If it is on a legacy shared secret,
+rotate to an asymmetric key — otherwise the only verification path is a shared secret, which the
+docs discourage and which would put a secret in the backend for no benefit.
+
+## 2. Apple — native iOS, no secret needed
+
+Bundle `com.courierclub.tumblecircuit`, team `T5AFCHT6YV`. The existing native bridge sends the
+Apple ID token to Supabase (`signInWithIdToken`), so this is the native-only path:
+
+- Supabase -> Authentication -> Providers -> **Apple** -> enable.
+- **Client IDs** field: `com.courierclub.tumblecircuit`
+- Leave the OAuth secret settings blank. Per the guide: "If you're building a native app only, you
+  do not need to configure the OAuth settings."
+- Nonce binding is handled in code: **hashed** nonce goes to Apple, **raw** nonce goes to Supabase.
+
+**Open question for you:** Apple sign-in on the **macOS standalone** build. Sign in with Apple is
+not available to a Unity Mac player the way it is on iOS. Either (a) Mac offers Google only, or
+(b) we add Apple web OAuth for Mac, which then needs a Services ID (e.g.
+`com.courierclub.tumblecircuit.web`) listed **first** in Client IDs, a .p8 secret key in Supabase,
+and Return URL `https://<ref>.supabase.co/auth/v1/callback` in the Apple Services ID "Website URLs".
+Tell me which and I will build to it. (a) is less setup and covers Mac testing via Google.
+
+## 3. Google — one Web OAuth client
+
+In Google Cloud (the project you are reauthenticating):
+
+- OAuth consent screen: External; app name "Tumble Circuit"; scopes **`openid`, `email`, `profile`
+  only** — nothing sensitive, so no verification review is triggered.
+- Credentials -> Create OAuth client ID -> **Web application** (this is the client Supabase uses,
+  even though the game is native).
+  - **Authorized redirect URIs:** `https://<ref>.supabase.co/auth/v1/callback`
+- Paste the resulting **Client ID** and **Client Secret** into Supabase -> Providers -> Google.
+
+No iOS/Android Google client is needed: the game opens the system browser and lets Supabase run
+the OAuth exchange, so Google only ever redirects to Supabase. **No Google secret goes anywhere
+near Unity.**
+
+## 4. Supabase -> Authentication -> URL Configuration
+
+**Site URL:** `com.courierclub.tumblecircuit://auth-callback`
+
+**Redirect URLs** allowlist (wildcards `*` and `**` are supported; separators are `.` and `/`):
+
+```
+com.courierclub.tumblecircuit://auth-callback
+com.courierclub.tumblecircuit://auth-callback/**
+http://127.0.0.1:*/auth/callback
+http://localhost:*/auth/callback
+```
+
+The custom scheme is the iOS callback (ASWebAuthenticationSession). The loopback entries are the
+macOS/desktop callback: the game opens a local listener on an ephemeral port, so the port cannot
+be fixed in advance — hence the `:*`.
+
+## 5. Native asset the build needs (I will add this in code, listed so it is not a surprise)
+
+- iOS `Info.plist`: `CFBundleURLTypes` -> `CFBundleURLSchemes` = `com.courierclub.tumblecircuit`,
+  so the OAuth callback returns to the app.
+- Sign in with Apple entitlement — already present for the existing bridge; I will verify.
+
+## 6. Until the URL arrives
+
+All configuration is env-driven with no baked-in project. Nothing is hardcoded, and the client
+refuses to start a provider flow when it is unconfigured rather than silently falling back to a
+guest account.
+
+## 7. Code verified on the branch — 2026-09-11
+
+The batch was written 2026-09-10 01:41-02:02 EDT and then the session died twice: the Codex thread
+hit its usage limit at 05:40 UTC, and the helper ran out of boot-disk space minutes later. None of
+it had been compiled or run. It has since been compiled and tested on `game/auth-supabase` with no
+other source changes:
+
+- **Backend 80/80** on the isolated `circuit_backend_test` database (71 pre-existing + 9 new) and
+  `npm run check` clean.
+- **Unity PlayMode 22/22** for the new `SupabaseAuthTests` + `WelcomeFlowTests`, and **99/99** once
+  the established 18-class combined suite is included — removing the guest path regressed nothing.
+- One test defect fixed: `VerifiersAndStatesAreSpreadAcrossTheAlphabet` asserted
+  `Pkce.ValidVerifier(state)`, which can never hold for the deliberate 32-character state (RFC
+  7636's 43-character floor is a verifier rule, not a state rule). Added `Pkce.ValidState` for the
+  state's own contract and pointed the assertion at it.
+- Not done, deliberately: no Mac candidate build, no TestFlight upload, no backend restart or
+  deploy, no provider or Supabase configuration touched. `/v1/auth/guest` stays in the backend for
+  the beta9 clients already in the wild; the client no longer calls it.
+
+Sections 1-4 above are now the only blocker: with no `TC_SUPABASE_URL` and
+`TC_SUPABASE_PUBLISHABLE_KEY` the welcome screen comes up with both provider buttons disabled and
+an honest "sign-in is not configured yet" note, so nothing can be exercised end to end yet. The
+Mac app reads those variables from the environment it is launched with (export them before
+opening the .app, or `launchctl setenv`), the API service reads them from `api.env` at restart.
+
+Open decision, not a blocker: identity revocation on sign-out or deletion only happens when a
+fresh Supabase token is supplied (the client keeps none at rest) or when
+`TC_SUPABASE_SECRET_KEY` lets the backend use the admin delete. The result screen reports exactly
+which of the two happened, so the copy is truthful either way; requiring a fresh sign-in before
+deletion would make revocation the normal path instead of the exception.

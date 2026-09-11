@@ -25,10 +25,14 @@ namespace TumbleCircuit
         double eventsReceivedAt, nextEventBoundary=double.PositiveInfinity;
         public GameServiceClient OnlineService => service;
 
+        static GameServiceClient NewClient()=>new GameServiceClient(GameServiceClient.ConfiguredEndpoint(),new DeviceCredentials(),Environment.GetEnvironmentVariable("TC_CLIENT_PROFILE") ?? "default");
+        // Every online action passes through here. Nothing is created on the player's behalf:
+        // without a saved session OpenSession draws welcome and cancels the action.
         async Task ConnectService()
         {
-            if (service == null) service=new GameServiceClient(GameServiceClient.ConfiguredEndpoint(),new DeviceCredentials(),Environment.GetEnvironmentVariable("TC_CLIENT_PROFILE") ?? "default");
-            await service.Connect(game.Profile.playerName);
+            if (service == null) service=NewClient();
+            if (!service.SignedIn) await OpenSession();
+            await service.RefreshProfile();
             game.RefreshPaint();
         }
         async void ServiceAction(Func<Task> action, Action completed, bool connect=true)
@@ -51,12 +55,14 @@ namespace TumbleCircuit
                     }
                 } catch(Exception recovery) {if(!destroyed&&view==navigationVersion)Toast(ServiceMessage(recovery),5);}
             }
-            catch (OperationCanceledException) { }
+            // Welcome took over (no session, expired session, nickname step): the action simply stops.
+            catch (OperationCanceledException) { if(!destroyed)Toast("",.01f); }
             catch (Exception error) {
                 if (!destroyed && view==navigationVersion) {
-                    if (service?.NeedsSessionRecovery==true) { connectionStatus="SESSION UNAVAILABLE"; SessionRecoveryScreen(); }
+                    if (service?.NeedsSessionRecovery==true) { connectionStatus="SIGNED OUT"; WelcomeScreen(ExpiredSessionNote); }
+                    else if (error is ServiceException required && required.Code=="SIGN_IN_REQUIRED") WelcomeScreen();
                     else {
-                        if (error is ServiceException failure && (failure.Status==0 || failure.Status==401 || failure.Status>=500) && !LocalSignInOutcome(failure)) connectionStatus="CONNECTION UNAVAILABLE";
+                        if (error is ServiceException failure && (failure.Status==0 || failure.Status==401 || failure.Status>=500)) connectionStatus="CONNECTION UNAVAILABLE";
                         if(connectionLabel)connectionLabel.text=connectionStatus;
                         Toast(ServiceMessage(error),6);
                     }
@@ -64,33 +70,30 @@ namespace TumbleCircuit
             }
             finally { serviceBusy=false; }
         }
-        void SessionRecoveryScreen()
-        {
-            FullPage("SAVED SESSION UNAVAILABLE","Your saved guest session expired or could not be read.");
-            Label(page,"Sign in with Apple to restore a linked account.\nStarting a new guest does not transfer the previous guest's progress.",65,310,1420,200,28,cream);
-            if(AppleSignIn.Supported)Button(page,"SIGN IN WITH APPLE",65,650,760,75,Color.black,SignInApple,24);
-            Button(page,"START NEW GUEST",960,650,560,75,orange,()=>ServiceAction(async()=> {
-                await service.ResetInvalidSession(); await ConnectService(); await service.CurrentParty();
-            },ClubScreen,false),24);
-        }
-        // These carry Status 0 because they never reach the service: the sheet was
-        // cancelled, timed out or is still open. Reporting them as a connection
-        // failure tells the player the game is offline when it is not.
-        static bool LocalSignInOutcome(ServiceException failure)=>
-            failure.Code=="APPLE_SIGN_IN_CANCELLED"||failure.Code=="APPLE_SIGN_IN_TIMEOUT"||
-            failure.Code=="APPLE_SIGN_IN_FAILED"||failure.Code=="APPLE_DEVICE_REQUIRED"||failure.Code=="SIGN_IN_BUSY";
         static string ServiceMessage(Exception error)
         {
             if (error is DllNotFoundException || error is EntryPointNotFoundException) return "Secure storage could not open on this device.";
-            switch ((error as ServiceException)?.Code)
+            if (error is SupabaseAuthException auth) return CodeMessage(auth.Code,"Sign-in couldn't finish. Please try again.");
+            return CodeMessage((error as ServiceException)?.Code,"The club couldn't complete that request. Please try again.");
+        }
+        static string CodeMessage(string code,string fallback)
+        {
+            switch (code)
             {
                 case "APPLE_SIGN_IN_CANCELLED": return "Sign-in cancelled.";
-                case "APPLE_SIGN_IN_TIMEOUT": return "Sign-in timed out. Please try again.";
+                case "APPLE_SIGN_IN_TIMEOUT": case "SIGN_IN_TIMEOUT": return "Sign-in timed out. Please try again.";
                 case "APPLE_DEVICE_REQUIRED": return "Sign in with Apple on your iPhone or iPad.";
                 case "APPLE_SIGN_IN_FAILED": return "Apple sign-in couldn't finish. Please try again.";
-                case "APPLE_AUTH_FAILED": return "Apple sign-in couldn't be verified. Please try again.";
-                case "APPLE_ACCOUNT_ALREADY_LINKED": return "This progress is already linked to another Apple account.";
-                case "SIGN_IN_BUSY": return "Close the Apple sign-in sheet before trying again.";
+                case "APPLE_AUTH_FAILED": case "SUPABASE_AUTH_FAILED": return "Your sign-in couldn't be verified. Please try again.";
+                case "APPLE_ACCOUNT_ALREADY_LINKED": case "ACCOUNT_ALREADY_LINKED": return "This courier is already linked to a different account with that provider.";
+                case "SIGN_IN_BUSY": return "Finish the sign-in that is already open before trying again.";
+                case "SIGN_IN_REQUIRED": return "Sign in to continue.";
+                case "ALREADY_ONBOARDED": return "Your courier already has a name.";
+                case "PROVIDER_UNAVAILABLE": return "That sign-in option isn't available on this device.";
+                case "AUTH_NOT_CONFIGURED": case "SUPABASE_NOT_CONFIGURED": return "Sign-in isn't set up on this build yet.";
+                case "STATE_MISMATCH": case "CALLBACK_INVALID": return "That sign-in reply didn't match this attempt. Please try again.";
+                case "PROVIDER_ERROR": case "TOKEN_EXCHANGE_FAILED": case "INVALID_AUTH_RESPONSE": return "The sign-in provider couldn't finish. Please try again.";
+                case "WEB_AUTH_FAILED": case "WEB_AUTH_UNAVAILABLE": return "Couldn't open the sign-in window on this device.";
                 case "ALREADY_IN_CLAN": return "Leave your current clan before joining another.";
                 case "CLAN_NOT_FOUND": return "Check the clan code and try again.";
                 case "CLAN_FULL": return "This clan is full. Find another little crew.";
@@ -140,7 +143,7 @@ namespace TumbleCircuit
                 case "RATE_LIMITED": return "A moment, courier. Try again shortly.";
                 case "INVALID_INPUT": return "Check your entry and try again.";
                 case "CONNECTION_FAILED": return "Couldn't reach the club. Check your connection and retry.";
-                default: return "The club couldn't complete that request. Please try again.";
+                default: return fallback;
             }
         }
         void ServiceHeader(string title,string subtitle)
@@ -165,7 +168,10 @@ namespace TumbleCircuit
         {
             ServiceHeader("YOUR COURIER NAME","Choose 2–20 letters, numbers, spaces, hyphens or underscores.");
             var entry=ServiceInput(page,service.Profile.name,"COURIER NAME",65,355,1000,20);
-            Button(page,"SAVE NAME",1110,355,410,65,mint,()=>ServiceAction(async()=>{await service.Rename(entry.text);},destination));
+            Button(page,"SAVE NAME",1110,355,410,65,mint,()=>{
+                if(!ValidName(entry.text)){Toast(NameRule,4);return;}
+                ServiceAction(async()=>{await service.Rename(entry.text.Trim());},destination);
+            });
         }
         static Color PaintColor(string id)
         {

@@ -4,6 +4,11 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+#if UNITY_IOS
+using System.Collections.Generic;
+using UnityEditor.Callbacks;
+using UnityEditor.iOS.Xcode;
+#endif
 
 namespace TumbleCircuit.Editor
 {
@@ -98,6 +103,8 @@ namespace TumbleCircuit.Editor
             PlayerSettings.bundleVersion = "0.1.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, "com.courierclub.tumblecircuit");
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Standalone, "com.courierclub.tumblecircuit");
+            // The OAuth callback (ASWebAuthenticationSession) returns to the app through this scheme.
+            PlayerSettings.iOS.iOSUrlSchemes = new[] { SupabaseAuth.NativeScheme };
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait = false; PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true; PlayerSettings.allowedAutorotateToLandscapeRight = true;
@@ -196,6 +203,30 @@ namespace TumbleCircuit.Editor
                 : target == BuildTarget.iOS ? "iOS" : "Linux64";
             throw new InvalidOperationException($"Select {target} before building, or launch Unity with -buildTarget {argument}. Active target: {EditorUserBuildSettings.activeBuildTarget}");
         }
+#if UNITY_IOS
+        // Runs after AppleAccountBuild (100) so the entitlement it writes can be checked here rather
+        // than discovered as a rejected archive. The URL scheme comes from PlayerSettings in Prepare;
+        // this only repairs an export that somehow lost it and wires the web-auth bridge like the Apple one.
+        [PostProcessBuild(110)] public static void ConfigureAuthCallback(BuildTarget target, string path)
+        {
+            if (target != BuildTarget.iOS) return;
+            string plistPath = Path.Combine(path, "Info.plist"); var plist = new PlistDocument(); plist.ReadFromFile(plistPath);
+            var types = plist.root["CFBundleURLTypes"]?.AsArray() ?? plist.root.CreateArray("CFBundleURLTypes");
+            bool registered = false;
+            foreach (var type in types.values) { var schemes = type.AsDict()?["CFBundleURLSchemes"]?.AsArray(); if (schemes == null) continue; foreach (var scheme in schemes.values) registered |= scheme.AsString() == SupabaseAuth.NativeScheme; }
+            if (!registered) { var type = types.AddDict(); type.SetString("CFBundleURLName", SupabaseAuth.NativeScheme); type.SetString("CFBundleTypeRole", "Editor"); type.CreateArray("CFBundleURLSchemes").AddString(SupabaseAuth.NativeScheme); }
+            plist.WriteToFile(plistPath);
+            string entitlements = Path.Combine(path, "TumbleCircuit.entitlements");
+            var entitlement = new PlistDocument(); if (File.Exists(entitlements)) entitlement.ReadFromFile(entitlements);
+            var signIn = entitlement.root["com.apple.developer.applesignin"]?.AsArray();
+            if (signIn == null || signIn.values.Count == 0) throw new InvalidOperationException("Sign in with Apple entitlement missing from iOS export; AppleAccountBuild must run first.");
+            string projectPath = PBXProject.GetPBXProjectPath(path); var project = new PBXProject(); project.ReadFromFile(projectPath);
+            string bridge = project.FindFileGuidByProjectPath("Libraries/Game/Plugins/iOS/CircuitWebAuth.mm");
+            if (string.IsNullOrEmpty(bridge)) throw new InvalidOperationException("Web auth native bridge missing from iOS export.");
+            project.SetCompileFlagsForFile(project.GetUnityFrameworkTargetGuid(), bridge, new List<string> { "-fobjc-arc" });
+            project.WriteToFile(projectPath);
+        }
+#endif
         static void Build(string output, BuildTarget target, BuildOptions options=BuildOptions.None)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output));

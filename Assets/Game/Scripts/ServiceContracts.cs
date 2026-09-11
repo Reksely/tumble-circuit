@@ -15,6 +15,15 @@ namespace TumbleCircuit.Services
     [Serializable] public sealed class ServiceConfig { public string url, developmentUrl; }
     [Serializable] public sealed class SessionCredentials { public string playerId, refreshToken, accessToken; public int expiresIn; }
     [Serializable] public sealed class RefreshCredentials { public string playerId, refreshToken; }
+    // POST /v1/auth/supabase. The Supabase token goes in, the game's own session comes out; only
+    // that session's refresh token is ever stored. 'adopted' is informational: the UI decides what
+    // happened to a linked guest by comparing player ids, never by trusting this flag.
+    [Serializable] public sealed class SupabaseSession { public string playerId, accessToken, refreshToken, provider; public int expiresIn; public bool needsNickname, adopted; }
+    [Serializable] public sealed class NicknameResponse { public string name; }
+    [Serializable] public sealed class AccountInfo { public string provider; public string[] providers; public bool needsNickname, identityDeletionAvailable; }
+    // DELETE /v1/account. identityDeleted is false whenever the backend has no admin key, and the
+    // provider identity then still exists: the UI must never call that a full deletion.
+    [Serializable] public sealed class DeletionResult { public bool gameDataDeleted, identityRevoked, identityDeleted; }
     [Serializable] public sealed class ServiceProfile {
         public string id, name; public int bolts, xp, wins, matches; public string[] inventory; public EquippedItem[] equipment;
     }

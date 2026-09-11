@@ -1,13 +1,13 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { z } from 'zod';
 import type pg from 'pg';
 import { ensure, transaction } from './db.js';
 
 // Sign in with Apple is offered, so Apple requires an in-app deletion path.
 // Shared match rows are kept because they also belong to the other couriers in
 // that match; the account itself is stripped of every personal field, unlinked
-// from Apple so the same Apple ID can start a fresh account, and its sessions
-// are destroyed so no issued access or refresh token survives.
+// from every identity (Apple, Google, Supabase) so the same person can start a
+// fresh account, and its sessions are destroyed so no issued access or refresh
+// token survives. The route lives in supabase-auth.ts, which adds the identity
+// revocation and deletion steps around this.
 export class Account {
   constructor(readonly pool: pg.Pool) {}
   async remove(player: string) {
@@ -34,7 +34,7 @@ export class Account {
       // Close any waiting room this player still hosts; lobbies keep a host FK.
       await db.query("UPDATE lobbies SET state='closed',updated_at=now() WHERE host_id=$1 AND state='waiting'", [player]);
       // equipment references inventory(player_id,cosmetic_id), so it must go first.
-      for (const table of ['sessions', 'apple_accounts', 'apple_auth_challenges', 'lobby_members',
+      for (const table of ['sessions', 'apple_accounts', 'apple_auth_challenges', 'supabase_identities', 'provider_identities', 'lobby_members',
         'equipment', 'inventory', 'event_progress', 'wallet_ledger', 'social_profiles'])
         await db.query(`DELETE FROM ${table} WHERE player_id=$1`, [player]);
       // Social rows name the two sides rather than a single owner.
@@ -46,12 +46,4 @@ export class Account {
       return { deleted: true };
     });
   }
-}
-export function registerAccount(app: FastifyInstance, account: Account, actor: (r: FastifyRequest) => Promise<string>) {
-  // The typed confirmation is the server-side record that a human agreed to this.
-  app.delete('/v1/account', async r => {
-    const player = await actor(r);
-    z.object({ confirm: z.literal('DELETE') }).strict().parse(r.body ?? {});
-    return account.remove(player);
-  });
 }

@@ -19,9 +19,11 @@ export class Auth {
       return this.issue(db, id);
     });
   }
-  async createGuest(db: DB, name: string) {
+  async createGuest(db: DB, name: string) { return this.createPlayer(db, name, true); }
+  // A provider sign-in starts un-onboarded so the client runs the nickname step exactly once.
+  async createPlayer(db: DB, name: string, onboarded: boolean) {
     const id = randomUUID();
-    await db.query('INSERT INTO players(id,name) VALUES($1,$2)', [id, name]);
+    await db.query('INSERT INTO players(id,name,onboarded) VALUES($1,$2,$3)', [id, name, onboarded]);
     await db.query("INSERT INTO inventory(player_id,cosmetic_id) VALUES($1,'paint_tangerine'),($1,'body_cloud'),($1,'body_mallow')", [id]);
     await db.query("INSERT INTO equipment(player_id,slot,cosmetic_id) VALUES($1,'paint','paint_tangerine'),($1,'body','body_cloud')", [id]);
     return id;

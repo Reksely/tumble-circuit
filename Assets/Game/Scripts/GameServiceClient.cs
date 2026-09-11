@@ -13,9 +13,13 @@ namespace TumbleCircuit.Services
         public readonly string Code; public readonly long Status;
         public ServiceException(string code, long status) : base(code) { Code=code; Status=status; }
     }
+    public sealed class ServiceReply { public long Status; public string Body; }
     // Use on Unity's main thread. Transport continuations stay on UnitySynchronizationContext.
     public sealed partial class GameServiceClient : IDisposable
     {
+        // (method, path, json body, bearer) -> reply. Tests script the network through this;
+        // production leaves it null and every call goes out over UnityWebRequest.
+        public Func<string,string,string,string,Task<ServiceReply>> Transport;
         readonly string endpoint, storageKey;
         readonly ICredentialStore storage;
         readonly SemaphoreSlim authentication = new SemaphoreSlim(1,1);
@@ -29,6 +33,7 @@ namespace TumbleCircuit.Services
         public ServiceProfile Profile { get; private set; }
         public PartySnapshot Party { get; private set; }
         public string PlayerId => credentials?.playerId;
+        public bool SignedIn => credentials!=null;
         public string Endpoint => endpoint;
         public GameServiceClient(string url, ICredentialStore credentialStore, string clientProfile = "default")
         {
@@ -53,7 +58,9 @@ namespace TumbleCircuit.Services
 #endif
             return settings.url;
         }
-        async Task Authenticate(string name, string rejectedToken = null)
+        // Only ever refreshes a session the player already holds. There is no guest route any
+        // more: with nothing saved this throws SIGN_IN_REQUIRED and the welcome screen takes over.
+        async Task Authenticate(string rejectedToken = null)
         {
             await authentication.WaitAsync(lifetime.Token);
             try
@@ -61,29 +68,56 @@ namespace TumbleCircuit.Services
                 if (NeedsSessionRecovery) throw new ServiceException("SAVED_SESSION_INVALID",0);
                 if (credentials != null && (rejectedToken == null ? DateTime.UtcNow < expires : rejectedToken != credentials.accessToken))
                 { await Persist(); return; }
-                if (!loaded)
-                {
-                    string value=await Task.Run(()=>storage.Read(storageKey),lifetime.Token);
-                    if (!string.IsNullOrEmpty(value))
-                    {
-                        RefreshCredentials previous;
-                        try { previous=JsonUtility.FromJson<RefreshCredentials>(value); } catch { NeedsSessionRecovery=true; throw new ServiceException("SAVED_SESSION_INVALID",0); }
-                        if (previous==null || string.IsNullOrEmpty(previous.refreshToken) || previous.refreshToken.Length<40 || previous.refreshToken.Length>100 || !Guid.TryParse(previous.playerId,out _)) { NeedsSessionRecovery=true; throw new ServiceException("SAVED_SESSION_INVALID",0); }
-                        savedRefresh=previous.refreshToken;
-                    }
-                    loaded=true;
-                }
+                await LoadSaved();
                 string refresh=credentials?.refreshToken ?? savedRefresh;
-                try { credentials = string.IsNullOrEmpty(refresh)
-                    ? await Raw<SessionCredentials>("POST","/v1/auth/guest",new NameRequest(name),null)
-                    : await Raw<SessionCredentials>("POST","/v1/auth/refresh",new RefreshRequest(refresh),null); }
-                catch (ServiceException error) when (!string.IsNullOrEmpty(refresh) && error.Status==401)
-                { NeedsSessionRecovery=true; throw; }
+                if (string.IsNullOrEmpty(refresh)) throw new ServiceException("SIGN_IN_REQUIRED",0);
+                try { credentials = await Raw<SessionCredentials>("POST","/v1/auth/refresh",new RefreshRequest(refresh),null); }
+                catch (ServiceException error) when (error.Status==401) { NeedsSessionRecovery=true; throw; }
                 if (string.IsNullOrEmpty(credentials?.accessToken) || string.IsNullOrEmpty(credentials.refreshToken))
                     throw new ServiceException("INVALID_SERVICE_RESPONSE",0);
                 stored=false; expires=DateTime.UtcNow.AddSeconds(Math.Max(1,credentials.expiresIn-30)); await Persist();
             }
             finally { authentication.Release(); }
+        }
+        // Caller holds 'authentication'.
+        async Task LoadSaved()
+        {
+            if (loaded) return;
+            string value=await Task.Run(()=>storage.Read(storageKey),lifetime.Token);
+            if (!string.IsNullOrEmpty(value))
+            {
+                RefreshCredentials previous;
+                try { previous=JsonUtility.FromJson<RefreshCredentials>(value); } catch { NeedsSessionRecovery=true; throw new ServiceException("SAVED_SESSION_INVALID",0); }
+                if (previous==null || string.IsNullOrEmpty(previous.refreshToken) || previous.refreshToken.Length<40 || previous.refreshToken.Length>100 || !Guid.TryParse(previous.playerId,out _)) { NeedsSessionRecovery=true; throw new ServiceException("SAVED_SESSION_INVALID",0); }
+                savedRefresh=previous.refreshToken;
+            }
+            loaded=true;
+        }
+        // Answers from the device alone, so the welcome gate can decide without a request.
+        public async Task<bool> HasStoredSession()
+        {
+            await authentication.WaitAsync(lifetime.Token);
+            try { await LoadSaved(); return !string.IsNullOrEmpty(credentials?.refreshToken ?? savedRefresh); }
+            finally { authentication.Release(); }
+        }
+        // Takes the exchanged game session into use and stores only its refresh token.
+        async Task Adopt(SessionCredentials session)
+        {
+            if (!Guid.TryParse(session?.playerId,out _) || string.IsNullOrEmpty(session.accessToken) || string.IsNullOrEmpty(session.refreshToken)) throw new ServiceException("INVALID_SERVICE_RESPONSE",0);
+            await authentication.WaitAsync(lifetime.Token);
+            try {
+                credentials=session; savedRefresh=session.refreshToken; Party=null; stored=false; loaded=true; NeedsSessionRecovery=false;
+                expires=DateTime.UtcNow.AddSeconds(Math.Max(1,session.expiresIn-30)); await Persist();
+            } finally { authentication.Release(); }
+        }
+        async Task Forget()
+        {
+            await authentication.WaitAsync(lifetime.Token);
+            try {
+                await Task.Run(()=>storage.Delete(storageKey),lifetime.Token);
+                credentials=null; savedRefresh=null; Profile=null; Party=null;
+                stored=false; loaded=false; NeedsSessionRecovery=false;
+            } finally { authentication.Release(); }
         }
         async Task Persist()
         {
@@ -95,12 +129,26 @@ namespace TumbleCircuit.Services
         async Task<T> Raw<T>(string method,string path,object body,string token) where T : class
         {
             lifetime.Token.ThrowIfCancellationRequested();
+            if (body==null && method=="POST") body=new EmptyResponse();
+            string json=body==null ? null : JsonUtility.ToJson(body);
+            var reply=Transport!=null ? await Transport(method,path,json,token) : await Http(method,path,json,token);
+            if (reply==null) throw new ServiceException("CONNECTION_FAILED",0);
+            if (reply.Status < 200 || reply.Status >= 300)
+            {
+                string code="SERVICE_ERROR";
+                try { code=JsonUtility.FromJson<ApiError>(reply.Body)?.error ?? code; } catch { }
+                throw new ServiceException(code,reply.Status);
+            }
+            try { return JsonUtility.FromJson<T>(reply.Body) ?? throw new Exception(); }
+            catch { throw new ServiceException("INVALID_SERVICE_RESPONSE",reply.Status); }
+        }
+        async Task<ServiceReply> Http(string method,string path,string json,string token)
+        {
             using (var req = new UnityWebRequest(endpoint+path,method))
             {
                 req.downloadHandler=new DownloadHandlerBuffer(); req.timeout=12; req.redirectLimit=0;
                 req.SetRequestHeader("Accept","application/json");
-                if (body==null && method=="POST") body=new EmptyResponse();
-                if (body != null) { req.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonUtility.ToJson(body))); req.SetRequestHeader("Content-Type","application/json"); }
+                if (json != null) { req.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(json)); req.SetRequestHeader("Content-Type","application/json"); }
                 if (token!=null) req.SetRequestHeader("Authorization","Bearer "+token);
                 var operation=req.SendWebRequest();
                 while (!operation.isDone)
@@ -109,30 +157,24 @@ namespace TumbleCircuit.Services
                     await Task.Yield();
                 }
                 if (req.result == UnityWebRequest.Result.ConnectionError) throw new ServiceException("CONNECTION_FAILED",0);
-                if (req.responseCode < 200 || req.responseCode >= 300)
-                {
-                    string code="SERVICE_ERROR";
-                    try { code=JsonUtility.FromJson<ApiError>(req.downloadHandler.text)?.error ?? code; } catch { }
-                    throw new ServiceException(code,req.responseCode);
-                }
-                try { return JsonUtility.FromJson<T>(req.downloadHandler.text) ?? throw new Exception(); }
-                catch { throw new ServiceException("INVALID_SERVICE_RESPONSE",req.responseCode); }
+                return new ServiceReply { Status=req.responseCode, Body=req.downloadHandler.text };
             }
         }
         async Task<T> Send<T>(string method,string path,object body=null) where T:class
         {
-            await Authenticate(Profile?.name ?? "Rookie"); string token=credentials.accessToken;
+            await Authenticate(); string token=credentials.accessToken;
             try { return await Raw<T>(method,path,body,token); }
             catch (ServiceException error) when (error.Status==401)
             {
-                await Authenticate(Profile?.name ?? "Rookie",token);
+                await Authenticate(token);
                 return await Raw<T>(method,path,body,credentials.accessToken);
             }
         }
-        public async Task<ServiceProfile> Connect(string name)
-        {
-            await Authenticate(name); return await RefreshProfile();
-        }
+        // Refreshes the saved game session and loads its profile. SIGN_IN_REQUIRED when nothing is
+        // saved; SAVED_SESSION_INVALID (NeedsSessionRecovery) when the club rejected what was.
+        public async Task<ServiceProfile> Restore() { await Authenticate(); return await RefreshProfile(); }
+        // The name was only ever used to create a guest. Kept so older callers still compile.
+        public Task<ServiceProfile> Connect(string name) => Restore();
         public async Task<ServiceProfile> RefreshProfile() { Profile=await Send<ServiceProfile>("GET","/v1/me"); return Profile; }
         public async Task Rename(string name) { Profile=await Send<ServiceProfile>("PATCH","/v1/me",new NameRequest(name)); }
         public Task<CatalogResponse> Catalog() => Send<CatalogResponse>("GET","/v1/catalog");
@@ -171,14 +213,8 @@ namespace TumbleCircuit.Services
         public Task StartMatch() => PartyOperation(async () => { await Send<EmptyResponse>("POST","/v1/parties/"+RequireParty()+"/start"); Party=await Send<PartySnapshot>("GET","/v1/parties/"+RequireParty()); return true; });
         // Only a confirmed, invalid saved session can be discarded. Network failures preserve it.
         public Task ResetInvalidSession() => PartyOperation(async () => {
-            await authentication.WaitAsync(lifetime.Token);
-            try {
-                if (!NeedsSessionRecovery) throw new ServiceException("SESSION_RESET_NOT_REQUIRED",0);
-                await Task.Run(()=>storage.Delete(storageKey),lifetime.Token);
-                credentials=null; savedRefresh=null; Profile=null; Party=null;
-                stored=false; loaded=false; NeedsSessionRecovery=false;
-                return true;
-            } finally { authentication.Release(); }
+            if (!NeedsSessionRecovery) throw new ServiceException("SESSION_RESET_NOT_REQUIRED",0);
+            await Forget(); return true;
         });
         public Task<MatchConnection> Match(string id) => Send<MatchConnection>("GET","/v1/matches/"+Uri.EscapeDataString(id));
         [Serializable] sealed class LoadFailureReport {

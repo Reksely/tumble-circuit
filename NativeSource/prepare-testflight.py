@@ -26,6 +26,10 @@ if not registration.is_file() or 'RegisterUnityClass<SphereCollider>("Physics")'
 
 info = export / 'Info.plist'
 data = plistlib.loads(info.read_bytes())
+# Without the scheme the Supabase OAuth callback has nowhere to return and sign-in hangs in Safari.
+schemes = [scheme for entry in data.get('CFBundleURLTypes', []) for scheme in entry.get('CFBundleURLSchemes', [])]
+if 'com.courierclub.tumblecircuit' not in schemes:
+    raise SystemExit('OAuth callback URL scheme missing from iOS export.')
 # This client uses standard HTTPS and credential storage, with no proprietary encryption.
 data['ITSAppUsesNonExemptEncryption'] = False
 data['NSLocalNetworkUsageDescription'] = 'Connect to the Tumble Circuit multiplayer host during private beta testing.'

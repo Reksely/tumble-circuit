@@ -2,45 +2,62 @@ using System;
 using System.Threading.Tasks;
 namespace TumbleCircuit.Services
 {
-    [Serializable] public sealed class AccountInfo { public string provider; }
-    [Serializable] public sealed class AppleChallenge { public string challengeId,nonce; }
-    [Serializable] sealed class AppleLoginRequest { public string challengeId,identityToken; }
     [Serializable] sealed class DeleteAccountRequest { public string confirm="DELETE"; }
+    [Serializable] sealed class SupabaseExchangeRequest { public string accessToken; public bool link; }
     public sealed partial class GameServiceClient
     {
         public Task<AccountInfo> Account()=>Send<AccountInfo>("GET","/v1/account");
-        // Deletion is irreversible, so the stored session is destroyed locally as well;
-        // leaving it behind would only produce 401s against a account that no longer exists.
-        public async Task DeleteAccount()
+        // The Supabase access token is spent here, once, and never written anywhere. 'link' sends the
+        // current game bearer so the backend can attach this guest's player to the new identity; the
+        // backend only honours it with a valid bearer, so the token is refreshed first.
+        public async Task<SupabaseSession> SignInWithSupabase(string supabaseAccessToken,bool link)
         {
+            if(string.IsNullOrEmpty(supabaseAccessToken))throw new ServiceException("SUPABASE_AUTH_FAILED",0);
             await partyOperations.WaitAsync(lifetime.Token);
             try {
-                await Send<EmptyResponse>("DELETE","/v1/account",new DeleteAccountRequest());
-                await authentication.WaitAsync(lifetime.Token);
-                try {
-                    await Task.Run(()=>storage.Delete(storageKey),lifetime.Token);
-                    credentials=null;savedRefresh=null;Profile=null;Party=null;
-                    stored=false;loaded=false;NeedsSessionRecovery=false;
-                } finally { authentication.Release(); }
-            } finally { partyOperations.Release(); }
-        }
-        public async Task SignInWithApple()
-        {
-            await partyOperations.WaitAsync(lifetime.Token);
-            try {
-                // Leaving an existing party prevents a late heartbeat belonging to
-                // the old profile after a deliberate account switch.
-                if(Party!=null&&!NeedsSessionRecovery){await Send<EmptyResponse>("DELETE","/v1/parties/"+RequireParty()+"/membership");Party=null;}
-                if(!NeedsSessionRecovery)await Authenticate("Rookie");
-                var challenge=await Raw<AppleChallenge>("POST","/v1/auth/apple/challenge",null,NeedsSessionRecovery?null:credentials?.accessToken);
-                string token=await TumbleCircuit.AppleSignIn.Authorize(challenge.nonce);
-                var session=await Raw<SessionCredentials>("POST","/v1/auth/apple",new AppleLoginRequest{challengeId=challenge.challengeId,identityToken=token},null);
-                if(!Guid.TryParse(session?.playerId,out _)||string.IsNullOrEmpty(session.accessToken)||string.IsNullOrEmpty(session.refreshToken))throw new ServiceException("INVALID_SERVICE_RESPONSE",0);
-                await authentication.WaitAsync(lifetime.Token);
-                try {credentials=session;savedRefresh=session.refreshToken;stored=false;loaded=true;NeedsSessionRecovery=false;expires=DateTime.UtcNow.AddSeconds(Math.Max(1,session.expiresIn-30));await Persist();}
-                finally{authentication.Release();}
+                string bearer=null;
+                if(link){await Authenticate();bearer=credentials.accessToken;await LeavePartyQuietly();}
+                var session=await Raw<SupabaseSession>("POST","/v1/auth/supabase",new SupabaseExchangeRequest{accessToken=supabaseAccessToken,link=link},bearer);
+                await Adopt(new SessionCredentials{playerId=session.playerId,accessToken=session.accessToken,refreshToken=session.refreshToken,expiresIn=session.expiresIn});
                 Profile=await Send<ServiceProfile>("GET","/v1/me");
+                return session;
             } finally{partyOperations.Release();}
+        }
+        public async Task SetNickname(string name)
+        {
+            await Send<NicknameResponse>("POST","/v1/auth/nickname",new NameRequest(name));
+            await RefreshProfile();
+        }
+        // Sign-out is honoured on the device even when the club cannot be reached: the player asked
+        // to leave, and the server session expires by itself. Returns whether the club revoked it.
+        public async Task<bool> Logout()
+        {
+            await partyOperations.WaitAsync(lifetime.Token);
+            try {
+                bool revoked=false;
+                if(SignedIn||!string.IsNullOrEmpty(savedRefresh)) {
+                    await LeavePartyQuietly();
+                    try { await Send<EmptyResponse>("POST","/v1/auth/logout"); revoked=true; } catch(ServiceException) { }
+                }
+                await Forget(); return revoked;
+            } finally{partyOperations.Release();}
+        }
+        // Deletion is irreversible, so the stored session is destroyed locally as well;
+        // leaving it behind would only produce 401s against an account that no longer exists.
+        public async Task<DeletionResult> DeleteAccount()
+        {
+            await partyOperations.WaitAsync(lifetime.Token);
+            try {
+                var result=await Send<DeletionResult>("DELETE","/v1/account",new DeleteAccountRequest());
+                await Forget(); return result;
+            } finally{partyOperations.Release();}
+        }
+        // A late heartbeat from the old profile must not follow a deliberate account change.
+        async Task LeavePartyQuietly()
+        {
+            if(Party==null)return;
+            try { await Send<EmptyResponse>("DELETE","/v1/parties/"+Party.id+"/membership"); } catch(ServiceException) { }
+            Party=null;
         }
     }
 }
