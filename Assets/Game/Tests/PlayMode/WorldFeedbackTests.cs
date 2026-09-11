@@ -13,6 +13,10 @@ namespace TumbleCircuit.Tests
         static void Set(MatchDirector game,string property,object value)=>typeof(MatchDirector).GetProperty(property).SetValue(game,value);
         [UnityTest] public IEnumerator ReplicaTransitionsEmitOnceAndRespectSnapAndReducedMotion()
         {
+            // -nographics forces the Null device, which turns WorldFeedback.Available off no
+            // matter what TC_ART_EFFECTS says, so the fixture would assert against a system
+            // that can never emit. Skip instead of pretending; a real device runs every assert.
+            if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null){Assert.Ignore("WorldFeedback needs a graphics device; -nographics forces the Null device.");yield break;}
             var game=MatchDirector.Instance;if(!game)game=new GameObject("Feedback test").AddComponent<MatchDirector>();yield return null;
             bool enabled=game.enabled,reduced=game.Profile.reducedMotion;game.enabled=false;game.Profile.reducedMotion=false;
             // WorldFeedback.Available is off in batch mode unless this opt-in is set, so the
