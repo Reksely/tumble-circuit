@@ -54,15 +54,40 @@ namespace TumbleCircuit
             try{return p==SupabaseProvider.Apple?await SignInApple(url,key,ct):await SignInGoogle(url,key,ct);}
             finally{Interlocked.Exchange(ref inFlight,0);}
         }
+        // The shipped build reads Resources/ServiceConfig.json, the way GameServiceClient already
+        // resolves its endpoint: an iPhone app cannot be given environment variables, so an env-only
+        // lookup left every TestFlight and App Store install with sign-in switched off. The
+        // environment stays as a development override, and it wins where it is set.
+        internal static Func<ServiceConfig> Shipped=ReadShippedConfig;
+        static ServiceConfig shippedConfig;static bool shippedRead;
+        internal static ServiceConfig ReadShippedConfig()
+        {
+            if(shippedRead)return shippedConfig;
+            shippedRead=true;
+            var asset=Resources.Load<TextAsset>("ServiceConfig");
+            if(!asset)return shippedConfig=null;
+            try{return shippedConfig=JsonUtility.FromJson<ServiceConfig>(asset.text);}
+            catch(Exception error){Debug.LogError("ServiceConfig could not be read: "+error.Message);return shippedConfig=null;}
+        }
         static bool Configuration(out string url,out string key)
         {
-            url=Environment.GetEnvironmentVariable(UrlVariable)?.Trim().TrimEnd('/');key=Environment.GetEnvironmentVariable(KeyVariable)?.Trim();
+            var shipped=Shipped();
+            url=shipped?.supabaseUrl;key=shipped?.supabasePublishableKey;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            url=Override(UrlVariable,url);key=Override(KeyVariable,key);
+#endif
+            url=url?.Trim().TrimEnd('/');key=key?.Trim();
             if(string.IsNullOrEmpty(url)||string.IsNullOrEmpty(key))return false;
             if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!string.IsNullOrEmpty(uri.UserInfo)||!string.IsNullOrEmpty(uri.Query)||!string.IsNullOrEmpty(uri.Fragment))return false;
             // Only the publishable key may ever reach the client. A secret key in this variable is
             // a deployment mistake, and the safe response is to refuse it rather than send it anywhere.
-            if(LooksSecret(key)){Debug.LogError("TC_SUPABASE_PUBLISHABLE_KEY holds a secret key; sign-in disabled.");return false;}
+            if(LooksSecret(key)){Debug.LogError("The Supabase publishable key holds a secret key; sign-in disabled.");return false;}
             return true;
+        }
+        static string Override(string variable,string fallback)
+        {
+            string value=Environment.GetEnvironmentVariable(variable);
+            return string.IsNullOrWhiteSpace(value)?fallback:value;
         }
         internal static bool LooksSecret(string key)
         {

@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using TumbleCircuit.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -16,11 +17,14 @@ namespace TumbleCircuit.Tests
     public sealed class SupabaseAuthTests
     {
         const string FakeUrl="https://example.invalid", FakeKey="sb_publishable_test_only";
-        string savedUrl,savedKey;Action<string> savedBrowser;Func<string,string,string,CancellationToken,Task<string>> savedPost;TimeSpan savedTimeout;
+        string savedUrl,savedKey;Action<string> savedBrowser;Func<string,string,string,CancellationToken,Task<string>> savedPost;TimeSpan savedTimeout;Func<ServiceConfig> savedShipped;
         [SetUp] public void Save()
         {
             savedUrl=Environment.GetEnvironmentVariable(SupabaseAuth.UrlVariable);savedKey=Environment.GetEnvironmentVariable(SupabaseAuth.KeyVariable);
-            savedBrowser=SupabaseAuth.OpenBrowser;savedPost=SupabaseAuth.Post;savedTimeout=SupabaseAuth.BrowserTimeout;
+            savedBrowser=SupabaseAuth.OpenBrowser;savedPost=SupabaseAuth.Post;savedTimeout=SupabaseAuth.BrowserTimeout;savedShipped=SupabaseAuth.Shipped;
+            // The project ships a real ServiceConfig asset; a test that leaves it in place would be
+            // configured by something other than the values it just set.
+            SupabaseAuth.Shipped=()=>null;
             // No test may reach a real browser or a real Supabase project.
             SupabaseAuth.OpenBrowser=url=>throw new InvalidOperationException("Browser opened unexpectedly: "+url);
             SupabaseAuth.Post=(url,body,key,ct)=>throw new InvalidOperationException("Network reached unexpectedly: "+url);
@@ -28,7 +32,7 @@ namespace TumbleCircuit.Tests
         [TearDown] public void Restore()
         {
             Environment.SetEnvironmentVariable(SupabaseAuth.UrlVariable,savedUrl);Environment.SetEnvironmentVariable(SupabaseAuth.KeyVariable,savedKey);
-            SupabaseAuth.OpenBrowser=savedBrowser;SupabaseAuth.Post=savedPost;SupabaseAuth.BrowserTimeout=savedTimeout;
+            SupabaseAuth.OpenBrowser=savedBrowser;SupabaseAuth.Post=savedPost;SupabaseAuth.BrowserTimeout=savedTimeout;SupabaseAuth.Shipped=savedShipped;
         }
         static void Configure(string url=FakeUrl,string key=FakeKey){Environment.SetEnvironmentVariable(SupabaseAuth.UrlVariable,url);Environment.SetEnvironmentVariable(SupabaseAuth.KeyVariable,key);}
 
@@ -76,6 +80,32 @@ namespace TumbleCircuit.Tests
             Assert.IsFalse(SupabaseAuth.LooksSecret("eyJhbGciOiJIUzI1NiJ9."+Base64Url("{\"role\":\"anon\"}")+".sig"));
         }
         static string Base64Url(string s)=>Pkce.Base64Url(System.Text.Encoding.UTF8.GetBytes(s));
+        // A shipped build has no environment variables, so the Resources asset is the only path that
+        // can configure sign-in on a device, and this asserts the asset Unity actually ships carries
+        // it. This is the defect that left TestFlight testers with "sign-in isn't set up yet".
+        [Test]public void TheShippedServiceConfigAssetCanConfigureSignIn()
+        {
+            Configure(null,null);
+            SupabaseAuth.Shipped=SupabaseAuth.ReadShippedConfig;
+            var shipped=SupabaseAuth.ReadShippedConfig();
+            Assert.IsNotNull(shipped,"Resources/ServiceConfig.json must exist; it is how a shipped build learns its endpoints.");
+            StringAssert.StartsWith("https://",shipped.supabaseUrl??string.Empty);
+            Assert.IsTrue(SupabaseAuth.Configured,"Nothing but the shipped asset configures this build.");
+        }
+        [Test]public void ShippedConfigurationIsAcceptedAndTheEnvironmentStillOverridesIt()
+        {
+            ServiceConfig shipped()=>new ServiceConfig{supabaseUrl=FakeUrl,supabasePublishableKey=FakeKey};
+            Configure(null,null);SupabaseAuth.Shipped=shipped;
+            Assert.IsTrue(SupabaseAuth.Configured,"The shipped asset configures a build with no environment.");
+            Configure("http://example.invalid",FakeKey);SupabaseAuth.Shipped=shipped;
+            Assert.IsFalse(SupabaseAuth.Configured,"A development override must win over the shipped asset.");
+            SupabaseAuth.Shipped=()=>new ServiceConfig{supabaseUrl=FakeUrl,supabasePublishableKey="sb_secret_never_ships"};
+            Configure(null,null);
+            LogAssert.Expect(LogType.Error,new System.Text.RegularExpressions.Regex("secret"));
+            Assert.IsFalse(SupabaseAuth.Configured,"A secret in the shipped asset disables sign-in instead of being sent anywhere.");
+            SupabaseAuth.Shipped=()=>new ServiceConfig{supabaseUrl=FakeUrl};
+            Assert.IsFalse(SupabaseAuth.Configured,"Half a configuration is no configuration.");
+        }
         [UnityTest]public IEnumerator UnconfiguredSignInThrowsAndSignsNobodyIn()
         {
             Configure(null,null);

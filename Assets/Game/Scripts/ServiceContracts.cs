@@ -12,7 +12,11 @@ namespace TumbleCircuit.Services
         public bool complete;
     }
 
-    [Serializable] public sealed class ServiceConfig { public string url, developmentUrl; }
+    // url/developmentUrl point at this game's own API. supabaseUrl/supabasePublishableKey are the
+    // sign-in project: a shipped iOS build has no environment variables, so this asset is the only
+    // way sign-in reaches a device, and the publishable key is the one Supabase key designed to sit
+    // inside a client. A secret key here is refused by SupabaseAuth rather than sent anywhere.
+    [Serializable] public sealed class ServiceConfig { public string url, developmentUrl, supabaseUrl, supabasePublishableKey; }
     [Serializable] public sealed class SessionCredentials { public string playerId, refreshToken, accessToken; public int expiresIn; }
     [Serializable] public sealed class RefreshCredentials { public string playerId, refreshToken; }
     // POST /v1/auth/supabase. The Supabase token goes in, the game's own session comes out; only
